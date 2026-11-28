@@ -1131,13 +1131,15 @@ return null;
 }
 function isPermOptionSelected(optEl) {
 if (!optEl) return false;
-if (ga(optEl, 'aria-checked') === 'true' || ga(optEl, 'aria-selected') === 'true' || ga(optEl, 'data-selected') === 'true') return true;
-try { for (let d = 0, f = readReactFiber(optEl); d < 8 && f; d++, f = f.return) if (f.memoizedProps && typeof f.memoizedProps.selected === 'boolean') return f.memoizedProps.selected; } catch {}
+if (['aria-checked', 'aria-selected', 'data-selected'].some((k) => ga(optEl, k) === 'true')) return true;
+try { for (let d = 0, f = readReactFiber(optEl); d < 8 && f; d++, f = f.return) if (typeof f.memoizedProps?.selected === 'boolean') return f.memoizedProps.selected; } catch {}
 return false;
 }
+const S_PM = '[data-testid="permissions-menu"]', pm = () => win?.__agPrismPermIcons || G.__agPrismPermIcons;
 function syncPermissionsMenuState() {
   if (isDead() || !doc?.querySelectorAll) return;
-  const menus = qa(doc, '[data-testid="permissions-menu"]');
+  try { pm()?.sync?.(doc, mut, setA); } catch {}
+  const menus = qa(doc, S_PM);
   if (!menus.length) return;
   mut(() => {
     for (const menu of menus) {
@@ -1493,9 +1495,8 @@ if (isDead() || !t?.closest) return;
 const clickedCv = cl(t, S_CV);
 if (isFormalConv(clickedCv)) cachedConvView = clickedCv;
 const pt = cl(t, '[data-testid="permissions-selector-trigger"]');
-if (pt) {
-const dd = ga(pt, 'data-disabled');
-if (pt.disabled || ha(pt, 'disabled') || ga(pt, 'aria-disabled') === 'true' || (dd != null && dd !== 'false')) return;
+if (pt || cl(t, S_PM)) {
+if (pt) { const dd = ga(pt, 'data-disabled'); if (pt.disabled || ha(pt, 'disabled') || ga(pt, 'aria-disabled') === 'true' || (dd != null && dd !== 'false')) return; }
 win?.requestAnimationFrame?.(() => { if (!isDead()) syncPermissionsMenuState(); });
 schedNonDiffTimer(syncPermissionsMenuState, 20); schedNonDiffTimer(syncPermissionsMenuState, 90); return;
 }
@@ -1568,6 +1569,7 @@ refreshOutlineLocaleTexts();
     function destroy() {
       if (localDestroyed) return;
       localDestroyed = true;
+      try { pm()?.destroy?.(doc); } catch {}
       cancelFoldRaf(); cancelOpenOutlineRaf(); cancelHideOutlineTimer(); cancelScrollGlide();
       foldFeedbackTimer = cTO(foldFeedbackTimer);
       ambientThrottleTimer = 0;
