@@ -884,6 +884,10 @@ test('Prompt Enhancer settings card follows the plugin language attribute', asyn
   await until(() => slot.querySelector('[data-testid="prism-prompt-enhancer-card"]'));
   const card = slot.querySelector('[data-testid="prism-prompt-enhancer-card"]');
   assert.equal(card.firstChild.firstChild.textContent, '提示词增强器');
+  const styleText = doc.head.children.find((n) => n.id === 'ag-prism-prompt-enhancer-settings-css')?.textContent || '';
+  assert.match(styleText, /var\(--_k0/);
+  assert.match(styleText, /var\(--_kb/);
+  assert.doesNotMatch(styleText, /--ag-cs-card-bg/);
   handle.destroy();
 });
 
