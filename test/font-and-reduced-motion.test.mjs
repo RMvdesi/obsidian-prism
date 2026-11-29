@@ -573,7 +573,7 @@ test('Ch1 / Ch9 / configRefresh budgets, live incremental refresh, full teardown
   assert.ok(ch1AutoBytes < 390000, `Ch1 auto (${ch1AutoBytes} B) must stay < 390,000 B`);
   const ch9Expr = cdp.buildSettingsChannelExpression(null, { noDiskCache: true });
   const ch9Bytes = Buffer.byteLength(ch9Expr, 'utf8');
-  assert.ok(ch9Bytes < 524288, `Ch9 settings (${ch9Bytes} B) must stay < 524,288 B`);
+  assert.ok(ch9Bytes < 512000, `Ch9 settings (${ch9Bytes} B) must stay < 512,000 B`);
   assert.ok(ch9Expr.includes('__agPrismI18nExtBeta4') && ch9Expr.includes('__agPrismSettingsExtBeta4'));
 
   const refreshExpr = cdp.buildConfigRefreshExpression({

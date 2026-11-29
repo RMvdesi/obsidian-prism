@@ -432,17 +432,13 @@ export { extractAssistantResult };
 
 export function stripPromptAsterisks(text = '') {
   const protectedParts = [];
-  let output = String(text ?? '')
-    // Keep glob patterns such as src/**/*.ts intact.
-    .replace(/\*{1,2}\/[^\s]+/g, (match) => {
+  let output = String(text ?? '').replace(
+    /```[\s\S]*?```|`[^`\n]*`|https?:\/\/[^\s<>"'`\u3000-\u303F\uFF00-\uFFEF\u4E00-\u9FFF]+|\*{1,2}\/[^\s]+/g,
+    (match) => {
       protectedParts.push(match);
       return `\u0000${protectedParts.length - 1}\u0000`;
-    })
-    // Keep inline and fenced code and URLs (e.g. wildcard queries) intact.
-    .replace(/```[\s\S]*?```|`[^`\n]*`|https?:\/\/[^\s<>"'`\u3000-\u303F\uFF00-\uFFEF\u4E00-\u9FFF]+/g, (match) => {
-      protectedParts.push(match);
-      return `\u0000${protectedParts.length - 1}\u0000`;
-    });
+    },
+  );
   output = output
     .replace(/(^|[^\w*])\*\*(\S(?:[^*\n]*?\S)?)\*\*(?=$|[^\w*])/g, '$1$2')
     .replace(/(^|[^\w*])\*(\S(?:[^*\n]*?\S)?)\*(?=$|[^\w*])/g, '$1$2');

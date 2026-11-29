@@ -2133,7 +2133,7 @@ function getPluginInstallStatus(opts = {}) {
     ...enhancerChannel.files,
     "vendor/prompt-enhancer/prompt-enhancer-service.mjs",
     "src/daemon/prompt-enhancer-rpc.mjs",
-    "src/runtime/prompt-enhancer-settings-ext.js",
+    "src/channels/builder-prompt-enhancer.cjs",
   ].every((file) => fs.statSync(path.join(targetDir, file), { throwIfNoEntry: false })?.isFile()));
   const bareAntigravityRunning = detectBareAntigravityRunningSync(opts);
   const watcherInstalled = isStandaloneWatcherInstalled(opts);

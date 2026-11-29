@@ -16,25 +16,25 @@
   const MAX_REQUEST_CHARS = 10000;
 
   const CSS = [
-    '.ag-prism-prompt-enhancer-host{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;max-width:100%;flex:0 0 auto;pointer-events:auto;}',
-    '.ag-prism-prompt-enhancer-host[data-fallback="1"]{position:absolute;right:8px;bottom:8px;z-index:3;}',
-    '.ag-prism-prompt-enhancer-btn{position:static;z-index:auto;display:inline-flex;align-items:center;gap:6px;min-height:30px;max-width:100%;margin:0;padding:0 10px;border:1px solid var(--ag-cs-border-1,rgba(128,128,145,.3));border-radius:7px;background:var(--secondary,rgba(128,128,145,.1));color:var(--foreground,inherit);font:inherit;font-size:12px;cursor:pointer;transition:background-color .14s ease,border-color .14s ease,opacity .14s ease;white-space:nowrap;}',
-    '.ag-prism-prompt-enhancer-btn:hover{background:var(--ag-cs-pill-bg,rgba(128,128,145,.2));border-color:var(--ag-cs-border-2,rgba(128,128,145,.5));}',
-    '.ag-prism-prompt-enhancer-btn:disabled{opacity:.56;cursor:wait;}',
-    '.ag-prism-prompt-enhancer-icon{width:15px;height:15px;flex:none;}',
-    '.ag-prism-prompt-enhancer-panel{position:fixed;z-index:2147483000;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;gap:10px;width:min(680px,calc(100vw - 28px));max-height:min(680px,calc(100vh - 28px));padding:14px;border:1px solid var(--ag-cs-border-2,var(--ag-cs-border-1,rgba(128,128,145,.38)));border-radius:10px;background:var(--ag-cs-panel-bg,var(--background,#18181c));color:var(--foreground,#f5f5f5);box-shadow:var(--_gs,0 16px 42px rgba(0,0,0,.32));}',
-    'html[data-ag-cs-theme="light"] .ag-prism-prompt-enhancer-panel,body.light .ag-prism-prompt-enhancer-panel{background:var(--ag-cs-panel-bg,#fff);color:var(--foreground,#0f172a);}',
-    '.ag-prism-prompt-enhancer-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:var(--foreground,inherit);}',
-    '.ag-prism-prompt-enhancer-tabs,.ag-prism-prompt-enhancer-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}',
-    '.ag-prism-prompt-enhancer-tab,.ag-prism-prompt-enhancer-action{border:1px solid var(--ag-cs-border-1,rgba(128,128,145,.28));border-radius:6px;padding:5px 9px;background:var(--ag-cs-pill-bg,transparent);color:var(--foreground,inherit);font:inherit;font-size:12px;cursor:pointer;}',
-    '.ag-prism-prompt-enhancer-tab[data-active="1"],.ag-prism-prompt-enhancer-action[data-primary="1"]{background:var(--primary,#2563eb);color:var(--primary-foreground,#fff);border-color:transparent;}',
-    '.ag-prism-prompt-enhancer-close{border:0;background:transparent;color:var(--foreground,inherit);opacity:.8;font-size:18px;line-height:1;cursor:pointer;}',
-    '.ag-prism-prompt-enhancer-body,.ag-prism-prompt-enhancer-editor{padding:11px;border:1px solid var(--ag-cs-border-1,rgba(128,128,145,.28));border-radius:6px;background:var(--ag-cs-pill-bg,var(--secondary,rgba(128,128,145,.12)));color:var(--foreground,inherit);font:inherit;font-size:13px;line-height:1.55;}',
-    '.ag-prism-prompt-enhancer-body{min-height:150px;max-height:410px;overflow:auto;white-space:pre-wrap;word-break:break-word;}',
-    '.ag-prism-prompt-enhancer-editor{width:100%;min-height:180px;resize:vertical;box-sizing:border-box;}',
-    '.ag-prism-prompt-enhancer-status{min-height:18px;color:var(--foreground,inherit);opacity:.88;font-size:12px;font-weight:500;}',
-    '@media(max-width:700px){.ag-prism-prompt-enhancer-btn{min-height:28px;padding:0 8px;font-size:11px;}.ag-prism-prompt-enhancer-host[data-fallback="1"]{right:6px;bottom:6px;}}',
-  ].join('\n');
+    '._-host{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;max-width:100%;flex:0 0 auto;pointer-events:auto;}',
+    '._-host[data-fallback="1"]{position:absolute;right:8px;bottom:8px;z-index:3;}',
+    '._-btn{position:static;z-index:auto;display:inline-flex;align-items:center;gap:6px;min-height:30px;max-width:100%;margin:0;padding:0 10px;border:1px solid var(--ag-cs-border-1,rgba(128,128,145,.3));border-radius:7px;background:var(--secondary,rgba(128,128,145,.1));color:var(--foreground,inherit);font:inherit;font-size:12px;cursor:pointer;transition:background-color .14s ease,border-color .14s ease,opacity .14s ease;white-space:nowrap;}',
+    '._-btn:hover{background:var(--ag-cs-pill-bg,rgba(128,128,145,.2));border-color:var(--ag-cs-border-2,rgba(128,128,145,.5));}',
+    '._-btn:disabled{opacity:.56;cursor:wait;}',
+    '._-icon{width:15px;height:15px;flex:none;}',
+    '._-panel{position:fixed;z-index:2147483000;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;gap:10px;width:min(680px,calc(100vw - 28px));max-height:min(680px,calc(100vh - 28px));padding:14px;border:1px solid var(--ag-cs-border-2,var(--ag-cs-border-1,rgba(128,128,145,.38)));border-radius:10px;background:var(--ag-cs-panel-bg,var(--background,#18181c));color:var(--foreground,#f5f5f5);box-shadow:var(--_gs,0 16px 42px rgba(0,0,0,.32));}',
+    'html[data-ag-cs-theme="light"] ._-panel,body.light ._-panel{background:var(--ag-cs-panel-bg,#fff);color:var(--foreground,#0f172a);}',
+    '._-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:var(--foreground,inherit);}',
+    '._-tabs,._-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}',
+    '._-tab,._-action{border:1px solid var(--ag-cs-border-1,rgba(128,128,145,.28));border-radius:6px;padding:5px 9px;background:var(--ag-cs-pill-bg,transparent);color:var(--foreground,inherit);font:inherit;font-size:12px;cursor:pointer;}',
+    '._-tab[data-active="1"],._-action[data-primary="1"]{background:var(--primary,#2563eb);color:var(--primary-foreground,#fff);border-color:transparent;}',
+    '._-close{border:0;background:transparent;color:var(--foreground,inherit);opacity:.8;font-size:18px;line-height:1;cursor:pointer;}',
+    '._-body,._-editor{padding:11px;border:1px solid var(--ag-cs-border-1,rgba(128,128,145,.28));border-radius:6px;background:var(--ag-cs-pill-bg,var(--secondary,rgba(128,128,145,.12)));color:var(--foreground,inherit);font:inherit;font-size:13px;line-height:1.55;}',
+    '._-body{min-height:150px;max-height:410px;overflow:auto;white-space:pre-wrap;word-break:break-word;}',
+    '._-editor{width:100%;min-height:180px;resize:vertical;box-sizing:border-box;}',
+    '._-status{min-height:18px;color:var(--foreground,inherit);opacity:.88;font-size:12px;font-weight:500;}',
+    '@media(max-width:700px){._-btn{min-height:28px;padding:0 8px;font-size:11px;}._-host[data-fallback="1"]{right:6px;bottom:6px;}}',
+  ].join('\n').replace(/\._-/g, '.ag-prism-prompt-enhancer-');
 
   const FALLBACK_TEXT = {
     en: { button: 'Enhance Prompt', title: 'Prompt Enhancer', close: 'Close', original: 'Original', result: 'Enhanced', copy: 'Copy', edit: 'Edit result', retry: 'Enhance again', replace: 'Replace input', cancel: 'Cancel request', restore: 'Restore', restored: 'Original draft restored', working: 'Enhancing prompt…', done: 'Review before replacing', copied: 'Copied', copyFailed: 'Copy failed', editHint: 'Edit the enhanced prompt', replaced: 'Prompt replaced automatically', contextAttached: ' (with context)', contextUnavailable: ' (no context)', contextHint: ' (tip: enable context in settings)', replaceFailed: 'Could not replace input; copy manually', replaceUnverified: 'Replacement attempted but unverified; check input before pasting.', replaceConflict: 'Input changed; draft preserved. Review or copy manually.', emptyResult: 'The enhanced result is empty. Nothing replaced.', emptyInput: 'Enter text to enhance.', targetMissing: 'The original input is unavailable. Nothing replaced.', cancelled: 'Request cancelled. Original kept.', failed: 'Enhancement failed. Original kept. Retry: ', tooLong: 'Exceeds 10,000 char limit', tokensChanged: 'Protected code, paths, URLs, or identifiers changed. Original kept.', languagePrefaceIssue: 'Model returned meta note. Original kept.', languageMismatchIssue: 'Output language differs from draft. Original kept.', truncated: 'Truncated by token limit; shorten input.', refused: 'Model refused request.', analysisOutput: 'Model returned analysis tags; switch models.' },
@@ -235,34 +235,28 @@
       const actual = readEditor(editor);
       return sameEditorText(actual, text) ? { status: 'applied', actual } : { status: 'failed', actual };
     }
+    const selAll = () => { const r = doc.createRange?.(), s = doc.defaultView?.getSelection?.(); if (r && s) { r.selectNodeContents(editor); s.removeAllRanges?.(); s.addRange?.(r); } };
     try {
       const lexical = editor.__lexicalEditor;
       if (lexical?._commands && typeof lexical.dispatchCommand === 'function') {
         try { lexical.focus?.(); } catch {}
-        let selectAll, removeCmd, insertCmd;
+        let sCmd, rCmd, iCmd;
         for (const cmd of lexical._commands.keys()) {
-          if (cmd?.type === 'SELECT_ALL_COMMAND') selectAll = cmd;
-          else if (cmd?.type === 'REMOVE_TEXT_COMMAND') removeCmd = cmd;
-          else if (cmd?.type === 'CONTROLLED_TEXT_INSERTION_COMMAND') insertCmd = cmd;
+          if (cmd?.type === 'SELECT_ALL_COMMAND') sCmd = cmd;
+          else if (cmd?.type === 'REMOVE_TEXT_COMMAND') rCmd = cmd;
+          else if (cmd?.type === 'CONTROLLED_TEXT_INSERTION_COMMAND') iCmd = cmd;
         }
-        if (insertCmd) {
-          const r = doc.createRange?.(), sel = doc.defaultView?.getSelection?.();
-          if (r && sel) { r.selectNodeContents(editor); sel.removeAllRanges?.(); sel.addRange?.(r); }
-          const run = () => {
-            if (selectAll) lexical.dispatchCommand(selectAll, undefined);
-            if (removeCmd) lexical.dispatchCommand(removeCmd, undefined);
-            lexical.dispatchCommand(insertCmd, text);
-          };
-          if (typeof lexical.update === 'function') lexical.update(run, { discrete: true });
-          else run();
+        if (iCmd) {
+          selAll();
+          const run = () => { if (sCmd) lexical.dispatchCommand(sCmd, undefined); if (rCmd) lexical.dispatchCommand(rCmd, undefined); lexical.dispatchCommand(iCmd, text); };
+          if (typeof lexical.update === 'function') lexical.update(run, { discrete: true }); else run();
           attempted = true;
           return finishWrite(doc, editor, text, { emitEvents: false, asyncWait: true });
         }
       }
     } catch {}
     try {
-      const r = doc.createRange?.(), sel = doc.defaultView?.getSelection?.();
-      if (r && sel) { r.selectNodeContents(editor); sel.removeAllRanges?.(); sel.addRange?.(r); }
+      selAll();
       doc.execCommand?.('selectAll', false);
       if (doc.execCommand?.('insertText', false, text)) { attempted = true; return finishWrite(doc, editor, text, { emitEvents: false, asyncWait: true }); }
     } catch {}
@@ -335,85 +329,52 @@
   }
 
   function createPanel(doc, state, labels) {
-    const mk = (tag, cls, text) => {
-      const el = doc.createElement(tag);
-      if (cls) el.className = cls;
-      if (text !== undefined) el.textContent = text;
-      return el;
-    };
-    const panel = mk('section', 'ag-prism-prompt-enhancer-panel');
-    sa(panel, 'data-testid', PANEL_TESTID);
-    sa(panel, 'role', 'dialog');
-    sa(panel, 'aria-label', labels.title);
-    const head = mk('div', 'ag-prism-prompt-enhancer-head');
-    const close = mk('button', 'ag-prism-prompt-enhancer-close', '×');
-    close.type = 'button';
-    sa(close, 'aria-label', labels.close);
-    head.append(mk('span', '', labels.title), close);
-    const tabs = mk('div', 'ag-prism-prompt-enhancer-tabs');
-    const body = mk('div', 'ag-prism-prompt-enhancer-body');
-    const editor = mk('textarea', 'ag-prism-prompt-enhancer-editor');
-    editor.hidden = true;
-    const status = mk('div', 'ag-prism-prompt-enhancer-status');
-    const actions = mk('div', 'ag-prism-prompt-enhancer-actions');
-    const makeAction = (label, primary = false) => {
-      const btn = mk('button', 'ag-prism-prompt-enhancer-action', label);
-      btn.type = 'button';
-      if (primary) sa(btn, 'data-primary', '1');
-      return btn;
-    };
-    const copy = makeAction(labels.copy), edit = makeAction(labels.edit), retry = makeAction(labels.retry);
-    const replace = makeAction(labels.replace, true), cancel = makeAction(labels.cancel);
-    cancel.hidden = true;
-    actions.append(copy, edit, retry, replace, cancel);
-    panel.append(head, tabs, body, editor, status, actions);
-    doc.body?.appendChild(panel);
-
+    const P = 'ag-prism-prompt-enhancer-';
+    const mk = (tag, cls, txt) => { const e = doc.createElement(tag); if (cls) e.className = P + cls; if (txt !== undefined) e.textContent = txt; return e; };
+    const p = mk('section', 'panel');
+    sa(p, 'data-testid', PANEL_TESTID); sa(p, 'role', 'dialog'); sa(p, 'aria-label', labels.title);
+    const hd = mk('div', 'head'), cl = mk('button', 'close', '×');
+    cl.type = 'button'; sa(cl, 'aria-label', labels.close);
+    const ti = doc.createElement('span'); ti.textContent = labels.title;
+    hd.append(ti, cl);
+    const tb = mk('div', 'tabs'), bd = mk('div', 'body'), ed = mk('textarea', 'editor'), st = mk('div', 'status'), ac = mk('div', 'actions');
+    ed.hidden = true;
+    const ma = (l, pri = false) => { const b = mk('button', 'action', l); b.type = 'button'; if (pri) sa(b, 'data-primary', '1'); return b; };
+    const cp = ma(labels.copy), et = ma(labels.edit), rt = ma(labels.retry), rp = ma(labels.replace, true), cn = ma(labels.cancel);
+    cn.hidden = true; ac.append(cp, et, rt, rp, cn); p.append(hd, tb, bd, ed, st, ac); doc.body?.appendChild(p);
     const setTab = (name) => {
-      while (tabs.firstChild) tabs.firstChild.remove();
-      for (const [label, value] of [[labels.original, 'original'], [labels.result, 'enhanced']]) {
-        const button = mk('button', 'ag-prism-prompt-enhancer-tab', label);
-        button.type = 'button';
-        sa(button, 'data-active', name === value ? '1' : '0');
-        if (value === 'enhanced') button.disabled = !state.enhanced;
-        button.addEventListener('click', () => setTab(value));
-        tabs.appendChild(button);
+      while (tb.firstChild) tb.firstChild.remove();
+      for (const [l, v] of [[labels.original, 'original'], [labels.result, 'enhanced']]) {
+        const b = mk('button', 'tab', l); b.type = 'button'; sa(b, 'data-active', name === v ? '1' : '0');
+        if (v === 'enhanced') b.disabled = !state.enhanced;
+        b.addEventListener('click', () => setTab(v)); tb.appendChild(b);
       }
-      body.textContent = name === 'original' ? state.original : state.enhanced;
-      body.hidden = false;
-      editor.hidden = true;
-      state.tab = name;
+      bd.textContent = name === 'original' ? state.original : state.enhanced; bd.hidden = false; ed.hidden = true; state.tab = name;
     };
-    close.addEventListener('click', () => { state.cancel?.(); panel.remove(); });
-    copy.addEventListener('click', async () => {
-      const value = !editor.hidden ? editor.value : state.tab === 'original' ? state.original : state.enhanced;
-      try { await doc.defaultView?.navigator?.clipboard?.writeText?.(value); status.textContent = labels.copied; } catch { status.textContent = labels.copyFailed; }
+    cl.addEventListener('click', () => { state.cancel?.(); p.remove(); });
+    cp.addEventListener('click', async () => {
+      const v = !ed.hidden ? ed.value : state.tab === 'original' ? state.original : state.enhanced;
+      try { await doc.defaultView?.navigator?.clipboard?.writeText?.(v); st.textContent = labels.copied; } catch { st.textContent = labels.copyFailed; }
     });
-    edit.addEventListener('click', () => {
-      editor.value = state.enhanced; body.hidden = true; editor.hidden = false; editor.focus?.(); status.textContent = labels.editHint;
-    });
-    let replacing = false;
-    replace.addEventListener('click', async () => {
-      if (replacing) return;
-      replacing = true;
+    et.addEventListener('click', () => { ed.value = state.enhanced; bd.hidden = true; ed.hidden = false; ed.focus?.(); st.textContent = labels.editHint; });
+    let rep = false;
+    rp.addEventListener('click', async () => {
+      if (rep) return; rep = true;
       try {
-        const value = editor.hidden ? state.enhanced : editor.value;
-        const result = (await state.replace?.(value)) || { status: 'failed' };
-        if (result.status === 'applied') {
-          status.textContent = labels.replaced;
-          panel.remove();
-          state.onApplied?.(value);
-        } else if (result.status === 'empty') status.textContent = labels.emptyResult;
-        else if (result.reason === 'target-missing') status.textContent = labels.targetMissing;
-        else if (result.reason === 'target-changed') status.textContent = labels.replaceConflict;
-        else if (result.status === 'unverified') status.textContent = labels.replaceUnverified;
-        else status.textContent = labels.replaceFailed;
-      } finally { replacing = false; }
+        const v = ed.hidden ? state.enhanced : ed.value;
+        const r = (await state.replace?.(v)) || { status: 'failed' };
+        if (r.status === 'applied') { st.textContent = labels.replaced; p.remove(); state.onApplied?.(v); }
+        else if (r.status === 'empty') st.textContent = labels.emptyResult;
+        else if (r.reason === 'target-missing') st.textContent = labels.targetMissing;
+        else if (r.reason === 'target-changed') st.textContent = labels.replaceConflict;
+        else if (r.status === 'unverified') st.textContent = labels.replaceUnverified;
+        else st.textContent = labels.replaceFailed;
+      } finally { rep = false; }
     });
-    retry.addEventListener('click', () => state.retry?.());
-    cancel.addEventListener('click', () => state.cancel?.());
+    rt.addEventListener('click', () => state.retry?.());
+    cn.addEventListener('click', () => state.cancel?.());
     setTab('original');
-    return { panel, body, editor, status, cancel, setTab };
+    return { panel: p, body: bd, editor: ed, status: st, cancel: cn, setTab };
   }
 
   function createRuntime(env = {}) {
@@ -424,11 +385,16 @@
     try { win.__agPrismPromptEnhancerBridge = bridge; G.__agPrismPromptEnhancerBridge = bridge; } catch {}
     const resolvePromptEnhancer = (id, value) => bridge.resolve(id, value);
     try { win.__agPrismPromptEnhancerResolve = resolvePromptEnhancer; G.__agPrismPromptEnhancerResolve = resolvePromptEnhancer; } catch {}
-    let destroyed = false, active = false, loading = false, initialized = false, observer = null;
+    let destroyed = false, active = false, loading = false, initialized = false, observer = null, langObserver = null;
     let config = { enabled: false, includeRecentContext: false, recentContextCount: 1 };
     let panelState = null, panelView = null, reqId = '', reqCancel = null, reqBtn = null, msgTimer = null;
     const entries = new Map();
-    const labels = strings(doc);
+    let undoMap = new WeakMap();
+    let labels = strings(doc);
+    const getUndo = (ed) => {
+      const u = ed && undoMap.get(ed);
+      return u && sameEditorText(readEditor(ed), u.enhanced) ? u : null;
+    };
     const updateButton = (busy, activeBtn = null) => {
       for (const entry of entries.values()) {
         const btn = entry.button;
@@ -442,6 +408,15 @@
         if (btn.__agPrismPromptEnhancerLabel) btn.__agPrismPromptEnhancerLabel.textContent = isActive ? labels.cancel : labels.button;
         if (entry.restoreBtn) entry.restoreBtn.disabled = Boolean(busy);
       }
+    };
+    const syncLabels = () => {
+      const next = strings(doc);
+      if (next === labels) return;
+      labels = next;
+      for (const e of entries.values()) {
+        if (e.restoreBtn) { sa(e.restoreBtn, 'aria-label', next.restore); e.restoreBtn.textContent = next.restore; }
+      }
+      updateButton(loading, reqBtn);
     };
     const showButtonMessage = (message, target = null) => {
       clearTimeout(msgTimer);
@@ -465,25 +440,26 @@
       unbindEditorInput(entry);
       entry.boundEditor = entry.editor;
       entry.onInput = () => {
-        if (entry.writing || !entry.lastUndo) return;
-        entry.lastUndo = null;
+        if (entry.writing || !entry.editor) return;
+        undoMap.delete(entry.editor);
         if (entry.restoreBtn) entry.restoreBtn.hidden = true;
       };
       entry.editor.addEventListener?.('input', entry.onInput);
     };
     const restoreDraft = async (entry) => {
-      if (!entry?.lastUndo || !entry.editor || entry.editor.isConnected === false || loading) return;
-      if (!sameEditorText(readEditor(entry.editor), entry.lastUndo.enhanced)) {
-        entry.lastUndo = null;
+      const u = entry?.editor && entry.editor.isConnected !== false && !loading ? undoMap.get(entry.editor) : null;
+      if (!u) return;
+      if (!sameEditorText(readEditor(entry.editor), u.enhanced)) {
+        undoMap.delete(entry.editor);
         if (entry.restoreBtn) entry.restoreBtn.hidden = true;
         showButtonMessage(labels.replaceConflict, entry);
         return;
       }
       entry.writing = true;
       let res;
-      try { res = await writeEditor(doc, entry.editor, entry.lastUndo.original); } finally { entry.writing = false; }
+      try { res = await writeEditor(doc, entry.editor, u.original); } finally { entry.writing = false; }
       if (res?.status === 'applied') {
-        entry.lastUndo = null;
+        undoMap.delete(entry.editor);
         if (entry.restoreBtn) entry.restoreBtn.hidden = true;
         showButtonMessage(labels.restored, entry);
       } else showButtonMessage(res?.status === 'unverified' ? labels.replaceUnverified : labels.replaceFailed, entry);
@@ -495,7 +471,8 @@
       reqState.cancel = () => { panelView = null; };
       reqState.onApplied = (applied) => {
         panelView = null;
-        if (owner) { owner.lastUndo = { original: reqState.editorSnapshot, enhanced: applied }; if (owner.restoreBtn) owner.restoreBtn.hidden = false; }
+        if (reqState.editor) undoMap.set(reqState.editor, { original: reqState.editorSnapshot, enhanced: applied });
+        if (owner?.restoreBtn) owner.restoreBtn.hidden = false;
         showButtonMessage(labels.replaced, reqState);
       };
       panelView = createPanel(doc, reqState, labels);
@@ -532,6 +509,7 @@
     };
     const mount = () => {
       if (destroyed || !config.enabled) return;
+      syncLabels();
       const candidates = getComposerCandidates(doc);
       if (candidates.length === 0) { removeMountedButton(); return; }
       injectStyle(doc);
@@ -550,10 +528,10 @@
           }
           const host = doc.createElement('div');
           host.className = 'ag-prism-prompt-enhancer-host';
-          host.setAttribute('data-testid', BUTTON_HOST_TESTID);
-          if (!footer) host.setAttribute('data-fallback', '1');
+          sa(host, 'data-testid', BUTTON_HOST_TESTID);
+          if (!footer) sa(host, 'data-fallback', '1');
           const button = createButton(doc, labels), restoreBtn = createRestoreButton(doc, labels);
-          entry = { ...c, footer, parent, host, button, restoreBtn, rootPosition, lastUndo: null, writing: false, boundEditor: null };
+          entry = { ...c, footer, parent, host, button, restoreBtn, rootPosition, writing: false, boundEditor: null };
           button.addEventListener('click', () => triggerEnhancement(entry));
           restoreBtn.addEventListener('click', () => restoreDraft(entry));
           host.append(button, restoreBtn);
@@ -565,12 +543,13 @@
         }
         bindEditorInput(entry);
         entry.button.hidden = false;
-        if (entry.restoreBtn) entry.restoreBtn.hidden = !entry.lastUndo;
+        if (entry.restoreBtn) entry.restoreBtn.hidden = !getUndo(entry.editor);
         if (footer && entry.host.parentNode !== footer) footer.prepend?.(entry.host);
       }
     };
     const triggerEnhancement = async (target = null) => {
       if (destroyed || !config.enabled) return;
+      syncLabels();
       if (loading) { if (target?.button && target.button === reqBtn) cancelActiveRequest(true); return; }
       const snap = target?.root && target?.editor?.isConnected !== false ? target : getActiveComposer(doc);
       if (!snap.editor) return;
@@ -579,7 +558,8 @@
       loading = true;
       const entry = entries.get(snap.root) || null;
       const button = target?.button || entry?.button || null;
-      if (entry) { entry.lastUndo = null; if (entry.restoreBtn) entry.restoreBtn.hidden = true; }
+      undoMap.delete(snap.editor);
+      if (entry?.restoreBtn) entry.restoreBtn.hidden = true;
       reqBtn = button;
       updateButton(true, button);
       const id = `pe_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -618,7 +598,8 @@
           if (issueMsg) { showPreviewPanel(reqState, issueMsg); return; }
           const replacement = await reqState.replace(enhanced);
           if (replacement.status === 'applied') {
-            if (entry) { entry.lastUndo = { original: editorSnapshot, enhanced }; if (entry.restoreBtn) entry.restoreBtn.hidden = false; }
+            if (snap.editor) undoMap.set(snap.editor, { original: editorSnapshot, enhanced });
+            if (entry?.restoreBtn) entry.restoreBtn.hidden = false;
             const suffix = config.includeRecentContext ? (result.usedContext ? labels.contextAttached : labels.contextUnavailable) : (hasBackRef(original) ? labels.contextHint : '');
             msg = labels.replaced + suffix;
           } else if (replacement.reason === 'target-missing') msg = labels.targetMissing;
@@ -651,21 +632,26 @@
       win.addEventListener?.('scroll', mount, { passive: true, capture: true });
       observer = typeof win.MutationObserver === 'function' ? new win.MutationObserver(() => mount()) : null;
       observer?.observe?.(doc.body || doc.documentElement, { childList: true, subtree: true });
+      langObserver = typeof win.MutationObserver === 'function' ? new win.MutationObserver(() => syncLabels()) : null;
+      if (doc.documentElement) langObserver?.observe?.(doc.documentElement, { attributes: true, attributeFilter: ['data-ag-cs-lang', 'lang'] });
     };
     const deactivate = () => {
       active = false;
       clearTimeout(msgTimer); msgTimer = null;
       observer?.disconnect?.(); observer = null;
+      langObserver?.disconnect?.(); langObserver = null;
       win.removeEventListener?.('resize', mount);
       win.removeEventListener?.('scroll', mount, true);
       cancelActiveRequest(true);
       doc.querySelectorAll?.(`[data-testid="${BUTTON_TESTID}"], [data-testid="${PANEL_TESTID}"]`)?.forEach?.((node) => node.remove());
       removeMountedButton();
+      undoMap = new WeakMap();
       panelView = null; panelState = null;
       doc.getElementById?.(STYLE_ID)?.remove?.();
     };
     const applyConfig = (next = {}) => {
       initialized = true;
+      syncLabels();
       const enabled = next && Object.prototype.hasOwnProperty.call(next, 'enabled')
         ? Boolean(next.enabled)
         : next?.promptEnhancer === 'on';

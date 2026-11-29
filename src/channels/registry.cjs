@@ -289,10 +289,10 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     files: [
       'src/runtime/i18n-tr-locale.js', 'i18n-locales.js', 'assets/brand-mark-svg.js', 'vendor/clawd-mascot/tavern-atlas-data.js',
       'vendor/clawd-mascot/octopath-stage-webgl.js', 'src/runtime/i18n-ext-beta4.js',
-      'settings-panel.js', 'src/runtime/settings-ext-beta4.js', 'src/runtime/prompt-enhancer-settings-ext.js',
+      'settings-panel.js', 'src/runtime/settings-ext-beta4.js',
     ],
     mountGlobal: '__agPrismSettingsPanel', probeKey: 'hasSettingsPanel',
-    probeExtraKeys: ['needsSettingsChannel'], budgetBytes: 512 * 1024,
+    probeExtraKeys: ['needsSettingsChannel'], budgetBytes: 500 * 1024,
     probeLines: [
       'hasSettingsPanel: Boolean((window.__agPrismSettingsPanel || globalThis.__agPrismSettingsPanel) && window.__agCsLocales && window.__agCsLocales.__isFullLocales)',
       "hasSettingsDialog: Boolean(document.querySelector('[role=\"dialog\"]') || document.getElementById('ag-cs-settings-sec'))",
@@ -465,7 +465,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       probeHashField: '', cdpShouldFn: '', cdpBuildFn: 'buildPromptEnhancerExpression', cdpRemoveConst: 'PROMPT_ENHANCER_REMOVE_EXPRESSION',
     },
     defaultShouldEnable: (cfg) => cfg?.promptEnhancer === 'on',
-    cfgSig: (cfg) => (cfg?.promptEnhancer === 'on' ? 'on' : 'off'),
+    cfgSig: (cfg) => (cfg?.promptEnhancer === 'on' ? 'on:' + String(cfg?.language || 'auto') : 'off'),
   }),
 ]);
 

@@ -355,18 +355,29 @@
     });
   }
 
-  function ensureHomeGlowRow(rootEl, doc, ctx) {
-    return ensureSwitchRow(rootEl, doc, 'homeGlow', 'homeRipple', (val, row) => {
-      if (typeof ctx.saveSetting === 'function') ctx.saveSetting('homeGlow', val);
+  const PE_SLOT_ID = 'prism-prompt-enhancer-slot';
+  function ensureSimpleSwitch(rootEl, doc, ctx, key, anchor, opts) {
+    return ensureSwitchRow(rootEl, doc, key, anchor, (val, row) => {
+      if (typeof ctx.saveSetting === 'function') ctx.saveSetting(key, val);
       if (typeof row.__extResync === 'function') row.__extResync();
-    });
+    }, opts);
   }
 
-  function ensureProjectPartitionsRow(rootEl, doc, ctx) {
-    return ensureSwitchRow(rootEl, doc, 'projectPartitions', 'sidebarNavFold', (val, row) => {
-      if (typeof ctx.saveSetting === 'function') ctx.saveSetting('projectPartitions', val);
-      if (typeof row.__extResync === 'function') row.__extResync();
-    }, [['on', 'on'], ['off', 'off']]);
+  function syncPromptEnhancerUi(rootEl, doc, lang, enabled) {
+    let s = qs(rootEl, `[data-testid="${PE_SLOT_ID}"]`);
+    const m = G.__prismMountPromptEnhancerUi;
+    if (!enabled || !m) { try { s?.__agPrismPeUiHandle?.destroy?.(); } catch {} s?.remove?.(); return; }
+    if (!s) {
+      const b = qs(rootEl, '[data-ag-cs-group="beta"]');
+      if (!b) return;
+      sa(s = doc.createElement('div'), 'data-testid', PE_SLOT_ID);
+      b.appendChild(s);
+    }
+    const p = s.__agPrismPeUiHandle;
+    if (p?.root?.parentNode === s && p.__agLang === lang) return;
+    try { p?.destroy?.(); } catch {}
+    const h = m(s, { lang });
+    if (h) { h.__agLang = lang; s.__agPrismPeUiHandle = h; }
   }
 
   function syncSwitchRow(row, key, val, dimmed, titleText, descText, extUi, resyncNow) {
@@ -496,7 +507,6 @@
     const extUi = getExtStrings(lang, rawCtx && rawCtx.ui);
     const ctx = Object.assign({}, rawCtx || {}, { doc, win, lang, ui: extUi });
     const runMut = typeof ctx.runGuardedMut === 'function' ? ctx.runGuardedMut : (fn) => fn();
-    try { G.__agPrismPromptEnhancerSettingsExt?.sync?.(rootEl, ctx); } catch {}
 
     const perfMode = normPerfMode(readLiveCfg(ctx, 'performanceMode', 'balanced'));
     const rawIgRm = readLiveCfg(ctx, 'ignoreReducedMotion', false);
@@ -512,8 +522,12 @@
     const telQuotaMode = readLiveCfg(ctx, 'telemetryQuotaMode', 'compact') === 'both' ? 'both' : 'compact';
     const rawPart = readLiveCfg(ctx, 'projectPartitions', 'off');
     const partOn = rawPart === 'on' || rawPart === true;
+    const peOn = readLiveCfg(ctx, 'promptEnhancer', 'off') === 'on';
+    rootEl.__prismMountPromptEnhancerUi = () => runMut(() => {
+      syncPromptEnhancerUi(rootEl, doc, lang, readLiveCfg(ctx, 'promptEnhancer', 'off') === 'on');
+    });
 
-    const extSig = `${lang}|${perfMode}|${ignoreRm ? 1 : 0}|${motionOff ? 1 : 0}|${homeLayoutOff ? 1 : 0}|${homeGlow ? 1 : 0}|${chatFont}|${chatFontCustom}|${codeFont}|${codeFontCustom}|${telOff ? 1 : 0}|${telQuotaMode}|${partOn ? 1 : 0}`;
+    const extSig = `${lang}|${perfMode}|${ignoreRm ? 1 : 0}|${motionOff ? 1 : 0}|${homeLayoutOff ? 1 : 0}|${homeGlow ? 1 : 0}|${chatFont}|${chatFontCustom}|${codeFont}|${codeFontCustom}|${telOff ? 1 : 0}|${telQuotaMode}|${partOn ? 1 : 0}|${peOn ? 1 : 0}`;
     if (
       rootEl.__extBeta4Sig === extSig &&
       qs(rootEl, '[data-ag-cs-row="performanceMode"]') &&
@@ -522,7 +536,8 @@
       qs(rootEl, '[data-ag-cs-row="chatFont"]') &&
       qs(rootEl, 'button[data-ag-cs-code-custom="1"]') &&
       (!qs(rootEl, '[data-ag-cs-row="telemetryModule"]') || qs(rootEl, '[data-ag-cs-row="telemetryQuotaMode"]')) &&
-      (!qs(rootEl, '[data-ag-cs-row="sidebarNavFold"]') || qs(rootEl, '[data-ag-cs-row="projectPartitions"]'))
+      (!qs(rootEl, '[data-ag-cs-row="sidebarNavFold"]') || qs(rootEl, '[data-ag-cs-row="projectPartitions"]')) &&
+      (!qs(rootEl, '[data-ag-cs-row="sidebarStudio"]') || qs(rootEl, '[data-ag-cs-row="promptEnhancer"]'))
     ) {
       return true;
     }
@@ -569,26 +584,10 @@
         extUi,
         resyncNow
       );
-      syncSwitchRow(
-        ensureHomeGlowRow(rootEl, doc, ctx),
-        'homeGlow',
-        homeGlow,
-        motionOff || homeLayoutOff,
-        extUi.setHomeGlowTitle || 'Home Horizon Glow',
-        extUi.setHomeGlowDesc || '',
-        extUi,
-        resyncNow
-      );
-      syncSwitchRow(
-        ensureProjectPartitionsRow(rootEl, doc, ctx),
-        'projectPartitions',
-        partOn,
-        false,
-        extUi.setProjectPartitionsLabel || 'Project Partitions',
-        extUi.setProjectPartitionsDesc || '',
-        extUi,
-        resyncNow
-      );
+      syncSwitchRow(ensureSimpleSwitch(rootEl, doc, ctx, 'homeGlow', 'homeRipple'), 'homeGlow', homeGlow, motionOff || homeLayoutOff, extUi.setHomeGlowTitle || 'Home Horizon Glow', extUi.setHomeGlowDesc || '', extUi, resyncNow);
+      syncSwitchRow(ensureSimpleSwitch(rootEl, doc, ctx, 'projectPartitions', 'sidebarNavFold', [['on', 'on'], ['off', 'off']]), 'projectPartitions', partOn, false, extUi.setProjectPartitionsLabel || 'Project Partitions', extUi.setProjectPartitionsDesc || '', extUi, resyncNow);
+      syncSwitchRow(ensureSimpleSwitch(rootEl, doc, ctx, 'promptEnhancer', 'sidebarStudio', [['on', 'on'], ['off', 'off']]), 'promptEnhancer', peOn, false, extUi.setPromptEnhancerTitle || 'Prompt Enhancer', extUi.setPromptEnhancerDesc || '', extUi, resyncNow);
+      syncPromptEnhancerUi(rootEl, doc, lang, peOn);
 
       // 2. 会话正文字体（字体/排版区）
       const chatRow = ensureChatFontRow(rootEl, doc, ctx);
@@ -710,7 +709,7 @@
     try { doc.getElementById?.(STYLE_ID)?.remove?.(); } catch {}
     try { doc.getElementById?.(DATALIST_ID)?.remove?.(); } catch {}
     try { doc.querySelectorAll?.('[data-ag-cs-ext-owned="1"], [data-ag-cs-ext-custom]')?.forEach?.((n) => n.remove?.()); } catch {}
-    try { G.__agPrismPromptEnhancerSettingsExt?.dispose?.(doc); } catch {}
+    try { doc.querySelectorAll?.(`[data-testid="${PE_SLOT_ID}"]`)?.forEach?.((n) => { try { n.__agPrismPeUiHandle?.destroy?.(); } catch {} n.remove?.(); }); } catch {}
   }
 
   return {

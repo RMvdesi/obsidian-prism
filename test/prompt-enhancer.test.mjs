@@ -145,12 +145,16 @@ function createUiHarness(options = {}) {
     extraViews: [],
     editors: [],
   };
+  const winListeners = new Map();
   const win = {
     document: doc,
     innerWidth: 1024,
     Event: class { constructor(type, init = {}) { this.type = type; Object.assign(this, init); } },
     InputEvent: class { constructor(type, init = {}) { this.type = type; Object.assign(this, init); } },
     MutationObserver: class { observe() {} disconnect() {} },
+    addEventListener(type, fn) { const list = winListeners.get(type) || []; list.push(fn); winListeners.set(type, list); },
+    removeEventListener(type, fn) { const list = winListeners.get(type); if (list) winListeners.set(type, list.filter((f) => f !== fn)); },
+    dispatchEvent(event) { for (const fn of [...(winListeners.get(event.type) || [])]) fn(event); return true; },
     setTimeout,
     clearTimeout,
     queueMicrotask,
@@ -217,6 +221,9 @@ function createUiHarness(options = {}) {
       queueMicrotask(() => bridge?.resolve(request.id, { ok: true, cancelled: true }));
     }
   };
+  if (options.loadI18n) {
+    vm.runInNewContext(fs.readFileSync(new URL('../vendor/prompt-enhancer/prompt-enhancer-i18n.js', import.meta.url), 'utf8'), win);
+  }
   vm.runInNewContext(fs.readFileSync(new URL('../vendor/prompt-enhancer/prompt-enhancer-client.js', import.meta.url), 'utf8'), win);
   const runtime = win.__agPrismPromptEnhancerFactory({ window: win, document: doc, initialConfig: options.initialConfig });
   return { win, doc, editor, root, footer, requests, runtime };
@@ -1108,4 +1115,68 @@ test('service uses max_completion_tokens for reasoning models and fails as trunc
   assert.deepEqual(overRes, { ok: false, reason: 'truncated', error: 'prompt_enhancement_truncated' });
   svc.dispose();
   svcOver.dispose();
+});
+
+test('stripPromptAsterisks uses single-pass protection without nested placeholders and enhance keeps glob URLs intact', async () => {
+  const input = '**重点** 请检查 https://example.com/*/file?q=* 与 `src/**/*.ts` 的 *差异*';
+  const stripped = stripPromptAsterisks(input);
+  assert.equal(stripped.includes('\u0000'), false);
+  assert.equal(stripped, '重点 请检查 https://example.com/*/file?q=* 与 `src/**/*.ts` 的 差异');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-pe-glob-url-'));
+  const svc = new PromptEnhancerService({
+    configDir: dir,
+    translatorService: makeTranslator({
+      body: { choices: [{ message: { content: stripped } }] },
+    }),
+    getEnabled: () => true,
+  });
+  svc.saveConfig({ enabled: true, profileId: 'default', model: 'gpt-mini' });
+  const res = await svc.enhance({ original: '检查 https://example.com/*/file?q=* 和 `src/**/*.ts`' });
+  assert.equal(res.ok, true);
+  assert.equal(res.tokensPreserved, true);
+  assert.equal(res.enhanced.includes('\u0000'), false);
+  assert.equal(res.enhanced.includes('参考链接：'), false);
+  assert.equal(res.enhanced.includes('https://example.com/*/file?q=*'), true);
+  svc.dispose();
+});
+
+test('Prompt Enhancer refreshes UI labels on language change and keeps restore state across temporary blocking UI overlays', async () => {
+  const { win, doc, editor, requests, runtime } = createUiHarness({ lang: 'zh-CN', loadI18n: true });
+  await until(() => doc.querySelector('[data-testid="prism-prompt-enhancer-trigger"]'));
+  const trigger = doc.querySelector('[data-testid="prism-prompt-enhancer-trigger"]');
+  const restore = doc.querySelector('[data-testid="prism-prompt-enhancer-restore"]');
+  assert.match(trigger.textContent || '', /增强提示词/);
+
+  // Perform enhancement so restore button is active
+  trigger.click();
+  await until(() => requests.some((r) => r.action === 'enhance'));
+  const req = requests.find((r) => r.action === 'enhance');
+  win.__agPrismPromptEnhancerBridge.resolve(req.id, { ok: true, enhanced: '增强后的内容', tokensPreserved: true, outputIssue: '' });
+  await until(() => editor.textContent === '增强后的内容');
+  assert.equal(restore.hidden, false);
+
+  // Switch language attribute at runtime and refresh/remount -> labels switch to English cleanly
+  doc.documentElement.setAttribute('data-ag-cs-lang', 'en');
+  runtime.applyConfig({ enabled: true, profileId: 'shared', model: 'gpt-mini' });
+  await until(() => /Enhance Prompt/.test(doc.querySelector('[data-testid="prism-prompt-enhancer-trigger"]')?.textContent || ''));
+  assert.doesNotMatch(doc.querySelector('[data-testid="prism-prompt-enhancer-trigger"]')?.textContent || '', /[\u4e00-\u9fff]/);
+  assert.doesNotMatch(doc.querySelector('[data-testid="prism-prompt-enhancer-restore"]')?.textContent || '', /[\u4e00-\u9fff]/);
+
+  // Temporary blocking dialog hides host, and closing dialog restores the button + undo restore button
+  const dialog = doc.createElement('div');
+  dialog.setAttribute('role', 'dialog');
+  doc.body.appendChild(dialog);
+  win.dispatchEvent({ type: 'resize' });
+  assert.equal(doc.querySelector('[data-testid="prism-prompt-enhancer-trigger"]'), null);
+
+  dialog.remove();
+  win.dispatchEvent({ type: 'resize' });
+  const restoredBtn = doc.querySelector('[data-testid="prism-prompt-enhancer-restore"]');
+  assert.ok(restoredBtn);
+  assert.equal(restoredBtn.hidden, false, 'Restore button must stay available after temporary overlay closes');
+  restoredBtn.click();
+  await until(() => editor.textContent === '实现一个设置页' && restoredBtn.hidden === true);
+  assert.equal(restoredBtn.hidden, true);
+  runtime.destroy();
 });

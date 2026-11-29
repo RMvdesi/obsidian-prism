@@ -13,22 +13,18 @@ const i18nCore = require('../i18n-core.js');
 const i18nLocales = require('../i18n-locales.js');
 const settingsPanel = require('../settings-panel.js');
 const settingsExtBeta4 = require('../src/runtime/settings-ext-beta4.js');
-const promptEnhancerSettingsExt = require('../src/runtime/prompt-enhancer-settings-ext.js');
 const i18nExtBeta4 = require('../src/runtime/i18n-ext-beta4.js');
 const { PrismDaemon } = await import('../sidecars/daemon/main.mjs');
 
 function installSettingsExtensions(win) {
   globalThis.__agPrismSettingsExtBeta4 = settingsExtBeta4;
-  globalThis.__agPrismPromptEnhancerSettingsExt = promptEnhancerSettingsExt;
   globalThis.__agPrismI18nExtBeta4 = i18nExtBeta4;
   win.__agPrismSettingsExtBeta4 = settingsExtBeta4;
-  win.__agPrismPromptEnhancerSettingsExt = promptEnhancerSettingsExt;
   win.__agPrismI18nExtBeta4 = i18nExtBeta4;
 }
 
 function clearSettingsExtensions() {
   delete globalThis.__agPrismSettingsExtBeta4;
-  delete globalThis.__agPrismPromptEnhancerSettingsExt;
   delete globalThis.__agPrismI18nExtBeta4;
 }
 
@@ -405,11 +401,11 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     const betaRowKeys = betaGrp.querySelectorAll('[data-ag-cs-row]').map((r) => r.getAttribute('data-ag-cs-row'));
     assert.deepEqual(betaRowKeys, ['sidebarStudio', 'promptEnhancer']);
     const promptEnhancerRow = sec.querySelector('[data-ag-cs-row="promptEnhancer"]');
-    const promptEnhancerTitle = promptEnhancerRow.querySelector('[data-pe-title]');
+    const promptEnhancerTitle = promptEnhancerRow.querySelector('[data-k="t"]');
     assert.equal(promptEnhancerTitle.textContent, i18nExtBeta4.getStrings('zh-CN').setPromptEnhancerTitle);
-    promptEnhancerRow.querySelector('button[data-ag-cs-pe-value="on"]').click();
+    promptEnhancerRow.querySelector('button[data-ag-cs-ext-key="promptEnhancer"][data-ag-cs-ext-role="on"]').click();
     assert.equal(state.promptEnhancer, 'on', 'Prompt Enhancer toggle must write through Settings Channel state');
-    promptEnhancerRow.querySelector('button[data-ag-cs-pe-value="off"]').click();
+    promptEnhancerRow.querySelector('button[data-ag-cs-ext-key="promptEnhancer"][data-ag-cs-ext-role="off"]').click();
     assert.equal(state.promptEnhancer, 'off', 'Prompt Enhancer can be disabled again');
 
     // 2. Toggle omniModule='off' -> linkTarget row dims to 0.55; toggle linkTarget='external'; toggle omniModule='on' -> restores full opacity; toggle sidebarStudio
@@ -502,7 +498,7 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
 
     sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
     assert.equal(sec.getAttribute('data-ag-cs-lang'), 'en', 'Panel must rebuild in English');
-    assert.equal(sec.querySelector('[data-ag-cs-row="promptEnhancer"] [data-pe-title]').textContent, i18nExtBeta4.getStrings('en').setPromptEnhancerTitle);
+    assert.equal(sec.querySelector('[data-ag-cs-row="promptEnhancer"] [data-k="t"]').textContent, i18nExtBeta4.getStrings('en').setPromptEnhancerTitle);
     assert.equal(state.omniModule, 'off');
     assert.equal(state.linkTarget, 'builtin');
     assert.ok(reloadConfigCalls >= 1, 'Import must trigger thoughtUiHandle.reloadConfig()');
@@ -516,7 +512,7 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
     assert.equal(state.language, 'auto');
     assert.equal(sec.getAttribute('data-ag-cs-lang'), 'zh-CN');
-    assert.equal(sec.querySelector('[data-ag-cs-row="promptEnhancer"] [data-pe-title]').textContent, i18nExtBeta4.getStrings('zh-CN').setPromptEnhancerTitle);
+    assert.equal(sec.querySelector('[data-ag-cs-row="promptEnhancer"] [data-k="t"]').textContent, i18nExtBeta4.getStrings('zh-CN').setPromptEnhancerTitle);
     assert.equal(state.omniModule, 'on');
     assert.equal(state.linkTarget, 'builtin');
     const statusAfterReset = sec.querySelector('[data-ag-cs-cfg-status]');
