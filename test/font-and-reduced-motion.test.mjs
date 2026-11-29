@@ -265,6 +265,10 @@ test('Issue #98 scoped <style id="ag-prism-custom-fonts-style"> isolates body vs
     assert.equal(/\.xterm(?:-rows)?\b/.test(line), false, `Issue #200: style.css font-family !important rule must not target .xterm/.xterm-rows: ${line}`);
   }
   assert.ok(mainCssText.includes('.monaco-editor .view-lines,[data-testid="background-task-command"]'), 'style.css must preserve code block & Monaco monospace font rule');
+  assert.ok(
+    mainCssText.includes('& .xterm-rows span:is([style*="letter-spacing:-"],[style*="letter-spacing: -"]){position:relative;z-index:1}'),
+    'style.css should keep xterm negative letter-spacing glyph stacking rule above trailing cell backgrounds'
+  );
 
   // 3) Reset back to default -> removes <style> & root attr with zero residue
   const resReset = fontCustomizer.applyCustomFonts({ chatFont: 'default', chatFontCustom: '', codeFont: 'default', codeFontCustom: '' }, doc);
