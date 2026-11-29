@@ -105,12 +105,13 @@ test('W7-1: 5 core overlays restore frosted-glass backdrop-filter while disablin
 });
 
 test('W7-2: default animations restore smooth GPU linear/ease-in-out (0 low-FPS steps()) and win-blur freeze is scoped strictly to performance/eco', () => {
-  // Default animations must be smooth (only allowed steps() is pixel mini-crab transition steps(2,end))
+  // Default animations must be smooth (strictly 0 steps() anywhere in style.css; mini-crab aligns to TICK=100ms with linear)
   const stepLines = cssLines.filter((l) => /steps\(/i.test(l));
-  assert.equal(stepLines.length, 1, `only pixel mini-crab transition may use steps(), found: ${stepLines.join(' | ')}`);
+  assert.equal(stepLines.length, 0, `style.css must have strictly 0 steps() usages, found: ${stepLines.join(' | ')}`);
+  const miniCrabLine = cssLines.find((l) => l.includes('.ag-v2-mini-crab-canvas{')) || '';
   assert.ok(
-    stepLines[0].includes('.ag-v2-mini-crab-canvas') && stepLines[0].includes('transition:transform .16s steps(2,end)'),
-    'sole steps() usage must be .ag-v2-mini-crab-canvas pixel transition'
+    miniCrabLine.includes('transition:transform .1s linear'),
+    '.ag-v2-mini-crab-canvas must align to TICK=100ms with smooth transition:transform .1s linear'
   );
 
   // Explicit smooth timing checks on restored running & skeleton animations
@@ -133,23 +134,28 @@ test('W7-2: default animations restore smooth GPU linear/ease-in-out (0 low-FPS 
     'performance mode must disable ag-ov-br breathing animation on overview & step-plan'
   );
 
-  // win-blur & pp-open CSS animation pause is scoped strictly to performance/eco so dual-screen default mode stays alive
+  // win-blur & pp-open CSS animation pause uses decoupled data-ag-cs-blur-p="1" (set only in performance/eco) so balanced mode incurs 0 full-tree Blink invalidation on win-blur toggle
   const winBlurLine = cssLines.find(
-    (l) => l.includes('[data-ag-cs-win-blur="1"]') && l.includes('animation-play-state:paused')
+    (l) => l.includes('[data-ag-cs-blur-p="1"]') && l.includes('animation-play-state:paused')
   );
-  assert.ok(winBlurLine, 'style.css must define performance/eco win-blur animation-play-state:paused rule');
+  assert.ok(winBlurLine, 'style.css must define performance/eco decoupled data-ag-cs-blur-p="1" animation-play-state:paused rule');
   assert.ok(
-    winBlurLine.includes(
-      'html[data-ag-cs-style]:is([data-ag-cs-win-blur="1"],[data-ag-pp-open="1"]):is([data-ag-cs-perf-mode="performance"],[data-ag-cs-perf-mode="eco"])'
-    ),
-    'win-blur animation pause must be scoped strictly to performance/eco modes'
+    winBlurLine.startsWith('html[data-ag-cs-style][data-ag-cs-blur-p="1"]{'),
+    'win-blur animation pause must bind to root data-ag-cs-blur-p="1" instead of referencing data-ag-cs-win-blur directly'
   );
+  for (const line of cssLines) {
+    assert.equal(
+      line.includes('data-ag-cs-win-blur'),
+      false,
+      `style.css must not match data-ag-cs-win-blur directly (triggers Blink whole-tree recalc in balanced mode): ${line.slice(0, 160)}`
+    );
+  }
   const requiredPausedSelectors = [
     '.shimmer-text-mask',
     '.shimmer-text-content',
-    '[class*="animate-spin"]',
-    '[class*="animate-pulse"]',
-    '[class*="animate-bounce"]',
+    '.animate-spin',
+    '.animate-pulse',
+    '.animate-bounce',
     '[class*="agentStateCaret"]',
     '[data-ag-cs-sonar="1"]',
     '[data-ag-overview-running="1"]::after',

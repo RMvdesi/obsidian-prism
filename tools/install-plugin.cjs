@@ -23,6 +23,7 @@ const ROOT_DIR = path.resolve(__dirname, "..");
 const {
   PLUGIN_VERSION,
   SYNC_ROOT_FILES,
+  SYNC_SUBDIRS,
   readPidFromLockFile,
   isExpectedDaemonProcess,
   ensureAntigravityShortcutsCdpFlag,
@@ -33,13 +34,14 @@ const {
 const im = require(path.join(ROOT_DIR, "src", "platform", "install-manifest.cjs"));
 const repoSync = require(path.join(ROOT_DIR, "src", "platform", "repo-sync.cjs"));
 const { CHANNEL_STATIC_SPECS } = require("../src/channels/registry.cjs");
+const { formatInstallSelfCheckSummaryLocalized } = require(path.join(ROOT_DIR, "src", "utils", "install-summary-i18n.cjs"));
 
 function resolveDefaultPluginVersion(sourceDir = ROOT_DIR) {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(sourceDir || ROOT_DIR, "package.json"), "utf8"));
     if (pkg && typeof pkg.version === "string" && pkg.version.trim()) return pkg.version.trim();
   } catch {}
-  return PLUGIN_VERSION || "1.0.8-beta.3";
+  return PLUGIN_VERSION || "1.0.9-beta.1";
 }
 
 function isAutomatedTestRuntime() {
@@ -646,7 +648,18 @@ function generateMacosLauncherScript(targetApp = "/Applications/Antigravity.app"
     "",
     'TARGET_APP="$(resolve_target_app || true)"',
     'if [ -z "$TARGET_APP" ]; then',
-    "  NOT_FOUND_MSG=\"$(printf 'Antigravity.app was not found in /Applications or ~/Applications.\\n\\n未在 /Applications 或 ~/Applications 中找到 Antigravity.app。')\"",
+    '  LOCALE_HINT="${AG_PRISM_LANG:-${LC_ALL:-${LANG:-}}}"',
+    '  if [ -z "$LOCALE_HINT" ]; then',
+    "    LOCALE_HINT=\"$(/usr/bin/defaults read -g AppleLanguages 2>/dev/null | /usr/bin/head -n 3 | /usr/bin/tr '\\n' ' ' || true)\"",
+    "  fi",
+    '  case "$LOCALE_HINT" in',
+    "    *zh*|*ZH*|*cn*|*CN*)",
+    "      NOT_FOUND_MSG=\"$(printf '未在 /Applications 或 ~/Applications 中找到 Antigravity.app。')\"",
+    "      ;;",
+    "    *)",
+    "      NOT_FOUND_MSG=\"$(printf 'Antigravity.app was not found in /Applications or ~/Applications.')\"",
+    "      ;;",
+    "  esac",
     '  /usr/bin/osascript - "$NOT_FOUND_MSG" <<\'APPLESCRIPT\' >/dev/null 2>&1 || true',
     "on run argv",
     '  display dialog (item 1 of argv) with title "Antigravity Prism" buttons {"OK"} default button "OK"',
@@ -1508,7 +1521,8 @@ async function installPlugin(opts = {}) {
   const stoppedOldPid = await stopExistingDaemonInDir(targetDir, opts.daemonStopOpts);
 
   const { copiedFiles: syncedCount, missingOptional } = repoSync.syncPluginDirWithManifest({
-    sourceDir, targetDir, rootFiles: ROOT_FILES_TO_SYNC, dirs: DIRS_TO_SYNC,
+    sourceDir, targetDir, rootFiles: ROOT_FILES_TO_SYNC,
+    dirs: Array.isArray(SYNC_SUBDIRS) && SYNC_SUBDIRS.length > 0 ? SYNC_SUBDIRS : DIRS_TO_SYNC,
     assertNotSymlink: assertNotSymbolicLink, _testHooks: opts._atomicTestHooks || null,
   });
   let copiedFiles = syncedCount;
@@ -2143,71 +2157,11 @@ function getPluginInstallStatus(opts = {}) {
   };
 }
 
-function formatInstallSelfCheckSummary(res) {
-  const sc = (res && res.selfCheck) || {};
-  const daemonAlive = Boolean(res?.daemon?.pidVerified || res?.daemon?.started);
-  const patchedCount = Array.isArray(res?.shortcuts?.patched) ? res.shortcuts.patched.length : 0;
-  const alreadySetCount = Array.isArray(res?.shortcuts?.alreadySet) ? res.shortcuts.alreadySet.length : 0;
-  const skippedCount = Array.isArray(res?.shortcuts?.skipped) ? res.shortcuts.skipped.length : 0;
-  const shadowCount = Array.isArray(res?.shortcuts?.shadowCreated) ? res.shortcuts.shadowCreated.length : 0;
-  const attachedCount = Array.isArray(res?.live?.attachedPages) ? res.live.attachedPages.length : 0;
-  const thoughtMode = sc.thoughtTranslateMode || "off";
-  const isLinuxLauncher = Boolean(res?.launcher?.desktopPath);
-  const launcherPath = res?.launcher?.desktopPath || res?.launcher?.appPath || null;
-  const lines = [
-    "",
-    "================ Obsidian Prism 安装自检摘要 / Self-Check Summary ================",
-    `[中文] 插件目录: ${res?.targetDir || getDefaultPluginTargetDir()}`,
-    `[中文] 提示词增强器文件: ${sc.hasPromptEnhancer ? "已安装" : "缺失"}`,
-    `[中文] 后台守护: ${daemonAlive ? "运行中 (PID " + (res?.daemon?.pid || "?") + ")" : "未启动"} | 已连接窗口: ${attachedCount} | 思考翻译模块: ${sc.hasThoughtTranslator ? "已就绪" : "缺失"} | 壁纸通道(Ch7): ${sc.hasWallpaperChannel ? "已就绪" : "缺失"} | 独立Watcher: ${sc.watcherInstalled ? "已安装" : "未安装(原生Sidecar/源码模式)"}`,
-    `[中文] 快捷方式 --remote-debugging-port=0: 本次新补齐 ${patchedCount} 个，已就绪 ${alreadySetCount} 个${shadowCount > 0 ? `（含 ${shadowCount} 个 XDG 影子覆写，零 root 权限，卸载自动撤回）` : ""}${skippedCount > 0 ? `，权限不足跳过 ${skippedCount} 个（系统目录需管理员权限或安全拦截）` : ""}。`,
-    ...(res?.registrySynced === false
-      ? ["[中文] 提示: 未能自动写入 ~/.gemini/config/config.json（目标可能为符号链接或只读），请确认 plugins[\"obsidian-prism\"].enabled 为 true。"]
-      : []),
-    ...(res?.shortcuts?.error
-      ? [`[中文] 快捷方式维护提示（非致命）: ${res.shortcuts.error}`]
-      : []),
-    ...(res?.launcher?.created && launcherPath
-      ? [
-          isLinuxLauncher
-            ? `[中文] Linux 无损桌面启动器已就绪: ${launcherPath}（可从应用菜单一键带参启动，零修改 Antigravity 本体与 app.asar）。`
-            : `[中文] macOS 无损启动器已就绪: ${launcherPath}（可拖进 Dock 一键带参启动，零修改 Antigravity.app 本体）。`,
-        ]
-      : []),
-    ...(res?.launcher?.error
-      ? [`[中文] ${isLinuxLauncher ? "Linux" : "macOS"} 无损启动器提示（非致命）: ${res.launcher.error}`]
-      : []),
-    thoughtMode === "off"
-      ? "[中文] 提示: 思考过程翻译默认处于关闭态 (off, 0 B 注入)，请打开 Antigravity「设置 -> 外观 -> Obsidian Prism」手动开启「机器翻译」或「AI 流式转译」。"
-      : `[中文] 思考过程翻译当前模式: ${thoughtMode}（如翻译异常，可在设置卡片点击「一键诊断」排查）。`,
-    sc.bareAntigravityRunning || sc.needsHostRelaunch
-      ? "[中文] 重要提醒: 检测到当前 Antigravity 为无调试端口裸启实例（常见于客户端在线更新后），请关闭并通过已修补的桌面/应用菜单快捷方式重新打开 Antigravity 一次即可自动激活！"
-      : "[中文] 当前未检测到裸启冲突；随时可运行 `node tools/install-plugin.cjs --status` 复核插件状态。",
-    `[EN] Plugin Dir: ${res?.targetDir || getDefaultPluginTargetDir()}`,
-    `[EN] Prompt Enhancer files: ${sc.hasPromptEnhancer ? "installed" : "missing"}`,
-    `[EN] Daemon: ${daemonAlive ? "alive (PID " + (res?.daemon?.pid || "?") + ")" : "stopped"} | Attached Windows: ${attachedCount} | ThoughtTranslator: ${sc.hasThoughtTranslator ? "ready" : "missing"} | Wallpaper(Ch7): ${sc.hasWallpaperChannel ? "ready" : "missing"} | Watcher: ${sc.watcherInstalled ? "installed" : "not-installed"}`,
-    ...(shadowCount > 0
-      ? [`[EN] XDG Shadow Override: created ${shadowCount} user-level override(s) in ~/.local/share/applications (rootless, fully reverted on uninstall).`]
-      : []),
-    thoughtMode === "off"
-      ? "[EN] Note: Thought Translator is OFF by default (0 B injected). Enable Machine or AI streaming mode in Settings -> Appearance -> Obsidian Prism."
-      : `[EN] Thought Translator mode: ${thoughtMode} (use the 1-click Diagnose bar in Settings if translation fails).`,
-    sc.bareAntigravityRunning || sc.needsHostRelaunch
-      ? "[EN] Action Required: Antigravity is currently running bare without --remote-debugging-port=0 (common after an in-app update). Close and relaunch Antigravity once via a patched shortcut or launcher to activate."
-      : "[EN] Status healthy. Run `node tools/install-plugin.cjs --status` anytime to verify.",
-    ...(res?.launcher?.created && launcherPath
-      ? [
-          isLinuxLauncher
-            ? `[EN] Linux lossless launcher ready: ${launcherPath} (1-click XDG launch without modifying Antigravity or app.asar).`
-            : `[EN] macOS lossless launcher ready: ${launcherPath} (pin to Dock for 1-click launch without modifying Antigravity.app).`,
-        ]
-      : []),
-    ...(res?.launcher?.error
-      ? [`[EN] ${isLinuxLauncher ? "Linux" : "macOS"} launcher note (non-fatal): ${res.launcher.error}`]
-      : []),
-    "==================================================================================",
-  ];
-  return lines.join("\n");
+function formatInstallSelfCheckSummary(res, opts = {}) {
+  return formatInstallSelfCheckSummaryLocalized(res, {
+    ...opts,
+    defaultTargetDir: getDefaultPluginTargetDir(),
+  });
 }
 
 function parseCliArgs(argv) {
@@ -2223,9 +2177,14 @@ function parseCliArgs(argv) {
   let createLauncher = undefined;
   let launcherDir = null;
   let targetExe = null;
+  let lang = null;
+  const unknownArgs = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === "--install") action = "install";
+    if (a === "--help" || a === "-h") {
+      action = "help";
+      break;
+    } else if (a === "--install") action = "install";
     else if (a === "--uninstall") action = "uninstall";
     else if (a === "--status") action = "status";
     else if (a === "--no-daemon") noDaemon = true;
@@ -2239,10 +2198,15 @@ function parseCliArgs(argv) {
     else if (a === "--launcher-dir" && args[i + 1]) launcherDir = args[++i];
     else if (a === "--target-exe" && args[i + 1]) targetExe = args[++i];
     else if (a === "--target" && args[i + 1]) targetDir = args[++i];
+    else if (a === "--lang" && args[i + 1]) lang = args[++i];
+    else if (a.startsWith("--lang=") && a.length > 7) lang = a.slice(7);
     else if (a === "--cdp-port" && args[i + 1]) cdpPort = parseInt(args[++i], 10);
+    else unknownArgs.push(a);
   }
+  if (action !== "help" && unknownArgs.length > 0) action = "unknown";
   return {
     action,
+    unknownArgs,
     targetDir,
     noDaemon,
     noCdp,
@@ -2253,11 +2217,24 @@ function parseCliArgs(argv) {
     createLauncher,
     launcherDir,
     targetExe,
+    lang,
   };
 }
 
+const CLI_USAGE =
+  "Usage: node tools/install-plugin.cjs [--install | --uninstall | --status | --help]\n" +
+  "Options: --target <dir> --no-daemon --no-cdp --cdp-port <port> --no-shortcuts --purge-data --create-launcher|--no-launcher --lang <code>";
+
 if (require.main === module) {
   const cli = parseCliArgs(process.argv);
+  if (cli.action === "help") {
+    console.log(CLI_USAGE);
+    process.exit(0);
+  }
+  if (cli.action === "unknown") {
+    console.error(`Unknown or incomplete argument(s): ${cli.unknownArgs.join(" ")}\n${CLI_USAGE}`);
+    process.exit(1);
+  }
   (async () => {
     if (cli.action === "status") {
       console.log(JSON.stringify(getPluginInstallStatus({ targetDir: cli.targetDir }), null, 2));
@@ -2287,7 +2264,7 @@ if (require.main === module) {
       targetExe: cli.targetExe,
     });
     console.log(JSON.stringify(res, null, 2));
-    console.error(formatInstallSelfCheckSummary(res));
+    console.error(formatInstallSelfCheckSummary(res, { autoLocale: true, lang: cli.lang || undefined }));
   })().catch((err) => {
     console.error("[Obsidian Prism InstallPlugin] Error:", err);
     process.exit(1);

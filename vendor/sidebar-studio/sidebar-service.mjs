@@ -11,6 +11,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile as cpExecFile } from 'node:child_process';
 import { resolveWindowsWatcherExePath, decodeBase64Utf8Path } from '../../src/security/win-picker.mjs';
+import _sl from '../../src/utils/service-locale.cjs';
+import _sm from '../../src/utils/service-messages-core.cjs';
+const sbMsg = _sm.getSidebarMessage;
 
 import {
   SCHEMA_VERSION,
@@ -83,7 +86,7 @@ const KNOWLEDGE_SCOPE_REF = 'scope-knowledge-default';
 // macOS 选目录静态 AppleScript（通过 system attribute 读取环境变量）
 const MAC_PICK_FOLDER_AS = [
   'set pTitle to system attribute "AG_PRISM_PICK_TITLE"',
-  'if pTitle is "" then set pTitle to "选择文件夹"',
+  'if pTitle is "" then set pTitle to "Select Folder"',
   'POSIX path of (choose folder with prompt pTitle)',
 ].join('\n');
 
@@ -229,40 +232,20 @@ export function isPathInsideDir(baseDir, targetPath, allowEqual = false) {
 /**
  * 校验并清洗 Spark 沙盒目录名（严防路径穿越、分隔符、保留字与控制字符）
  */
-export function validateSparkBoxName(rawName) {
-  if (typeof rawName !== 'string') {
-    return { ok: false, error: '文件夹名称必须为字符串' };
-  }
+export function validateSparkBoxName(rawName, lang = 'en') {
+  const err = (k, p) => ({ ok: false, error: sbMsg(k, lang, p) });
+  if (typeof rawName !== 'string') return err('folderNameType');
   const trimmed = rawName.trim();
-  if (!trimmed) {
-    return { ok: false, error: '文件夹名称不能为空' };
-  }
-  if (trimmed.length > MAX_BOX_NAME_LEN) {
-    return { ok: false, error: `文件夹名称不能超过 ${MAX_BOX_NAME_LEN} 个字符` };
-  }
+  if (!trimmed) return err('folderNameEmpty');
+  if (trimmed.length > MAX_BOX_NAME_LEN) return err('folderNameTooLong', { max: MAX_BOX_NAME_LEN });
   if (
-    trimmed === '.' ||
-    trimmed === '..' ||
-    trimmed.includes('..') ||
-    trimmed.includes('/') ||
-    trimmed.includes('\\') ||
-    trimmed.includes(':') ||
-    trimmed.includes('\0') ||
-    hasControlChars(trimmed) ||
-    path.basename(trimmed) !== trimmed
-  ) {
-    return { ok: false, error: '文件夹名称包含非法路径字符' };
-  }
-  if (trimmed.startsWith('.') || trimmed.endsWith('.')) {
-    return { ok: false, error: '文件夹名称不能以点号开头或结尾' };
-  }
-  if (!/^[\p{L}\p{N}_ .-]+$/u.test(trimmed)) {
-    return { ok: false, error: '文件夹名称包含不支持的特殊字符' };
-  }
-  const upperStem = trimmed.split('.')[0].toUpperCase();
-  if (RESERVED_WIN_NAMES.has(upperStem)) {
-    return { ok: false, error: '文件夹名称为系统保留名称' };
-  }
+    trimmed === '.' || trimmed === '..' || trimmed.includes('..') || trimmed.includes('/') ||
+    trimmed.includes('\\') || trimmed.includes(':') || trimmed.includes('\0') ||
+    hasControlChars(trimmed) || path.basename(trimmed) !== trimmed
+  ) return err('folderNameInvalidPath');
+  if (trimmed.startsWith('.') || trimmed.endsWith('.')) return err('folderNameEdgeDot');
+  if (!/^[\p{L}\p{N}_ .-]+$/u.test(trimmed)) return err('folderNameInvalidChars');
+  if (RESERVED_WIN_NAMES.has(trimmed.split('.')[0].toUpperCase())) return err('folderNameReserved');
   return { ok: true, name: trimmed };
 }
 
@@ -807,6 +790,8 @@ export class SidebarStudioService {
     this._platform = options.platform || process.platform;
     this._hasExplicitWatcherExe = Object.prototype.hasOwnProperty.call(options, 'watcherExePath');
     this._watcherExePath = options.watcherExePath;
+    this._getLanguage = typeof options.getLanguage === 'function' ? options.getLanguage : null;
+    this._defaultLanguage = typeof (options.language || options.lang) === 'string' ? String(options.language || options.lang).trim() : '';
     this._disposed = false;
     this._writeSeq = 0;
     this._queue = Promise.resolve();
@@ -1165,9 +1150,17 @@ export class SidebarStudioService {
 
     this._backupLegacyV1Bytes(rawBuf);
     this._saveStateAtomic(migrated.state);
-    this.logger(`[sidebar-studio] 已备份 v1 原始文件并无损迁移至 v2: ${this._lastV1BackupPath}`);
+    this.logger(`[sidebar-studio] Backed up legacy v1 state and migrated to v2: ${this._lastV1BackupPath}`);
     return migrated.state;
   }
+
+  _resolveLang(input = null) {
+    return _sl.resolveServiceLocale(
+      { lang: input?.lang || input?.locale || (typeof input === 'string' ? input : ''), getLanguage: this._getLanguage, configLanguage: this._defaultLanguage },
+      'en'
+    );
+  }
+  _msg(key, input = null, params = null) { return sbMsg(key, this._resolveLang(input), params); }
 
   _saveStateAtomic(stateObj) {
     const dir = path.dirname(this.statePath);
@@ -1874,74 +1867,43 @@ export class SidebarStudioService {
   }
 
   async _handleCreateSparkBox(payload) {
-    const check = validateSparkBoxName(payload?.name);
-    if (!check.ok) {
-      return { ok: false, error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, check.error) };
-    }
+    const lang = this._resolveLang(payload);
+    const inv = (k) => ({ ok: false, error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, sbMsg(k, lang)) });
+    const pf = (k) => ({ ok: false, error: makeRpcError(ERROR_CODES.PERSISTENCE_FAILED, sbMsg(k, lang)) });
+    const check = validateSparkBoxName(payload?.name, lang);
+    if (!check.ok) return { ok: false, error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, check.error) };
     const safeName = check.name;
     const sparkRoot = this.sandboxMode ? this.defaultSparkRoot : (this._state.prefs.sparkRoot || this.defaultSparkRoot);
-
     let realSparkRoot;
     try {
       fs.mkdirSync(sparkRoot, { recursive: true, mode: 0o700 });
-      const rootLstat = fs.lstatSync(sparkRoot);
-      if (rootLstat.isSymbolicLink()) {
-        return { ok: false, error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, '拒绝在符号链接根目录内创建沙盒') };
-      }
+      if (fs.lstatSync(sparkRoot).isSymbolicLink()) return inv('sandboxRootSymlink');
       realSparkRoot = fs.realpathSync(sparkRoot);
-    } catch (err) {
-      return {
-        ok: false,
-        error: makeRpcError(ERROR_CODES.PERSISTENCE_FAILED, '无法初始化灵感沙盒根目录'),
-      };
-    }
-
+    } catch { return pf('sandboxRootInitFailed'); }
     const candidatePath = path.resolve(realSparkRoot, safeName);
-    if (!isPathInsideDir(realSparkRoot, candidatePath, false)) {
-      return { ok: false, error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, '目标路径越界，已拦截') };
-    }
-
+    if (!isPathInsideDir(realSparkRoot, candidatePath, false)) return inv('targetPathOutOfBounds');
     let created = false;
     try {
       if (fs.existsSync(candidatePath)) {
         const lstat = fs.lstatSync(candidatePath);
-        if (lstat.isSymbolicLink()) {
-          return { ok: false, error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, '拒绝操作符号链接目标') };
-        }
+        if (lstat.isSymbolicLink()) return inv('refuseSymlinkTarget');
         const realExisting = fs.realpathSync(candidatePath);
-        if (!isPathInsideDir(realSparkRoot, realExisting, false)) {
-          return { ok: false, error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, '目标真实路径越出沙盒根目录，已拦截') };
-        }
-        if (!lstat.isDirectory()) {
-          return { ok: false, error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, '同名文件已存在且不是目录') };
-        }
+        if (!isPathInsideDir(realSparkRoot, realExisting, false)) return inv('targetRealPathOutOfBounds');
+        if (!lstat.isDirectory()) return inv('sameNameFileExists');
         const selectionToken = this._issueSelectionToken(realExisting, safeName);
-        return {
-          ok: true,
-          result: { name: safeName, displayName: safeName, created: false, selectionToken },
-        };
+        return { ok: true, result: { name: safeName, displayName: safeName, created: false, selectionToken } };
       }
-
       fs.mkdirSync(candidatePath, { recursive: false, mode: 0o700 });
       created = true;
       const postLstat = fs.lstatSync(candidatePath);
       const realCreated = fs.realpathSync(candidatePath);
       if (postLstat.isSymbolicLink() || !isPathInsideDir(realSparkRoot, realCreated, false)) {
         try { fs.rmdirSync(candidatePath); } catch {}
-        return { ok: false, error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, '创建的目录越出沙盒根目录，已回滚') };
+        return inv('createdDirOutOfBounds');
       }
-
       const selectionToken = this._issueSelectionToken(realCreated, safeName);
-      return {
-        ok: true,
-        result: { name: safeName, displayName: safeName, created, selectionToken },
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        error: makeRpcError(ERROR_CODES.PERSISTENCE_FAILED, '创建沙盒目录失败'),
-      };
-    }
+      return { ok: true, result: { name: safeName, displayName: safeName, created, selectionToken } };
+    } catch { return pf('createSandboxDirFailed'); }
   }
 
   async _handlePickProjectDirectory(payload) {
@@ -2377,11 +2339,7 @@ export class SidebarStudioService {
 
   async _dispatchSerialized(action, envelope) {
     if (this._disposed) {
-      return {
-        ok: false,
-        rev: this._state.rev,
-        error: makeRpcError(ERROR_CODES.BUSY, 'SidebarStudioService 已释放'),
-      };
+      return { ok: false, rev: this._state.rev, error: makeRpcError(ERROR_CODES.BUSY, this._msg('serviceDisposed', envelope?.payload)) };
     }
 
     if (this._bootDiagnostic && action !== 'get-state') {
@@ -4057,7 +4015,7 @@ export class SidebarStudioService {
         return {
           ok: false,
           rev: this._state.rev,
-          error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, `未知的 sidebar-studio 动作: ${action}`),
+          error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, this._msg('unknownAction', payload, { action })),
           snapshot: this._buildSnapshot(),
         };
     }
@@ -4116,8 +4074,9 @@ export class SidebarStudioService {
         error: makeRpcError(ERROR_CODES.CAPABILITY_UNAVAILABLE, 'System pickFolder is forbidden in sandboxMode'),
       };
     }
+    const lang = this._resolveLang(params);
     const rawTitle = typeof params?.title === 'string' ? params.title.trim() : '';
-    const safeTitle = (rawTitle || '选择工作区文件夹').replace(/[\u0000-\u001f]/g, '').slice(0, 120);
+    const safeTitle = (rawTitle || sbMsg('pickWorkspaceTitle', lang)).replace(/[\u0000-\u001f]/g, '').slice(0, 120);
     let safeInitDir = '';
     if (typeof params?.initialDir === 'string' && params.initialDir.trim() && !params.initialDir.includes('\0') && !isBlockedUncPath(params.initialDir)) {
       const candidateInitDir = path.resolve(params.initialDir.trim());
@@ -4190,37 +4149,27 @@ export class SidebarStudioService {
       if (msg.includes('-128') || msg.toLowerCase().includes('user canceled')) {
         return { ok: true, canceled: true, path: null };
       }
-      return { ok: false, error: `打开目录选择框失败: ${err?.message || err}` };
+      return { ok: false, error: sbMsg('pickFolderFailed', lang, { detail: err?.message || err }) };
     }
   }
 
   async revealFolder(params = {}) {
     if (this.sandboxMode) {
-      return {
-        ok: false,
-        error: makeRpcError(ERROR_CODES.CAPABILITY_UNAVAILABLE, 'System revealFolder is forbidden in sandboxMode'),
-      };
+      return { ok: false, error: makeRpcError(ERROR_CODES.CAPABILITY_UNAVAILABLE, 'System revealFolder is forbidden in sandboxMode') };
     }
+    const lang = this._resolveLang(params);
+    const fail = (k, p) => ({ ok: false, error: sbMsg(k, lang, p) });
     const rawPath = params?.path;
     if (typeof rawPath !== 'string' || !rawPath.trim() || rawPath.length > MAX_PATH_LEN || rawPath.includes('\0') || isBlockedUncPath(rawPath)) {
-      return { ok: false, error: '无效的目录路径' };
+      return fail('invalidDirPath');
     }
-
     const candidatePath = path.resolve(rawPath.trim());
-    if (isBlockedUncPath(candidatePath)) {
-      return { ok: false, error: '无效的目录路径' };
-    }
-
+    if (isBlockedUncPath(candidatePath)) return fail('invalidDirPath');
     let realPath;
     try {
       realPath = fs.realpathSync(candidatePath);
-      if (isBlockedUncPath(realPath) || !fs.statSync(realPath).isDirectory()) {
-        return { ok: false, error: '目标路径不是有效目录' };
-      }
-    } catch {
-      return { ok: false, error: '目标目录不存在或无法访问' };
-    }
-
+      if (isBlockedUncPath(realPath) || !fs.statSync(realPath).isDirectory()) return fail('notValidDirectory');
+    } catch { return fail('dirNotFoundOrInaccessible'); }
     try {
       if (process.platform === 'win32') {
         try {
@@ -4235,7 +4184,7 @@ export class SidebarStudioService {
       }
       return { ok: true, path: realPath };
     } catch (err) {
-      return { ok: false, error: `打开目录失败: ${err?.message || err}` };
+      return fail('openDirFailed', { detail: err?.message || err });
     }
   }
 

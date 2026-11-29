@@ -81,7 +81,9 @@ export class ChannelServiceManager {
     if (this._lazyThoughtService) return this._lazyThoughtService;
     const modUrl = new URL('../../vendor/thought-translator/translator-service.mjs', import.meta.url);
     const { ThoughtTranslatorService } = await import(modUrl.href);
-    this._lazyThoughtService = new ThoughtTranslatorService();
+    this._lazyThoughtService = new ThoughtTranslatorService({
+      getLanguage: () => this._getCdp?.()?.readConfig?.()?.language || '',
+    });
     return this._lazyThoughtService;
   }
 
@@ -199,7 +201,11 @@ export class ChannelServiceManager {
         } catch {}
       }
 
-      const svc = new Ctor({ logger: (m) => this._log(m), hostAdapter });
+      const svc = new Ctor({
+        logger: (m) => this._log(m),
+        hostAdapter,
+        getLanguage: () => this._getCdp?.()?.readConfig?.()?.language || '',
+      });
       this.sidebarService = svc;
       this._onSidebarServiceStarted?.(svc);
       return svc;

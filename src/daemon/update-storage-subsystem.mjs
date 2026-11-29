@@ -1,5 +1,10 @@
 // Obsidian Prism 更新与存储守卫子系统（UpdateStorageSubsystem：封装更新检查、Git 热更、存储体检弹窗、退出归档、GoMemLimit、Addons 与卸载，无原型 Mixin）
+import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { isAutomatedTestRuntime } from './pid-lock.mjs';
+import { CHANNEL_STATIC_SPECS } from './channel-coordinator.mjs';
 import { UpdateService } from '../../sidecars/daemon/update-service.mjs';
 import { AddonRegistry } from '../../sidecars/daemon/addon-registry.mjs';
 import { PKG_VERSION, resolveStorageGuardStatePath } from './constants.mjs';
@@ -38,6 +43,95 @@ import {
   handleUninstallAction,
 } from './storage-guard-coordinator.mjs';
 
+const CORE_ESM_SCAN_SUBDIRS = Object.freeze([
+  ['sidecars', 'daemon'],
+  ['src', 'daemon'],
+  ['src', 'security'],
+  ['vendor', 'pulse-dashboard', 'sidecars'],
+  ['vendor', 'omni-viewer'],
+  ['vendor', 'sidebar-studio'],
+  ['vendor', 'thought-translator'],
+  ['vendor', 'wallpaper'],
+  ['vendor', 'prompt-suggester'],
+]);
+const CORE_DRIFT_CHECK_INTERVAL_MS = 60000;
+const ELECTRON_HOST_BIN_RE = /^(?:antigravity|electron|agy|code|cursor)(?:\.exe)?$/i;
+
+function computeChannelRegistryIdsSig(cdpMod) {
+  const list =
+    Array.isArray(cdpMod?.CHANNEL_REGISTRY) && cdpMod.CHANNEL_REGISTRY.length > 0
+      ? cdpMod.CHANNEL_REGISTRY
+      : CHANNEL_STATIC_SPECS;
+  return list
+    .map((spec) => String(spec?.id || '').trim())
+    .filter(Boolean)
+    .sort()
+    .join(',');
+}
+
+function readDiskPackageVersion(rootDir) {
+  if (!rootDir) return '';
+  try {
+    const pkgPath = path.join(rootDir, 'package.json');
+    const st = fs.lstatSync(pkgPath);
+    if (st.isSymbolicLink() || !st.isFile() || st.size > 131072) return '';
+    const parsed = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    return typeof parsed?.version === 'string' ? parsed.version.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+export function computeCoreEsmSignature(rootDir) {
+  if (!rootDir || typeof rootDir !== 'string') return '';
+  const parts = [];
+  const record = (rel, abs) => {
+    try {
+      const st = fs.lstatSync(abs);
+      if (!st.isSymbolicLink() && st.isFile()) parts.push(`${rel}:${st.mtimeMs}:${st.size}`);
+    } catch {}
+  };
+  record('package.json', path.join(rootDir, 'package.json'));
+  const walkMjs = (dirAbs, relPrefix, depth = 0) => {
+    if (depth > 4) return;
+    let ents = [];
+    try {
+      ents = fs.readdirSync(dirAbs, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    ents.sort((a, b) => a.name.localeCompare(b.name));
+    for (const ent of ents) {
+      if (ent.isSymbolicLink()) continue;
+      const childAbs = path.join(dirAbs, ent.name);
+      const childRel = `${relPrefix}/${ent.name}`;
+      if (ent.isDirectory()) walkMjs(childAbs, childRel, depth + 1);
+      else if (ent.isFile() && ent.name.endsWith('.mjs')) record(childRel, childAbs);
+    }
+  };
+  for (const segs of CORE_ESM_SCAN_SUBDIRS) {
+    walkMjs(path.join(rootDir, ...segs), segs.join('/'));
+  }
+  if (parts.length === 0) return '';
+  return crypto.createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 24);
+}
+
+function isSafeEntrypointInsideRoot(rootDir, entryScript) {
+  if (!entryScript || typeof entryScript !== 'string') return false;
+  try {
+    const absEntry = path.resolve(entryScript);
+    const st = fs.lstatSync(absEntry);
+    if (st.isSymbolicLink() || !st.isFile()) return false;
+    if (!rootDir) return true;
+    const realRoot = fs.realpathSync(path.resolve(rootDir));
+    const realEntry = fs.realpathSync(absEntry);
+    const rel = path.relative(realRoot, realEntry);
+    return Boolean(rel && !rel.startsWith('..') && !path.isAbsolute(rel));
+  } catch {
+    return false;
+  }
+}
+
 export class UpdateStorageSubsystem {
   constructor({
     rootDir = '',
@@ -46,6 +140,7 @@ export class UpdateStorageSubsystem {
     portFile = null,
     _testUpdateService = null,
     _testAddonRegistry = null,
+    _testRestartHooks = null,
     addonsDir = null,
     updateCheckInitialDelayMs = 45000,
     updateCheckIntervalMs = 6 * 60 * 60 * 1000,
@@ -114,9 +209,19 @@ export class UpdateStorageSubsystem {
     this._lastUpdateState = null;
     this._updateCheckInFlight = null;
     this._updateCheckInFlightChannel = null;
+    this._testRestartHooks = _testRestartHooks;
+    this._restartScheduled = false;
+    this._restartTimer = null;
+    this._driftConfirmTimer = null;
+    this._pendingDriftSig = '';
+    this._lastDriftCheckAt = 0;
+    this._suppressAutoDriftRestart = false;
 
     const initialUpdateChannel = getUpdateChannelSetting(this);
     const cdp = this.getCdp();
+    this._bootPluginVersion = String(cdp?.PLUGIN_VERSION || readDiskPackageVersion(this.rootDir) || PKG_VERSION || '');
+    this._bootChannelIdsSig = computeChannelRegistryIdsSig(cdp);
+    this._bootCoreEsmSig = computeCoreEsmSignature(this.rootDir);
     this.updateService =
       _testUpdateService ||
       new UpdateService({
@@ -180,9 +285,208 @@ export class UpdateStorageSubsystem {
     return this.channelOrchestrator.broadcastConfigRefresh();
   }
 
-  invokeStop(cleanPageDom) {
-    if (typeof this._invokeStop === 'function') return this._invokeStop(cleanPageDom);
+  invokeStop(cleanPageDom, opts = null) {
+    if (typeof this._invokeStop === 'function') return this._invokeStop(cleanPageDom, opts);
     return Promise.resolve();
+  }
+
+  detectCoreRuntimeDrift({ latestCdp = null, checkDiskEsm = false } = {}) {
+    const cdp = latestCdp || this.getCdp();
+    const diskPkgVer = readDiskPackageVersion(this.rootDir);
+    const nextVersion = String(cdp?.PLUGIN_VERSION || diskPkgVer || '');
+    if (this._bootPluginVersion && nextVersion && nextVersion !== this._bootPluginVersion) {
+      return {
+        drifted: true,
+        reason: 'esm-version-drift',
+        fromVersion: this._bootPluginVersion,
+        toVersion: nextVersion,
+      };
+    }
+    if (this._bootPluginVersion && diskPkgVer && diskPkgVer !== this._bootPluginVersion) {
+      return {
+        drifted: true,
+        reason: 'pkg-version-drift',
+        fromVersion: this._bootPluginVersion,
+        toVersion: diskPkgVer,
+      };
+    }
+    if (Array.isArray(cdp?.CHANNEL_REGISTRY) && cdp.CHANNEL_REGISTRY.length > 0) {
+      const nextChanSig = computeChannelRegistryIdsSig(cdp);
+      if (this._bootChannelIdsSig && nextChanSig && nextChanSig !== this._bootChannelIdsSig) {
+        return { drifted: true, reason: 'esm-channels-drift' };
+      }
+    }
+    if (checkDiskEsm && this._bootCoreEsmSig) {
+      const curCoreSig = computeCoreEsmSignature(this.rootDir);
+      if (curCoreSig && curCoreSig !== this._bootCoreEsmSig) {
+        return { drifted: true, reason: 'core-esm-drift', sig: curCoreSig };
+      }
+    }
+    return { drifted: false };
+  }
+
+  handleCdpReloaded(freshCdp) {
+    if (this._suppressAutoDriftRestart || this._restartScheduled) return { drifted: false, suppressed: true };
+    const drift = this.detectCoreRuntimeDrift({ latestCdp: freshCdp, checkDiskEsm: false });
+    if (!drift.drifted) return drift;
+    const sched = this.scheduleDaemonRestart({ reason: drift.reason });
+    return { ...drift, scheduled: Boolean(sched?.scheduled) };
+  }
+
+  checkDiskCoreDriftAndRestart({ force = false, reason = 'core-runtime-upgrade', confirmMs = null } = {}) {
+    if (this._suppressAutoDriftRestart || this._restartScheduled) {
+      return { drifted: false, skipped: 'busy_or_scheduled' };
+    }
+    const hooks = this._testRestartHooks;
+    const hasHooks = Boolean(hooks && (hooks.allowInTest || typeof hooks.spawn === 'function'));
+    if (isAutomatedTestRuntime() && !hasHooks) {
+      return { drifted: false, skipped: 'test_runtime' };
+    }
+    if (!hasHooks && this.channelOrchestrator?.isGitSourceDir?.(this.rootDir)) {
+      return { drifted: false, skipped: 'git_source_dir' };
+    }
+    const now = Date.now();
+    if (!force && this._lastDriftCheckAt > 0 && now - this._lastDriftCheckAt < CORE_DRIFT_CHECK_INTERVAL_MS) {
+      return { drifted: false, skipped: 'throttled' };
+    }
+    this._lastDriftCheckAt = now;
+
+    const drift = this.detectCoreRuntimeDrift({ checkDiskEsm: true });
+    if (!drift.drifted) {
+      if (this._driftConfirmTimer) {
+        clearTimeout(this._driftConfirmTimer);
+        this._driftConfirmTimer = null;
+        this._pendingDriftSig = '';
+      }
+      return drift;
+    }
+
+    const driftSig = `${drift.reason}:${drift.toVersion || ''}:${drift.sig || ''}`;
+    const rawWait = Number(hooks?.driftConfirmMs ?? confirmMs);
+    const settleMs = Number.isFinite(rawWait) && rawWait >= 0 ? rawWait : 500;
+    if (settleMs === 0) {
+      const sched = this.scheduleDaemonRestart({ reason: drift.reason || reason });
+      return { ...drift, scheduled: Boolean(sched?.scheduled) };
+    }
+
+    if (this._driftConfirmTimer && this._pendingDriftSig === driftSig) {
+      return { ...drift, confirming: true };
+    }
+    if (this._driftConfirmTimer) {
+      clearTimeout(this._driftConfirmTimer);
+      this._driftConfirmTimer = null;
+    }
+    this._pendingDriftSig = driftSig;
+    this._driftConfirmTimer = setTimeout(() => {
+      this._driftConfirmTimer = null;
+      this._pendingDriftSig = '';
+      if (this._restartScheduled) return;
+      const recheck = this.detectCoreRuntimeDrift({ checkDiskEsm: true });
+      const nextSig = `${recheck.reason || ''}:${recheck.toVersion || ''}:${recheck.sig || ''}`;
+      if (recheck.drifted && nextSig === driftSig) {
+        this.scheduleDaemonRestart({ reason: recheck.reason || reason });
+      }
+    }, settleMs);
+    if (!hooks) this._driftConfirmTimer?.unref?.();
+    return { ...drift, confirming: true };
+  }
+
+  /**
+   * 源码或核心通道热更新后，待 RPC 响应回传完毕再优雅停机并拉起新 ESM 守护进程。
+   * 绝不触碰宿主 Antigravity.exe 或 language_server，仅优雅退出并重启当前插件自身旧 ESM 进程。
+   */
+  scheduleDaemonRestart({ reason = 'hot-reload', delayMs = null } = {}) {
+    if (this._restartScheduled) {
+      return { scheduled: true, alreadyScheduled: true, reason };
+    }
+    const hooks = this._testRestartHooks;
+    const rawArgv = Array.isArray(hooks?.argv) ? hooks.argv : process.argv;
+    if (rawArgv.includes('--once')) {
+      return { scheduled: false, skipped: 'once_mode', reason };
+    }
+    if (isAutomatedTestRuntime() && !hooks?.allowInTest && typeof hooks?.spawn !== 'function') {
+      this.log(`[↻] Skipping daemon auto-restart in test runtime (${reason})`);
+      return { scheduled: false, skipped: 'test_runtime', reason };
+    }
+
+    const execPath = hooks?.execPath || process.execPath;
+    const execArgv = Array.isArray(hooks?.execArgv) ? [...hooks.execArgv] : [...process.execArgv];
+    const hasEntryArg = typeof rawArgv[1] === 'string' && rawArgv[1].trim().length > 0;
+    const fallbackScript = path.join(this.rootDir || '.', 'sidecars', 'daemon', 'main.mjs');
+    const scriptAndArgs = hasEntryArg
+      ? rawArgv.slice(1)
+      : [
+          fallbackScript,
+          ...(this.rootDir ? ['--root', this.rootDir] : []),
+          ...(this._overridePort ? ['--port', String(this._overridePort)] : []),
+        ];
+    const entryScript = scriptAndArgs[0];
+    if (typeof hooks?.spawn !== 'function') {
+      if (!entryScript || !fs.existsSync(entryScript)) {
+        this.log(`[!] Skipping daemon auto-restart: missing entrypoint (${entryScript || 'unknown'})`);
+        return { scheduled: false, skipped: 'missing_entrypoint', reason };
+      }
+      if (!isSafeEntrypointInsideRoot(this.rootDir, entryScript)) {
+        this.log(`[!] Skipping daemon auto-restart: unsafe entrypoint outside plugin root (${entryScript})`);
+        return { scheduled: false, skipped: 'unsafe_entrypoint', reason };
+      }
+    }
+
+    const resolvedDelay = Number(hooks?.delayMs ?? delayMs);
+    const waitMs = Number.isFinite(resolvedDelay) && resolvedDelay >= 0 ? resolvedDelay : 180;
+    const spawnFn = typeof hooks?.spawn === 'function' ? hooks.spawn : spawn;
+    const exitFn = typeof hooks?.exit === 'function' ? hooks.exit : (code) => process.exit(code);
+    const stopFn =
+      typeof hooks?.stop === 'function'
+        ? hooks.stop
+        : () => this.invokeStop(false, { skipAutoArchive: true });
+    const spawnCwd =
+      hooks?.cwd ||
+      (this.rootDir && fs.existsSync(this.rootDir)
+        ? this.rootDir
+        : entryScript && fs.existsSync(path.dirname(entryScript))
+          ? path.dirname(entryScript)
+          : undefined);
+    const spawnArgs = [...execArgv, ...scriptAndArgs];
+    const execBaseName = String(execPath || '').split(/[\\/]/).pop() || '';
+    const isElectronHost = ELECTRON_HOST_BIN_RE.test(execBaseName);
+    const spawnEnv =
+      hooks?.env && typeof hooks.env === 'object'
+        ? hooks.env
+        : isElectronHost
+          ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+          : undefined;
+
+    this._restartScheduled = true;
+    this.log(`[↻] Scheduling seamless daemon restart (${reason}) in ${waitMs}ms...`);
+    const timer = setTimeout(() => {
+      this._restartTimer = null;
+      Promise.resolve()
+        .then(() => stopFn())
+        .catch(() => {})
+        .then(() => {
+          let exitCode = 0;
+          try {
+            const child = spawnFn(execPath, spawnArgs, {
+              detached: true,
+              ...(spawnCwd ? { cwd: spawnCwd } : {}),
+              ...(spawnEnv ? { env: spawnEnv } : {}),
+              stdio: 'ignore',
+              windowsHide: true,
+            });
+            child?.on?.('error', () => {});
+            child?.unref?.();
+            this.log(`[✓] Spawned replacement daemon process (${reason}); exiting old process`);
+          } catch (err) {
+            exitCode = 1;
+            this.log(`[!] Failed to spawn replacement daemon process: ${err?.message || err}`);
+          }
+          exitFn(exitCode);
+        });
+    }, waitMs);
+    this._restartTimer = timer;
+    if (!hooks) timer.unref?.();
+    return { scheduled: true, reason, delayMs: waitMs };
   }
 
   resolveGitRepoDir() { return resolveGitRepoDir(this); }
@@ -333,6 +637,15 @@ export class UpdateStorageSubsystem {
     if (this._updateIntervalTimer) {
       clearInterval(this._updateIntervalTimer);
       this._updateIntervalTimer = null;
+    }
+    if (this._restartTimer) {
+      clearTimeout(this._restartTimer);
+      this._restartTimer = null;
+    }
+    if (this._driftConfirmTimer) {
+      clearTimeout(this._driftConfirmTimer);
+      this._driftConfirmTimer = null;
+      this._pendingDriftSig = '';
     }
   }
 }

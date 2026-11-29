@@ -862,7 +862,7 @@ test('style.css covers all 6 Wave-2 config hooks, eliminates double borders & en
     '[data-ag-cs-sidebar="on"][data-ag-cs-sidebar-collapsed="1"]',
     '[data-testid="conversation-navigator"]{pointer-events:auto !important;}',
     '.ag-cs-nav-outline-popover::before',
-    '.code-line,kbd,[data-lexical-editor="true"] code,.monaco-editor .view-lines,.xterm,.xterm-rows',
+    '.code-line,kbd,[data-lexical-editor="true"] code,.monaco-editor .view-lines,[data-testid="background-task-command"]',
     '[data-ag-cs-logo-ink="foreground"]',
     '.ag-cs-settings-brand-svg',
   ]) {
@@ -1679,7 +1679,7 @@ test('D13: inline diff escapes narrow 255px inner block to full-width 754px step
     await new Promise((r) => setImmediate(r));
     const hunkGaps = diffBox.querySelectorAll('.ag-cs-inline-diff-line.is-hunk');
     assert.equal(hunkGaps.length, 1, 'Leading hunk hidden; only inter-hunk gap rendered');
-    assert.equal(hunkGaps[0].textContent, '⋯', 'Inter-hunk gap must not render ugly @@ header text');
+    assert.equal(hunkGaps[0].textContent, 'L122', 'Inter-hunk gap must render clean L<line> anchor instead of ugly @@ header text');
 
     assert.equal(diffBox.querySelector('.ag-cs-inline-diff-merged-bar'), null, 'Merged top header bar must stay hidden for clean +/- code focus');
 
@@ -1782,8 +1782,9 @@ test('Wave D18.5 / D19: [data-sash-handle] stays transparent at rest, nested scr
     'Tier-2 inner step scroll container must stagger margin-right:14px + padding-right:8px and chain overscroll-behavior-y:auto'
   );
   assert.ok(
-    inlineDiffMod.INLINE_DIFF_CSS.includes('[data-testid="autoscroll-viewport"] .bleed-contain .ag-cs-inline-diff-body{margin-right:14px !important;padding-right:8px !important;overscroll-behavior-y:auto !important;}'),
-    'Channel 6 inline-diff-body must retain Tier-2 margin-right:14px + padding-right:8px + overscroll-behavior-y:auto'
+    inlineDiffMod.INLINE_DIFF_CSS.includes('[data-testid="autoscroll-viewport"] .bleed-contain .ag-cs-inline-diff-box{padding-right:10px !important;}') &&
+      inlineDiffMod.INLINE_DIFF_CSS.includes('[data-testid="autoscroll-viewport"] .bleed-contain .ag-cs-inline-diff-body{overscroll-behavior-y:auto !important;}'),
+    'Channel 6 inline-diff must keep Tier-2 right gutter on outer box (padding-right:10px) and chain overscroll-behavior-y:auto on body'
   );
 
   assert.match(
@@ -1792,8 +1793,8 @@ test('Wave D18.5 / D19: [data-sash-handle] stays transparent at rest, nested scr
     'Tier-3 deeply nested scroll container must stagger margin-right:12px and chain overscroll-behavior-y:auto'
   );
   assert.ok(
-    inlineDiffMod.INLINE_DIFF_CSS.includes('[data-testid="autoscroll-viewport"] .bleed-contain .overflow-y-auto .ag-cs-inline-diff-body{margin-right:12px !important;overscroll-behavior-y:auto !important;}'),
-    'Channel 6 inline-diff-body must retain Tier-3 margin-right:12px + overscroll-behavior-y:auto'
+    inlineDiffMod.INLINE_DIFF_CSS.includes('[data-testid="autoscroll-viewport"] .bleed-contain .overflow-y-auto .ag-cs-inline-diff-box{padding-right:8px !important;}'),
+    'Channel 6 inline-diff must keep Tier-3 right gutter on outer box (padding-right:8px)'
   );
 
   // 3) Floating overlay sub-scrollbar narrow hitbox (9px) + resting filament (3.5px/.38) -> hover/active (4.5px/.95)
@@ -1966,7 +1967,7 @@ test('Wave D20: ui-runtime mounts bottom prism-reflect on interaction-takeover-c
     flushRaf();
 
     assert.equal(takeoverCard.getAttribute('data-ag-cs-prism-box'), '1', 'Takeover card popup must mount data-ag-cs-prism-box="1"');
-    assert.equal(takeoverCard.hasAttribute('data-ag-cs-prism-reflect'), false, 'Takeover card popup must use full-perimeter prism rim without bottom-only reflect');
+    assert.equal(takeoverCard.getAttribute('data-ag-cs-prism-reflect'), 'bottom', 'Takeover card popup must mount data-ag-cs-prism-reflect="bottom"');
     assert.equal(subTakeover.hasAttribute('data-ag-cs-prism-box'), false, 'Subagent takeover card must still be excluded');
 
     // Switching to chat mode (data-ag-prism-mode="chat") symmetrically strips prism-box/reflect and cleans --ag-px/--ag-py
@@ -1980,12 +1981,12 @@ test('Wave D20: ui-runtime mounts bottom prism-reflect on interaction-takeover-c
     assert.equal(takeoverCard.style.getPropertyValue('--ag-px'), '', 'Chat mode teardown must clear --ag-px');
     assert.equal(takeoverCard.style.getPropertyValue('--ag-py'), '', 'Chat mode teardown must clear --ag-py');
 
-    // Returning to code mode restores full-perimeter prism rim; disabling composerRestyle cleans it up again
+    // Returning to code mode restores bottom prism reflection; disabling composerRestyle cleans it up again
     env.html.setAttribute('data-ag-prism-mode', 'code');
     mainMo.cb([{ type: 'attributes', target: env.html, attributeName: 'data-ag-prism-mode' }]);
     flushRaf();
     assert.equal(takeoverCard.getAttribute('data-ag-cs-prism-box'), '1', 'Code mode must restore data-ag-cs-prism-box="1"');
-    assert.equal(takeoverCard.hasAttribute('data-ag-cs-prism-reflect'), false, 'Code mode must keep takeover card on full-perimeter rim');
+    assert.equal(takeoverCard.getAttribute('data-ag-cs-prism-reflect'), 'bottom', 'Code mode must restore data-ag-cs-prism-reflect="bottom"');
 
     takeoverCard.style.setProperty('--ag-px', '64px');
     takeoverCard.style.setProperty('--ag-py', '8px');
@@ -2311,14 +2312,14 @@ test('Dual-pane .agy-scroll-bottom strict local viewport isolation (subagent/sid
     assert.equal(mainVp.scrollTop, 1800, 'Main viewport must glide to its own bottom');
     assert.equal(subVp.scrollTop, 40, 'Scrolling main pane must NEVER move subagent viewport');
 
-    // 4) onWinScrollPassive supports local scrollable containers beyond S_CV without cross-pane bleed
+    // 4) Passive scroll no longer writes useless data-ag-scrolling="1" onto whole scope containers (only button itself marks during glide)
     env.win.dispatchEvent({ type: 'scroll', target: subVp });
-    assert.equal(subTab.getAttribute('data-ag-scrolling'), '1', 'Subagent viewport scroll must mark local subagent container');
+    assert.equal(subTab.hasAttribute('data-ag-scrolling'), false, 'Passive scroll must NOT stamp data-ag-scrolling onto whole subagent scope container');
     assert.equal(mainConv.hasAttribute('data-ag-scrolling'), false, 'Subagent scroll must not mark main conversation');
 
     env.win.dispatchEvent({ type: 'scroll', target: sidePlainScroll });
-    assert.equal(sideQ.getAttribute('data-ag-scrolling'), '1', 'Plain local scrollable container in side-question-panel must mark its local scope');
-    assert.equal(subTab.hasAttribute('data-ag-scrolling'), false, 'Switching active scroll scope must clear previous scope marker');
+    assert.equal(sideQ.hasAttribute('data-ag-scrolling'), false, 'Passive scroll must NOT stamp data-ag-scrolling onto whole side-question scope container');
+    assert.equal(subTab.hasAttribute('data-ag-scrolling'), false);
     assert.equal(mainConv.hasAttribute('data-ag-scrolling'), false);
   } finally {
     ctl.destroy();
@@ -2341,8 +2342,10 @@ test('侧栏出现时 .agy-scroll-bottom 层级/过渡/分屏宽度防裁切与 
   assert.ok(scrollRule.includes('z-index:24!important;'), '.agy-scroll-bottom 必须位于 z-index:24（高于底部渐隐层 10 与桌宠 22，低于输入层 25 不穿透悬浮详卡）');
   assert.equal(scrollRule.includes('position:relative'), false, '.agy-scroll-bottom 严禁覆盖宿主 position:absolute');
   assert.ok(
-    scrollRule.includes('opacity .3s var(--ease-expo-out),transform .3s var(--ease-expo-out),margin-left .5s var(--ease-expo-out)'),
-    '.agy-scroll-bottom 必须保留宿主 opacity / transform / margin-left 侧栏联动过渡'
+    scrollRule.includes('contain:layout style paint;') &&
+      scrollRule.includes('opacity .3s var(--ease-expo-out),transform .3s var(--ease-expo-out)') &&
+      !scrollRule.includes('margin-left'),
+    '.agy-scroll-bottom 必须具备 contain:layout style paint 与安全合成 opacity / transform 过渡且消除非合成 margin-left 过渡'
   );
   const auxRule = css.split('\n').find((l) => l.includes('[data-testid="aux-pane-split"][data-ag-cs-aux-dual="1"]{')) || '';
   assert.ok(
@@ -2414,5 +2417,139 @@ test('侧栏出现时 .agy-scroll-bottom 层级/过渡/分屏宽度防裁切与 
     assert.equal(sqVp.scrollTop, 60, '主对话滚到底部不得影响右侧栏视口');
   } finally {
     ctl.destroy();
+  }
+});
+
+test('悬浮导航大纲悬停采用 rAF 延迟合并（移出前取消 0 回流）且命中激活圆点时 O(1) 零 getBoundingClientRect', () => {
+  const env = createMockEnv();
+  const rafQueue = new Map();
+  let rafId = 1;
+  env.win.requestAnimationFrame = (cb) => {
+    const id = rafId++;
+    rafQueue.set(id, cb);
+    return id;
+  };
+  env.win.cancelAnimationFrame = (id) => {
+    rafQueue.delete(id);
+  };
+
+  let stepRectCalls = 0;
+  const conv = env.createElement('div', { 'data-testid': 'conversation-view', 'data-cascade-id': 'conv-raf-outline' });
+  const vp = env.createElement('div', { 'data-testid': 'autoscroll-viewport' });
+  const nav = env.createElement('div', { 'data-testid': 'conversation-navigator' });
+
+  for (let i = 0; i < 4; i++) {
+    const step = env.createElement('div', { 'data-testid': 'user-input-step' });
+    step.getBoundingClientRect = () => { stepRectCalls++; return { left: 0, top: i * 120, width: 600, height: 80, bottom: i * 120 + 80, right: 600 }; };
+    const msg = env.createElement('div', { 'data-testid': 'user-message-content' });
+    msg.textContent = `Question turn ${i + 1}`;
+    step.appendChild(msg);
+    vp.appendChild(step);
+
+    const dot = env.createElement('button', {
+      'data-testid': 'conversation-navigator-turn',
+      'aria-label': `Turn ${i + 1} of 4`,
+      'aria-current': i === 2 ? 'true' : 'false',
+    });
+    nav.appendChild(dot);
+  }
+  conv.appendChild(vp);
+  conv.appendChild(nav);
+  env.body.appendChild(conv);
+
+  const ctl = enhancerMod.createHostEnhancerController({
+    doc: env.doc,
+    win: env.win,
+    getLang: () => 'zh-CN',
+  });
+  try {
+    ctl.sync();
+    // 1) Hover enter schedules rAF instead of running synchronous outline layout immediately
+    nav.dispatchEvent({ type: 'pointerenter', target: nav });
+    assert.equal(rafQueue.size, 1, 'Hovering nav rail must defer openNavOutline to a single rAF');
+    assert.equal(stepRectCalls, 0, 'Before rAF fires, 0 step getBoundingClientRect reads may occur');
+
+    // Coalesce repeated hover enters into the same single rAF
+    nav.dispatchEvent({ type: 'pointerenter', target: nav });
+    assert.equal(rafQueue.size, 1, 'Repeated pointerenter before rAF must coalesce');
+
+    // Leaving before rAF fires cancels pending open cleanly (0 layout reads, popover never opens)
+    nav.dispatchEvent({ type: 'pointerleave', target: nav });
+    assert.equal(rafQueue.size, 0, 'Leaving nav rail before rAF fires must cancel pending openNavOutline rAF');
+    assert.equal(stepRectCalls, 0, 'Cancelled hover open must perform 0 layout reads');
+
+    // 2) Hovering and letting rAF fire opens popover using O(1) active-dot fast path (0 step getBoundingClientRect!)
+    nav.dispatchEvent({ type: 'pointerenter', target: nav });
+    assert.equal(rafQueue.size, 1);
+    for (const [id, fn] of Array.from(rafQueue.entries())) { rafQueue.delete(id); fn(16); }
+    const pop = env.doc.querySelector('.ag-cs-nav-outline-popover');
+    assert.ok(pop && !pop.hidden, 'Outline popover must open cleanly on rAF flush');
+    assert.equal(stepRectCalls, 0, 'Active-dot fast path must skip per-step getBoundingClientRect reflows');
+  } finally {
+    ctl.destroy();
+  }
+});
+
+test('inline-diff narrow-pane chip overflow guard & CJK action-verb exclusion', () => {
+  const css = inlineDiffMod.INLINE_DIFF_CSS;
+  assert.equal(/:has\(/.test(css), false, 'INLINE_DIFF_CSS must stay 0 :has()');
+  assert.equal(/[^\x00-\x7f]/.test(css), false, 'INLINE_DIFF_CSS must stay 100% pure ASCII');
+  assert.ok(css.includes('[data-ag-diff-chip-row="1"]{min-width:0 !important;max-width:100% !important;'), 'chip row must shrink cleanly');
+  const chipLine = css.split('\n').find((l) => l.includes('[data-ag-diff-chip="1"]{')) || '';
+  assert.ok(
+    chipLine.includes('min-width:0 !important;max-width:100% !important;flex:0 1 auto;min-height:22px !important;') &&
+      chipLine.includes('overflow:hidden !important;') &&
+      !chipLine.includes('overflow:visible !important;'),
+    'merged diff chip must use overflow:hidden and flex:0 1 auto instead of overflow:visible'
+  );
+  assert.ok(
+    chipLine.includes('[data-ag-diff-chip-file="1"] :is([data-testid="entity-pill"],.inline-pill){') &&
+      chipLine.includes('text-overflow:ellipsis !important;white-space:nowrap;'),
+    'diff chip file pill must truncate long filenames with ellipsis'
+  );
+  assert.ok(
+    chipLine.includes('& [data-testid="diff-line-count"]{flex-shrink:0 !important;white-space:nowrap;') &&
+      css.includes('[data-testid="diff-line-count"]{display:inline-flex;align-items:center;flex-shrink:0;white-space:nowrap;'),
+    'diff-line-count badge must remain flex-shrink:0 so +N -M never clips offscreen'
+  );
+  const lightChipLine = css.split('\n').slice(25).find((l) => l.includes('[data-ag-diff-chip="1"]{')) || '';
+  assert.ok(
+    lightChipLine.includes('[data-ag-diff-chip-file="1"] :is([data-testid="entity-pill"],.inline-pill){background:transparent !important;border-color:transparent !important;box-shadow:none !important;}'),
+    'light theme must clear inner entity-pill box chrome inside merged diff chip'
+  );
+
+  const env = createMockEnv();
+  const row = env.createElement('div', { class: 'flex flex-row items-center gap-1' });
+  const zhVerb = env.createElement('span');
+  zhVerb.textContent = '已编辑';
+  const wrap = env.createElement('span', { class: 'inline-flex items-center gap-1' });
+  const pill = env.createElement('span', { 'data-testid': 'entity-pill', class: 'inline-pill' });
+  pill.textContent = 'cdp-relaunch-helper.test.mjs';
+  const badge = env.createElement('span', { 'data-testid': 'diff-line-count' });
+  badge.textContent = '+56 -0';
+  wrap.appendChild(pill);
+  wrap.appendChild(badge);
+  row.appendChild(zhVerb);
+  row.appendChild(wrap);
+  env.body.appendChild(row);
+
+  // Also test fallback shape where verb span & badge are direct siblings without intermediate wrap
+  const flatRow = env.createElement('div', { class: 'flex flex-row items-center gap-1' });
+  const zhVerbFlat = env.createElement('span');
+  zhVerbFlat.textContent = '已编辑';
+  const flatBadge = env.createElement('span', { 'data-testid': 'diff-line-count' });
+  flatBadge.textContent = '+1 -0';
+  flatRow.appendChild(zhVerbFlat);
+  flatRow.appendChild(flatBadge);
+  env.body.appendChild(flatRow);
+
+  const client = inlineDiffMod.createInlineDiffClient({ win: env.win, doc: env.doc, getLang: () => 'zh-CN' });
+  try {
+    client.sync();
+    assert.equal(wrap.getAttribute('data-ag-diff-chip'), '1', 'Chinese tool row wraps [pill + diff badge] inside merged chip');
+    assert.equal(row.hasAttribute('data-ag-diff-chip'), false, 'Outer Chinese action row must not become chip');
+    assert.equal(flatRow.hasAttribute('data-ag-diff-chip'), false, 'Standalone Chinese verb 已编辑 must not be mistaken for file chip');
+  } finally {
+    client.destroy();
   }
 });

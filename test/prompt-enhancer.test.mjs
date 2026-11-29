@@ -92,7 +92,8 @@ class FakeNode {
   getAttribute(name) { return this.attributes.get(String(name)) ?? null; }
   removeAttribute(name) { this.attributes.delete(String(name)); }
   addEventListener(type, fn) { const list = this.listeners.get(type) || []; list.push(fn); this.listeners.set(type, list); }
-  dispatchEvent(event) { event.target ||= this; for (const fn of this.listeners.get(event.type) || []) fn(event); return true; }
+  removeEventListener(type, fn) { const list = this.listeners.get(type); if (list) this.listeners.set(type, list.filter((item) => item !== fn)); }
+  dispatchEvent(event) { event.target ||= this; for (const fn of [...(this.listeners.get(event.type) || [])]) fn(event); return true; }
   click() { if (!this.disabled && !this.hidden) this.dispatchEvent({ type: 'click', target: this }); }
   focus() {}
   closest(selector) {
@@ -879,7 +880,9 @@ test('Prompt Enhancer settings card follows the plugin language attribute', asyn
   handle.destroy();
 });
 
-test('Channel 17 expression is independently gated from Channel 11', () => {
+test('Channel 22 expression is independently gated from Channel 11', () => {
+  assert.equal(cdpFacade.findChannel('promptEnhancer')?.channelNumber, 22);
+  assert.equal(cdpFacade.findChannel('projectPartitions')?.channelNumber, 17);
   assert.equal(buildPromptEnhancerExpression({ promptEnhancer: 'off' }), '');
   const expression = buildPromptEnhancerExpression({ promptEnhancer: 'on' }, { noDiskCache: true });
   assert.ok(expression.length > 1000);
@@ -1021,4 +1024,88 @@ test('Prompt Enhancer client keeps multi-link URLs with query params, anchors, a
     '目标：请对比 https://example.com/search?q=*foo*&page=1#results 与 https://docs.test/guide?mode=raw#L10-L20 的 关键差异。'
   );
   runtime.destroy();
+});
+
+test('Prompt Enhancer retries uninitialized config load on reuse, updates health probe, and removes editor input listeners on unmount/destroy', async () => {
+  const { win, doc, editor, requests, runtime } = createUiHarness({ initialConfig: { enabled: true, profileId: 'shared', model: 'gpt-mini' } });
+  await until(() => doc.querySelector('[data-testid="prism-prompt-enhancer-trigger"]'));
+  assert.equal((editor.listeners.get('input') || []).length, 1);
+  runtime.applyConfig({ enabled: false, profileId: '', model: '' });
+  assert.equal((editor.listeners.get('input') || []).length, 0);
+  runtime.applyConfig({ enabled: true, profileId: 'shared', model: 'gpt-mini' });
+  assert.equal((editor.listeners.get('input') || []).length, 1);
+  runtime.destroy();
+  assert.equal((editor.listeners.get('input') || []).length, 0);
+
+  // Uninitialized startup when get-config is dropped/fails -> probe reports false -> reuse expression calls refresh()
+  const h2 = createUiHarness();
+  const baseCall = h2.win.__agPrismPromptEnhancerCall;
+  let allowConfig = false;
+  h2.win.__agPrismPromptEnhancerCall = (raw) => {
+    const req = JSON.parse(raw);
+    if (req.action === 'get-config' && !allowConfig) {
+      queueMicrotask(() => h2.win.__agPrismPromptEnhancerBridge?.resolve(req.id, { ok: false, reason: 'untrusted' }));
+      return;
+    }
+    baseCall(raw);
+  };
+  h2.runtime.destroy();
+  h2.win.__agPrismPromptEnhancer = undefined;
+  const fresh = h2.win.__agPrismPromptEnhancerFactory({ window: h2.win, document: h2.doc });
+  h2.win.__agPrismPromptEnhancer = fresh;
+  await until(() => h2.win.__agPrismPromptEnhancerCall !== undefined);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(fresh.getDebugState().initialized, false);
+  const probeBefore = cdpFacade.buildPageHealthProbeExpression();
+  const probeResBefore = vm.runInNewContext(`(${probeBefore})`, { window: h2.win, globalThis: h2.win, document: h2.doc });
+  assert.equal(probeResBefore.hasPromptEnhancer, false);
+
+  allowConfig = true;
+  const expr = buildPromptEnhancerExpression({ promptEnhancer: 'on' }, { noDiskCache: true });
+  const hashMatch = /const targetHash = ("[^"]+")/.exec(expr);
+  assert.ok(hashMatch);
+  fresh.__prismCodeHash = JSON.parse(hashMatch[1]);
+  const reuseRes = vm.runInNewContext(expr, { window: h2.win, globalThis: h2.win, document: h2.doc, location: { href: 'vscode-file://vscode-app/workbench.html' } });
+  assert.equal(reuseRes.reused, true);
+  await until(() => fresh.getDebugState().initialized === true);
+  assert.equal(fresh.getDebugState().enabled, true);
+  const probeResAfter = vm.runInNewContext(`(${probeBefore})`, { window: h2.win, globalThis: h2.win, document: h2.doc });
+  assert.equal(probeResAfter.hasPromptEnhancer, true);
+  fresh.destroy();
+});
+
+test('service uses max_completion_tokens for reasoning models and fails as truncated above 16000 chars', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-pe-reasoning-'));
+  const sentBodies = [];
+  const translator = makeTranslator();
+  const baseRequest = translator._request;
+  translator._request = async (url, options) => {
+    sentBodies.push(JSON.parse(options.body));
+    return baseRequest(url, options);
+  };
+  const svc = new PromptEnhancerService({ configDir: dir, translatorService: translator, getEnabled: () => true });
+  svc.saveConfig({ enabled: true, profileId: 'default', model: 'gpt-5-mini' });
+  const r1 = await svc.enhance({ original: 'check reasoning param' });
+  assert.equal(r1.ok, true);
+  assert.equal(sentBodies[0].max_completion_tokens, 4096);
+  assert.equal(Object.prototype.hasOwnProperty.call(sentBodies[0], 'max_tokens'), false);
+
+  await svc.enhance({ original: 'check o3 param', model: 'openai/o3-mini' });
+  assert.equal(sentBodies[1].max_completion_tokens, 4096);
+  assert.equal(Object.prototype.hasOwnProperty.call(sentBodies[1], 'max_tokens'), false);
+
+  await svc.enhance({ original: 'check standard param', model: 'gpt-4o-mini' });
+  assert.equal(sentBodies[2].max_tokens, 4096);
+  assert.equal(Object.prototype.hasOwnProperty.call(sentBodies[2], 'max_completion_tokens'), false);
+
+  const oversized = 'A'.repeat(16001) + ' https://example.com/lost-tail';
+  const svcOver = new PromptEnhancerService({
+    configDir: dir,
+    translatorService: makeTranslator({ body: { choices: [{ message: { content: oversized } }] } }),
+    getEnabled: () => true,
+  });
+  const overRes = await svcOver.enhance({ original: 'keep https://example.com/lost-tail' });
+  assert.deepEqual(overRes, { ok: false, reason: 'truncated', error: 'prompt_enhancement_truncated' });
+  svc.dispose();
+  svcOver.dispose();
 });

@@ -1020,7 +1020,8 @@ test('CSS.highlights engine highlights bare URLs & paths with ZERO TextNode spli
 
   setCaretHit(origTextNode, 10);
   para.dispatchEvent(new FakeEvent('mousemove', { bubbles: true, clientX: 80, clientY: 20 }));
-  assert.equal(document.documentElement.getAttribute('data-ag-omni-hover-token'), '1');
+  assert.equal(para.getAttribute('data-ag-omni-hover-token'), '1');
+  assert.equal(document.documentElement.hasAttribute('data-ag-omni-hover-token'), false, 'Hover token cursor must be scoped to local element, never <html>');
 
   // Left-clicking at token coordinates opens native host Browser Tab
   para.dispatchEvent(new FakeEvent('click', { bubbles: true, cancelable: true, button: 0, clientX: 80, clientY: 20 }));
@@ -1451,11 +1452,13 @@ test('pointermove takes 0-rAF fast path over non-highlighted DOM, ignores [role=
   hlPara.dispatchEvent(new FakeEvent('mousemove', { bubbles: true, clientX: 80, clientY: 20 }));
   assert.equal(rafCalls, 1, 'Pointer over highlighted parent element must schedule 1 rAF');
   await new Promise((r) => queueMicrotask(r));
-  assert.equal(document.documentElement.getAttribute('data-ag-omni-hover-token'), '1');
+  assert.equal(hlPara.getAttribute('data-ag-omni-hover-token'), '1');
+  assert.equal(document.documentElement.hasAttribute('data-ag-omni-hover-token'), false, 'Hover token cursor must never pollute <html>');
 
   // Moving back onto plain element clears hover cursor synchronously with 0 new rAF
   plainPara.dispatchEvent(new FakeEvent('mousemove', { bubbles: true, clientX: 40, clientY: 30 }));
   assert.equal(rafCalls, 1, 'Leaving highlighted element to ordinary region must not schedule extra rAF');
+  assert.equal(hlPara.getAttribute('data-ag-omni-hover-token'), null);
   assert.equal(document.documentElement.getAttribute('data-ag-omni-hover-token'), null);
 
   // 2) Unmarked [role="dialog"], #ag-cs-settings-sec, sidebar rows, smooth caret & mascot nodes are ignored
@@ -1564,5 +1567,162 @@ test('omni-client.js has zero persist:ag-prism-omni or custom dock creation, ali
     assert.equal(res.ok, true);
     assert.equal(env.window.__agPrismOmni?.getState().highlightMode, 'css-highlights');
     env.window.__agPrismOmni.destroy();
+  }
+});
+
+// ── 8. domBus Zero characterData, 6ms Time-Sliced Incremental Queue, and Pointer >=3px / Range-Rect Cache ─
+test('omni-client omits domBus characterData:true, time-slices scheduleIncrementalScan at 6ms, and caches pointer >=3px jitter + last hit Range rect', async () => {
+  const env = createFakeDomEnvironment({ enableCssHighlights: true });
+  const { window, document, FakeEvent, setCaretHit } = env;
+  mountMockHostRoot(document, { withBrowserCtx: true, withV2: true });
+
+  const domBusSubs = [];
+  let domBusCallback = null;
+  window.__agDomBus = {
+    subscribe(id, cb, opts) {
+      domBusSubs.push({ id, opts });
+      if (id === 'omni-dom') domBusCallback = cb;
+      return () => {};
+    },
+  };
+
+  // Provide Range.getClientRects for Range rect caching verification
+  const origCreateRange = document.createRange.bind(document);
+  document.createRange = () => {
+    const r = origCreateRange();
+    r.getClientRects = () => [{ left: 70, right: 190, top: 12, bottom: 28, width: 120, height: 16 }];
+    return r;
+  };
+
+  let caretCalls = 0;
+  const origCaret = document.caretRangeFromPoint.bind(document);
+  document.caretRangeFromPoint = (x, y) => {
+    caretCalls++;
+    return origCaret(x, y);
+  };
+
+  let rafSeq = 1;
+  const rafs = [];
+  window.requestAnimationFrame = (cb) => {
+    const id = rafSeq++;
+    rafs.push(cb);
+    return id;
+  };
+  window.cancelAnimationFrame = () => {};
+
+  const resp = document.createElement('div');
+  resp.setAttribute('data-testid', 'agent-response');
+  const hlPara = document.createElement('p');
+  const hlText = document.createTextNode('Visit https://cache-hit.example.com/guide now');
+  hlPara.appendChild(hlText);
+  resp.appendChild(hlPara);
+  document.body.appendChild(resp);
+
+  const client = omniMod.createOmniClient({ window, document });
+  try {
+    client.sync({ omniModule: 'on', linkTarget: 'builtin' }, { baseUrl: 'http://127.0.0.1:47000', token: 'tok_slice' });
+
+    // 1) domBus subscription omits global characterData:true
+    const omniSub = domBusSubs.find((s) => s.id === 'omni-dom');
+    assert.ok(omniSub, 'omni-client must subscribe omni-dom via __agDomBus');
+    assert.notEqual(omniSub.opts?.observeOptions?.characterData, true, 'omni-dom must not enable global characterData:true on domBus');
+    assert.notEqual(omniSub.opts?.characterData, true);
+
+    // 2) Pointer >=3px debounce + last-hit Range rect cache avoids redundant caretRangeFromPoint calls
+    setCaretHit(hlText, 10);
+    caretCalls = 0;
+    hlPara.dispatchEvent(new FakeEvent('mousemove', { bubbles: true, clientX: 80, clientY: 20 }));
+    while (rafs.length) rafs.shift()(16);
+    assert.equal(caretCalls, 1, 'First pointer hit inside highlighted paragraph invokes caretRangeFromPoint once');
+    assert.equal(hlPara.getAttribute('data-ag-omni-hover-token'), '1');
+
+    // <3px jitter schedules 0 rAF and 0 caretRangeFromPoint
+    hlPara.dispatchEvent(new FakeEvent('mousemove', { bubbles: true, clientX: 81, clientY: 20 }));
+    hlPara.dispatchEvent(new FakeEvent('mousemove', { bubbles: true, clientX: 82, clientY: 21 }));
+    assert.equal(rafs.length, 0, '<3px pointer jitter must be debounced before scheduling rAF');
+    assert.equal(caretCalls, 1);
+
+    // Larger moves (>=3px) inside cached Range rect [70..190, 12..28] hit lastHitCache with 0 extra caretRangeFromPoint
+    hlPara.dispatchEvent(new FakeEvent('mousemove', { bubbles: true, clientX: 110, clientY: 20 }));
+    while (rafs.length) rafs.shift()(32);
+    hlPara.dispatchEvent(new FakeEvent('mousemove', { bubbles: true, clientX: 150, clientY: 22 }));
+    while (rafs.length) rafs.shift()(48);
+    assert.equal(caretCalls, 1, 'Moves inside cached Range bounding rect must reuse lastHitCache with 0 extra caretRangeFromPoint');
+    assert.equal(hlPara.getAttribute('data-ag-omni-hover-token'), '1');
+
+    // Moving outside cached Range rect re-queries caretRangeFromPoint
+    hlPara.dispatchEvent(new FakeEvent('mousemove', { bubbles: true, clientX: 240, clientY: 20 }));
+    while (rafs.length) rafs.shift()(64);
+    assert.equal(caretCalls, 2, 'Moving outside cached Range rect must re-evaluate caretRangeFromPoint');
+
+    // 3) scheduleIncrementalScan time-slices large batches at 6ms budget across yields instead of blocking one turn
+    const origPerfNow = performance.now;
+    let fakePerfNow = 1000;
+    let perfReads = 0;
+    performance.now = () => {
+      perfReads++;
+      // Advance simulated clock by 4ms on each budget check so batch yields after 2 items (>=6ms)
+      fakePerfNow += 4;
+      return fakePerfNow;
+    };
+    const origSetT = globalThis.setTimeout;
+    let sliceYields = 0;
+    globalThis.setTimeout = (fn, ms, ...args) => {
+      if (ms === 0) sliceYields++;
+      return origSetT(fn, ms, ...args);
+    };
+    try {
+      const addedNodes = [];
+      for (let i = 0; i < 8; i++) {
+        const p = document.createElement('p');
+        p.appendChild(document.createTextNode(`Batch link https://slice-${i}.example.com/item`));
+        resp.appendChild(p);
+        addedNodes.push(p);
+      }
+      domBusCallback([{ type: 'childList', target: resp, addedNodes, removedNodes: [] }]);
+      const deadline = Date.now() + 1500;
+      while (Date.now() < deadline && ((window.CSS.highlights.get('ag-omni-url')?.size || 0) < 9 || sliceYields < 2)) {
+        await new Promise((r) => origSetT(r, 20));
+      }
+      assert.ok(sliceYields >= 2, `Expected 6ms time-sliced incremental queue to yield via setTimeout(..., 0) >=2 times, got ${sliceYields}`);
+      assert.equal(window.CSS.highlights.get('ag-omni-url').size, 9, 'All 8 sliced incremental paragraphs plus initial link must finish highlighting');
+    } finally {
+      performance.now = origPerfNow;
+      globalThis.setTimeout = origSetT;
+    }
+  } finally {
+    client.destroy();
+  }
+});
+
+test('omni-client throttles pruneDisconnectedHighlights even at >=256 tracked nodes and deduplicates scanWorkQueue in O(1)', async () => {
+  const { window, document } = createFakeDomEnvironment({ enableCssHighlights: true });
+  mountMockHostRoot(document, { withBrowserCtx: true, withV2: true });
+
+  const resp = document.createElement('div');
+  resp.setAttribute('data-testid', 'agent-response');
+  for (let i = 0; i < 264; i++) {
+    const p = document.createElement('p');
+    p.appendChild(document.createTextNode(`Link https://item-${i}.example.com/doc`));
+    resp.appendChild(p);
+  }
+  document.body.appendChild(resp);
+
+  const client = omniMod.createOmniClient({ window, document });
+  try {
+    client.sync({ omniModule: 'on', linkTarget: 'builtin' }, { baseUrl: 'http://127.0.0.1:45123', token: 'tok' });
+    assert.equal(window.CSS.highlights.get('ag-omni-url').size, 264, 'All 264 links must be highlighted');
+
+    // Disconnect one node and immediately rescan within <1200ms: throttled prune must NOT rescan all 264 nodes yet
+    const firstP = resp.children[0];
+    resp.removeChild(firstP);
+    client._scanRoot(resp);
+    assert.equal(
+      window.CSS.highlights.get('ag-omni-url').size,
+      264,
+      'Prune must remain throttled (<1200ms) even when trackedHighlightNodes.size >= 256'
+    );
+  } finally {
+    client.destroy();
   }
 });

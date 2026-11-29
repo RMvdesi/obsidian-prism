@@ -8,6 +8,10 @@ import path from 'node:path';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import runInBgRecovery from '../../src/platform/run-in-bg-recovery.cjs';
+import _sl from '../../src/utils/service-locale.cjs';
+import _sm from '../../src/utils/service-messages-storage.cjs';
+const { resolveServiceLocale, detectSystemServiceLocale } = _sl;
+const { getStorageMessage: sMsg, sanitizeBatchEchoText } = _sm;
 
 const GUID_RE = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const DB_FILE_RE = /^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\.db(?:-(wal|shm))?$/i;
@@ -170,7 +174,7 @@ function atomicWriteTextExclusiveSync(filePath, text, mode = 0o600) {
   }
 }
 
-function withArchiveLock(archiveDir, fn) {
+function withArchiveLock(archiveDir, fn, lang = 'en') {
   const safeRoot = ensureSafeDir(archiveDir);
   const lockPath = path.join(safeRoot, '.archive.lock');
   assertPathChainNoSymlinks(lockPath, 'archive lock');
@@ -187,7 +191,7 @@ function withArchiveLock(archiveDir, fn) {
       return {
         ok: false,
         code: 'ARCHIVE_LOCKED',
-        error: `已有另一个归档/还原进程正在执行（锁文件存在：${lockPath}）。若确认无运行中进程，可手动移除该锁文件后重试。`,
+        error: sMsg('archiveLocked', lang, { lockPath }),
       };
     }
     throw err;
@@ -1410,7 +1414,9 @@ export function archiveConversations({
   dryRun = false,
   now = Date.now(),
   checkRunning = isLanguageServerRunning,
+  lang = 'en',
 } = {}) {
+  const msgLang = resolveServiceLocale(lang, 'en');
   const scan = scanConversationStorage({
     convDir,
     archiveDir,
@@ -1426,7 +1432,7 @@ export function archiveConversations({
     return {
       ok: false,
       code: 'NO_CATALOG_INDEX',
-      error: '未找到会话分类索引（无法区分隐藏子代理与主对话）。请在 Antigravity 运行时先执行 --prepare 或在设置面板点击「生成归档脚本」刷新索引。',
+      error: sMsg('noCatalogIndex', msgLang),
       scan,
     };
   }
@@ -1462,7 +1468,7 @@ export function archiveConversations({
     return {
       ok: false,
       code: 'LANGUAGE_SERVER_RUNNING',
-      error: '检测到 language_server 正在运行（或进程状态无法确认）。为防止损坏数据，请先完全退出 Antigravity，再运行归档脚本！',
+      error: sMsg('lsRunningArchive', msgLang),
       candidateCount: targets.length,
       candidateMb: Number((targetBytes / 1048576).toFixed(1)),
     };
@@ -1476,7 +1482,7 @@ export function archiveConversations({
       movedCount: 0,
       movedMb: 0,
       batchDir: null,
-      message: '当前没有符合归档条件的旧子代理或过期会话，无需移动。',
+      message: sMsg('noArchivableItems', msgLang),
     };
   }
 
@@ -1595,8 +1601,8 @@ export function archiveConversations({
 
     return {
       ok: failedItems.length === 0 && partialSplits.length === 0 && !abortedByHostRestart,
-      ...(partialSplits.length > 0 ? { code: 'ROLLBACK_FAILED', error: '部分会话三件套回滚失败，请按 manifest.json 中的 partialSplits 核对文件位置。' } : {}),
-      ...(abortedByHostRestart ? { code: 'LANGUAGE_SERVER_RUNNING', error: '归档途中检测到 Antigravity/language_server 启动，已立即中止剩余移动；已完成部分可通过 --restore latest 还原。' } : {}),
+      ...(partialSplits.length > 0 ? { code: 'ROLLBACK_FAILED', error: sMsg('rollbackFailed', msgLang) } : {}),
+      ...(abortedByHostRestart ? { code: 'LANGUAGE_SERVER_RUNNING', error: sMsg('abortedHostRestart', msgLang) } : {}),
       dryRun: false,
       mode,
       batchName,
@@ -1607,7 +1613,7 @@ export function archiveConversations({
       partialSplits,
       remainingEstimatedMb: Number(Math.max(0, (scan.totalBytes - movedBytes) / 1048576).toFixed(1)),
     };
-  });
+  }, msgLang);
 }
 
 function scanBatchDirForFallbackItems(batchDir) {
@@ -1688,7 +1694,9 @@ export function restoreArchiveBatch({
   archiveDir = getDefaultArchiveDir(),
   batchName = 'latest',
   checkRunning = isLanguageServerRunning,
+  lang = 'en',
 } = {}) {
+  const msgLang = resolveServiceLocale(lang, 'en');
   const isRunning = () => {
     try {
       return typeof checkRunning === 'function' ? Boolean(checkRunning()) : isLanguageServerRunning();
@@ -1700,7 +1708,7 @@ export function restoreArchiveBatch({
     return {
       ok: false,
       code: 'LANGUAGE_SERVER_RUNNING',
-      error: '检测到 Antigravity/language_server 正在运行（或状态无法确认）。请先完全退出 Antigravity，再执行一键还原。',
+      error: sMsg('lsRunningRestore', msgLang),
     };
   }
   const safeConvDir = ensureSafeDir(convDir);
@@ -1708,7 +1716,7 @@ export function restoreArchiveBatch({
   return withArchiveLock(safeArchiveRoot, () => {
     const batches = listArchiveBatches(safeArchiveRoot);
     if (batches.length === 0) {
-      return { ok: false, code: 'NO_BATCH', error: '未找到任何历史归档批次。' };
+      return { ok: false, code: 'NO_BATCH', error: sMsg('noArchiveBatch', msgLang) };
     }
     const chosen =
       batchName === 'latest'
@@ -1717,7 +1725,7 @@ export function restoreArchiveBatch({
         ? batches.find((b) => b.batchName === batchName)
         : null;
     if (!chosen) {
-      return { ok: false, code: 'BATCH_NOT_FOUND', error: `未找到指定归档批次: ${batchName}` };
+      return { ok: false, code: 'BATCH_NOT_FOUND', error: sMsg('batchNotFound', msgLang, { batchName }) };
     }
     const manifestPath = path.join(chosen.batchDir, 'manifest.json');
     let restoreItems = [];
@@ -1800,7 +1808,7 @@ export function restoreArchiveBatch({
       failed,
       partialSplits,
     };
-  });
+  }, msgLang);
 }
 
 function assertSafeHelperPath(p, label) {
@@ -1837,6 +1845,7 @@ export function writeHelperScripts({
   restoreBatch = 'latest',
   writeArchiveScript = true,
   writeRestoreScript = true,
+  lang = '',
 } = {}) {
   const safeArchive = ensureSafeDir(archiveDir);
   const absScript = assertSafeHelperPath(path.resolve(scriptPath), 'scriptPath');
@@ -1847,38 +1856,42 @@ export function writeHelperScripts({
   const safeMainDays = normalizeNonNegativeThreshold(mainDays, DEFAULT_MAIN_MAX_AGE_DAYS, { integer: true });
   const safeKeepMain = normalizeNonNegativeThreshold(keepRecentMain, DEFAULT_KEEP_RECENT_MAIN, { integer: true });
   const safeRestoreBatch = validateBatchSelector(restoreBatch);
+  const hasExplicitLang = typeof lang === 'string' && Boolean(lang.trim());
+  const msgLang = resolveServiceLocale(hasExplicitLang ? lang : 'en', 'en');
+  const langFlag = hasExplicitLang ? ` --lang=${msgLang}` : '';
   const archiveFlags =
     safeMode === 'subagents+old-main'
-      ? `--archive --wait-exit --include-old-main --subagent-hours=${safeSubHours} --main-days=${safeMainDays} --keep-main=${safeKeepMain}`
-      : `--archive --wait-exit --subagent-hours=${safeSubHours}`;
-  const restoreFlags = `--restore ${safeRestoreBatch} --wait-exit`;
+      ? `--archive --wait-exit --include-old-main --subagent-hours=${safeSubHours} --main-days=${safeMainDays} --keep-main=${safeKeepMain}${langFlag}`
+      : `--archive --wait-exit --subagent-hours=${safeSubHours}${langFlag}`;
+  const restoreFlags = `--restore ${safeRestoreBatch} --wait-exit${langFlag}`;
 
   if (process.platform === 'win32') {
     const nodeCmd = safeNodeExec === 'node' ? 'node' : escapeBatchArg(safeNodeExec);
     const scriptArg = escapeBatchArg(absScript);
-    const archiveFilename = safeMode === 'subagents+old-main' ? 'archive-old-main.cmd' : '归档旧子代理释放内存.cmd';
-    const restoreFilename = safeRestoreBatch === 'latest' ? '一键还原最近归档.cmd' : `restore-${safeRestoreBatch}.cmd`;
+    const archiveFilename = safeMode === 'subagents+old-main' ? 'archive-old-main.cmd' : 'archive-subagents.cmd';
+    const restoreFilename = safeRestoreBatch === 'latest' ? 'restore-latest-archive.cmd' : `restore-${safeRestoreBatch}.cmd`;
     const archiveCmdPath = path.join(safeArchive, archiveFilename);
     const restoreCmdPath = path.join(safeArchive, restoreFilename);
-    const buildWinCmd = (banner, flags) => [
+    const quitReminder = sanitizeBatchEchoText(sMsg('cmdQuitReminder', msgLang));
+    const buildWinCmd = (bannerText, flags) => [
       '@echo off', 'setlocal DisableDelayedExpansion', 'chcp 65001 >nul',
       'echo ============================================================',
-      banner,
+      `echo  ${sanitizeBatchEchoText(bannerText)}`,
       'echo ============================================================',
-      'echo  请确认已完全关闭 Antigravity（等待 language_server.exe 退出）',
+      `echo  ${quitReminder}`,
       'echo.', `${nodeCmd} ${scriptArg} ${flags}`, 'echo.', 'pause', '',
     ].join('\r\n');
     if (writeArchiveScript) {
       const archiveBanner =
         safeMode === 'subagents+old-main'
-          ? `echo  Obsidian Prism — 对话库安全归档工具（含 >${safeMainDays} 天旧主对话，保留最近 ${safeKeepMain} 条，只移动不删除）`
-          : 'echo  Obsidian Prism — Antigravity 对话库安全归档工具（只移动不删除）';
+          ? sMsg('cmdArchiveOldMainTitle', msgLang, { days: safeMainDays, keep: safeKeepMain })
+          : sMsg('cmdArchiveTitle', msgLang);
       atomicWriteTextExclusiveSync(archiveCmdPath, buildWinCmd(archiveBanner, archiveFlags), 0o600);
     }
     if (writeRestoreScript) {
       atomicWriteTextExclusiveSync(
         restoreCmdPath,
-        buildWinCmd(`echo  Obsidian Prism — 一键无损还原对话归档 (${safeRestoreBatch})`, restoreFlags),
+        buildWinCmd(sMsg('cmdRestoreTitle', msgLang, { batch: safeRestoreBatch }), restoreFlags),
         0o600
       );
     }
@@ -2497,6 +2510,7 @@ export async function requestGracefulHostQuit(hostPid, exePath, platform = proce
   }
   const execSyncFn = typeof opts?.execFileSyncFn === 'function' ? opts.execFileSyncFn : execFileSync;
   const killFn = typeof opts?.killFn === 'function' ? opts.killFn : process.kill;
+  const msgLang = resolveServiceLocale(opts?.lang || opts?.locale, 'en');
   try {
     if (platform === 'win32') {
       // Windows 零脚本/零强杀策略：无可用 loopback CDP 或 CDP 未响应时返回温和提示，引导用户手动完全退出
@@ -2504,7 +2518,7 @@ export async function requestGracefulHostQuit(hostPid, exePath, platform = proce
         false,
         'manual-required',
         'MANUAL_QUIT_REQUIRED',
-        '当前无法通过本机 CDP 自动关闭 Antigravity，请先手动完全退出 Antigravity 后重试。'
+        sMsg('manualQuitCdp', msgLang)
       );
     }
     if (platform === 'darwin') {
@@ -2520,14 +2534,14 @@ export async function requestGracefulHostQuit(hostPid, exePath, platform = proce
       if (Number.isInteger(hostPid) && hostPid > 0) {
         try { killFn(hostPid, 'SIGTERM'); return makeResult(true, 'sigterm'); } catch {}
       }
-      return makeResult(false, 'manual-required', 'MANUAL_QUIT_REQUIRED', '请手动完全退出 Antigravity 后重试。');
+      return makeResult(false, 'manual-required', 'MANUAL_QUIT_REQUIRED', sMsg('manualQuitShort', msgLang));
     }
     if (Number.isInteger(hostPid) && hostPid > 0) {
       try { killFn(hostPid, 'SIGTERM'); return makeResult(true, 'sigterm'); } catch {}
     }
-    return makeResult(false, 'manual-required', 'MANUAL_QUIT_REQUIRED', '请手动完全退出 Antigravity 后重试。');
+    return makeResult(false, 'manual-required', 'MANUAL_QUIT_REQUIRED', sMsg('manualQuitShort', msgLang));
   } catch {
-    return makeResult(false, 'manual-required', 'MANUAL_QUIT_REQUIRED', '请手动完全退出 Antigravity 后重试。');
+    return makeResult(false, 'manual-required', 'MANUAL_QUIT_REQUIRED', sMsg('manualQuitShort', msgLang));
   }
 }
 
@@ -2629,6 +2643,7 @@ function readDaemonPidFromPluginDir(pluginDir) {
 // 离线归档/还原与可选重启编排器：温和退出 -> 等退出(含自有 Daemon 让位) -> 静置双检 -> 移动 -> 重启
 export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
   const action = String(task.action || 'archive-and-restart');
+  const msgLang = resolveServiceLocale(task?.lang || hooks?.lang || task?.locale || hooks?.locale, 'en');
   const targetPlatform = hooks.platform || process.platform;
   const convDir = task.convDir ? path.resolve(String(task.convDir)) : getDefaultConversationsDir();
   const archiveDir = task.archiveDir ? path.resolve(String(task.archiveDir)) : getDefaultArchiveDir();
@@ -2764,7 +2779,7 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
           });
           trace('RUN_IN_BG_GUARD', { suspended: Boolean(runInBgGuard?.suspended), initialBlockers: lastInspect.blockers });
         }
-        const firstQuit = await quitHost(hostPid, exePath, { cdpPort, expectedBrowserWsPath, attempt: 1 });
+        const firstQuit = await quitHost(hostPid, exePath, { cdpPort, expectedBrowserWsPath, attempt: 1, lang: msgLang });
         quitRequested = Boolean(firstQuit && (firstQuit === true || firstQuit.ok === true));
         trace('QUIT_REQUESTED', { ok: quitRequested });
       }
@@ -2798,12 +2813,12 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
           nudged = true;
           if (targetPlatform === 'win32') {
             if (cdpPort > 0) {
-              const retryQuit = await quitHost(hostPid, exePath, { cdpPort, expectedBrowserWsPath, attempt: 2 });
+              const retryQuit = await quitHost(hostPid, exePath, { cdpPort, expectedBrowserWsPath, attempt: 2, lang: msgLang });
               if (retryQuit && (retryQuit === true || retryQuit.ok === true)) quitRequested = true;
               trace('WAIT_NUDGE', { elapsedMs: Date.now() - seqStartedAt, ok: quitRequested, blockers: lastInspect.blockers });
             }
           } else {
-            const retryQuit = await quitHost(hostPid, exePath, { cdpPort: 0, attempt: 2 });
+            const retryQuit = await quitHost(hostPid, exePath, { cdpPort: 0, attempt: 2, lang: msgLang });
             if (retryQuit && (retryQuit === true || retryQuit.ok === true)) quitRequested = true;
             trace('WAIT_NUDGE', { elapsedMs: Date.now() - seqStartedAt, ok: quitRequested, blockers: lastInspect.blockers });
           }
@@ -2834,14 +2849,14 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
             action,
             code: 'MANUAL_QUIT_REQUIRED',
             manualQuitRequired: true,
-            error: '当前无法通过本机 CDP 自动关闭 Antigravity，请先手动完全退出 Antigravity 后重试（未移动任何文件）。',
+            error: sMsg('manualQuitNoMove', msgLang),
             relaunched: false,
           }
         : {
             ok: false,
             action,
             code: 'HOST_EXIT_TIMEOUT',
-            error: '等待 Antigravity 与 language_server 退出超时，已安全中止，未移动任何文件。',
+            error: sMsg('hostExitTimeout', msgLang),
             relaunched: false,
           };
       trace(out.code, {
@@ -2863,7 +2878,7 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
         ok: false,
         action,
         code: 'HOST_RESTARTED_DURING_SETTLE',
-        error: '静置等待期间检测到 Antigravity 重新启动，已安全中止。',
+        error: sMsg('restartedDuringSettle', msgLang),
         relaunched: false,
       };
       writeLastArchiveResult(archiveDir, out);
@@ -2876,7 +2891,7 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
         ok: false,
         action,
         code: 'HOST_RESTARTED_DURING_SETTLE',
-        error: '二次复检期间检测到 Antigravity 重新启动，已安全中止。',
+        error: sMsg('restartedDuringRecheck', msgLang),
         relaunched: false,
       };
       writeLastArchiveResult(archiveDir, out);
@@ -2892,6 +2907,7 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
         archiveDir,
         batchName: task.batchName || 'latest',
         checkRunning: safeIsRunning,
+        lang: msgLang,
       });
     } else {
       opRes = runArchive({
@@ -2904,6 +2920,7 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
         mainMaxAgeDays: Number.isFinite(Number(task.mainMaxAgeDays)) ? Number(task.mainMaxAgeDays) : DEFAULT_MAIN_MAX_AGE_DAYS,
         keepRecentMain: Number.isInteger(Number(task.keepRecentMain)) ? Number(task.keepRecentMain) : DEFAULT_KEEP_RECENT_MAIN,
         checkRunning: safeIsRunning,
+        lang: msgLang,
       });
     }
 
@@ -3080,9 +3097,9 @@ async function fetchLiveSummariesViaClient() {
   }
 }
 
-async function waitForLanguageServerExit(timeoutMs = 120000) {
+async function waitForLanguageServerExit(timeoutMs = 120000, lang = 'en') {
   if (!isLanguageServerRunning()) return true;
-  console.log('[等待] 检测到 language_server 仍在运行。请完全退出 Antigravity，脚本检测到退出后将自动开始安全归档…');
+  console.log(sMsg('cliWaitLs', lang));
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 1500));
@@ -3119,6 +3136,7 @@ export function parseCliArgs(argv) {
     json: false,
     restoreBatch: 'latest',
     runTaskFile: '',
+    lang: '',
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -3141,6 +3159,8 @@ export function parseCliArgs(argv) {
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--wait-exit') opts.waitExit = true;
     else if (a === '--json') opts.json = true;
+    else if (a === '--lang' && argv[i + 1] && !argv[i + 1].startsWith('--')) opts.lang = argv[++i].trim();
+    else if (a.startsWith('--lang=')) opts.lang = a.slice('--lang='.length).trim();
     else if (a === '--subagent-hours' || a === '--main-days' || a === '--keep-main') {
       throw new Error(`Invalid CLI option ${a}: missing "=value"`);
     } else if (a.startsWith('--subagent-hours=')) {
@@ -3158,10 +3178,21 @@ export function parseCliArgs(argv) {
 
 export async function executeCli(argv = process.argv.slice(2), deps = {}) {
   const opts = parseCliArgs(argv);
+  const cliLang = resolveServiceLocale(
+    {
+      lang: opts.lang || deps.lang || '',
+      env: deps.env,
+      systemLocale: deps.systemLocale,
+      detectSystem: true,
+    },
+    'en'
+  );
+  const msg = (k, p = null) => sMsg(k, cliLang, p);
   const convDir = deps.convDir || getDefaultConversationsDir();
   const archiveDir = deps.archiveDir || getDefaultArchiveDir();
   const checkRunning = typeof deps.isRunning === 'function' ? deps.isRunning : isLanguageServerRunning;
-  const waitExitFn = typeof deps.waitExit === 'function' ? deps.waitExit : waitForLanguageServerExit;
+  const waitExitFn =
+    typeof deps.waitExit === 'function' ? deps.waitExit : (ms) => waitForLanguageServerExit(ms, cliLang);
   const logOut = typeof deps.log === 'function' ? deps.log : console.log;
   const logErr = typeof deps.error === 'function' ? deps.error : console.error;
   const setExitCode = typeof deps.setExitCode === 'function' ? deps.setExitCode : (c) => { process.exitCode = c; };
@@ -3184,7 +3215,7 @@ export async function executeCli(argv = process.argv.slice(2), deps = {}) {
   if (opts.action === 'list') {
     const batches = listArchiveBatches(archiveDir);
     if (opts.json) logOut(JSON.stringify(batches, null, 2));
-    else logOut(batches.length ? batches : '暂无归档批次。');
+    else logOut(batches.length ? batches : msg('cliNoBatches'));
     return batches;
   }
 
@@ -3208,6 +3239,7 @@ export async function executeCli(argv = process.argv.slice(2), deps = {}) {
         subagentMaxAgeHours: opts.subagentHours,
         mainDays: opts.mainDays,
         keepRecentMain: opts.keepRecentMain,
+        lang: cliLang,
       });
     }
     if (opts.json) {
@@ -3215,12 +3247,18 @@ export async function executeCli(argv = process.argv.slice(2), deps = {}) {
       logOut(JSON.stringify({ ...summary, helpers }, null, 2));
       return { ...summary, helpers };
     }
-    logOut(`[体检] 对话库路径: ${report.convDir}`);
-    logOut(`[体检] 总大小: ${report.totalMb} MB（${report.conversationCount} 个会话，其中主对话 ${report.mainCount} 个 / ${report.mainMb} MB，隐藏子代理 ${report.subagentCount} 个 / ${report.subagentMb} MB）`);
-    logOut(`[建议] 可安全归档的已结束子代理（>${opts.subagentHours}h）: ${report.archivableSubagentCount} 个，预计立省 ${report.archivableSubagentMb} MB`);
+    logOut(msg('cliScanPath', { convDir: report.convDir }));
+    logOut(msg('cliScanTotal', {
+      totalMb: report.totalMb, count: report.conversationCount,
+      mainCount: report.mainCount, mainMb: report.mainMb,
+      subCount: report.subagentCount, subMb: report.subagentMb,
+    }));
+    logOut(msg('cliScanHint', {
+      hours: opts.subagentHours, count: report.archivableSubagentCount, mb: report.archivableSubagentMb,
+    }));
     if (helpers) {
-      logOut(`[就绪] 一键安全归档脚本已生成: ${helpers.archiveScriptPath}`);
-      logOut(`[就绪] 一键无损还原脚本已生成: ${helpers.restoreScriptPath}`);
+      logOut(msg('cliReadyArchive', { path: helpers.archiveScriptPath }));
+      logOut(msg('cliReadyRestore', { path: helpers.restoreScriptPath }));
     }
     return { report, helpers };
   }
@@ -3229,7 +3267,7 @@ export async function executeCli(argv = process.argv.slice(2), deps = {}) {
     if (!opts.dryRun && opts.waitExit && checkRunning()) {
       const exited = await waitExitFn(120000);
       if (!exited) {
-        logErr('[中止] 等待超时，language_server 仍在运行。请完全退出 Antigravity 后重试。');
+        logErr(`${msg('cliTagAbort')} ${msg('cliWaitTimeout')}`);
         setExitCode(1);
         return { ok: false, code: 'WAIT_EXIT_TIMEOUT' };
       }
@@ -3243,19 +3281,20 @@ export async function executeCli(argv = process.argv.slice(2), deps = {}) {
       keepRecentMain: opts.keepRecentMain,
       dryRun: opts.dryRun,
       checkRunning,
+      lang: cliLang,
     });
     if (!opts.dryRun && res.ok && Number(res.movedCount || 0) > 0) {
       writeLastArchiveResult(archiveDir, { ...res, action: 'archive', relaunched: false });
     }
     if (opts.json) logOut(JSON.stringify(res, null, 2));
     else if (!res.ok) {
-      logErr(`[拒绝] ${res.error}`);
+      logErr(`${msg('cliTagDenied')} ${res.error}`);
       setExitCode(1);
     } else if (res.dryRun) {
-      logOut(`[预演] 将移动归档 ${res.candidateCount} 个会话（共 ${res.candidateMb} MB），归档后对话库预计降至 ${res.remainingEstimatedMb} MB（所有主对话保留不变）。`);
+      logOut(msg('cliDryRun', { count: res.candidateCount, mb: res.candidateMb, remainMb: res.remainingEstimatedMb }));
     } else {
-      logOut(`[完成] 已安全移动归档 ${res.movedCount} 个会话（释放 ${res.movedMb} MB）到: ${res.batchDir}`);
-      logOut(`[完成] 对话库剩余预计约 ${res.remainingEstimatedMb} MB。现在可以重新打开 Antigravity！`);
+      logOut(msg('cliArchiveDone', { count: res.movedCount, mb: res.movedMb, batchDir: res.batchDir }));
+      logOut(msg('cliArchiveReopen', { remainMb: res.remainingEstimatedMb }));
     }
     return res;
   }
@@ -3267,7 +3306,7 @@ export async function executeCli(argv = process.argv.slice(2), deps = {}) {
     } catch (err) {
       const errRes = { ok: false, code: 'INVALID_BATCH', error: err?.message || 'Invalid archive batch name' };
       if (opts.json) logOut(JSON.stringify(errRes, null, 2));
-      else logErr(`[拒绝] ${errRes.error}`);
+      else logErr(`${msg('cliTagDenied')} ${errRes.error}`);
       setExitCode(1);
       return errRes;
     }
@@ -3277,21 +3316,21 @@ export async function executeCli(argv = process.argv.slice(2), deps = {}) {
         const timeoutRes = {
           ok: false,
           code: 'WAIT_EXIT_TIMEOUT',
-          error: '等待超时，language_server 仍在运行。请完全退出 Antigravity 后重试。',
+          error: msg('cliWaitTimeout'),
         };
         if (opts.json) logOut(JSON.stringify(timeoutRes, null, 2));
-        else logErr(`[中止] ${timeoutRes.error}`);
+        else logErr(`${msg('cliTagAbort')} ${timeoutRes.error}`);
         setExitCode(1);
         return timeoutRes;
       }
     }
-    const res = restoreArchiveBatch({ convDir, archiveDir, batchName: safeBatch, checkRunning });
+    const res = restoreArchiveBatch({ convDir, archiveDir, batchName: safeBatch, checkRunning, lang: cliLang });
     if (opts.json) logOut(JSON.stringify(res, null, 2));
     else if (!res.ok) {
-      logErr(`[失败] ${res.error}`);
+      logErr(`${msg('cliTagFailed')} ${res.error}`);
       setExitCode(1);
     } else {
-      logOut(`[完成] 已无损还原批次 ${res.batchName}：恢复 ${res.restoredCount} 个会话（跳过冲突 ${res.skippedCount} 个）。`);
+      logOut(msg('cliRestoreDone', { batchName: res.batchName, restored: res.restoredCount, skipped: res.skippedCount }));
     }
     return res;
   }
@@ -3341,7 +3380,8 @@ const isEntry = isMainEntry(process.argv[1], import.meta.url);
 
 if (isEntry) {
   runCli().catch((err) => {
-    console.error('[错误]', err?.message || err);
+    const loc = detectSystemServiceLocale({ fallback: 'en' });
+    console.error(sMsg('cliTagError', loc), err?.message || err);
     process.exitCode = 1;
   });
 }

@@ -172,6 +172,15 @@ test(
     const fakeBinDir = path.join(workDir, 'fake-bin');
     const outInstall = path.join(workDir, 'install.json');
     const outJunctionErr = path.join(workDir, 'junction-err.json');
+    const testEnv = {
+      ...process.env,
+      APPDATA: path.join(workDir, 'appdata'),
+      AG_PRISM_GEMINI_CONFIG_DIR: cfgDir,
+      AG_PRISM_SHORTCUT_DIRS: shortcutDir,
+      PRISM_NO_RELAUNCH_PROMPT: '1',
+    };
+    delete testEnv.NODE_ENV;
+    delete testEnv.AG_CDP_PORT;
     let readerLockChild = null;
     let lockedLnkHolder = null;
 
@@ -258,15 +267,6 @@ test(
         await new Promise((r) => setTimeout(r, 50));
       }
       assert.equal(fs.existsSync(lnkLockReady), true, 'locked shortcut holder must be active');
-
-      const testEnv = {
-        ...process.env,
-        APPDATA: path.join(workDir, 'appdata'),
-        AG_PRISM_GEMINI_CONFIG_DIR: cfgDir,
-        AG_PRISM_SHORTCUT_DIRS: shortcutDir,
-        PRISM_NO_RELAUNCH_PROMPT: '1',
-      };
-      delete testEnv.NODE_ENV;
 
       const installRun = await runExeAllowFail(
         installerExe,
@@ -364,6 +364,27 @@ test(
       if (lockedLnkHolder) {
         try { lockedLnkHolder.kill(); } catch {}
       }
+      try { execFileSync('cmd.exe', ['/c', 'rmdir', path.join(workDir, 'evil-plugin-junction')], { stdio: 'ignore' }); } catch {}
+      if (fs.existsSync(installerExe) && fs.existsSync(installDir)) {
+        try {
+          await runExeAllowFail(
+            installerExe,
+            [
+              '--uninstall',
+              '--silent',
+              '--no-autostart',
+              '--install-dir',
+              installDir,
+              '--plugin-dir',
+              pluginDir,
+              '--out',
+              path.join(workDir, 'uninstall-cleanup.json'),
+            ],
+            25000,
+            testEnv
+          );
+        } catch {}
+      }
       try {
         const wPidFile = path.join(installDir, '.watch.pid');
         if (fs.existsSync(wPidFile)) {
@@ -371,10 +392,9 @@ test(
           if (wPid) process.kill(wPid);
         }
       } catch {}
-      try { execFileSync('cmd.exe', ['/c', 'rmdir', path.join(workDir, 'evil-plugin-junction')], { stdio: 'ignore' }); } catch {}
       await new Promise((r) => setTimeout(r, 150));
       try {
-        fs.rmSync(workDir, { recursive: true, force: true });
+        fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 120 });
       } catch {}
     }
   }

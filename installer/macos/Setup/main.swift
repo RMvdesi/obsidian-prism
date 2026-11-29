@@ -930,9 +930,9 @@ enum InstallerCore {
     }
 
     static func generateLauncherInfoPlist(version: String) -> String {
-        let safeShort = xmlEscape(version.isEmpty ? "1.0.8-beta.4" : version)
-        let numericParts = version.split(separator: "-").first.map(String.init) ?? "1.0.8"
-        let safeBundleVer = xmlEscape(numericParts.isEmpty ? "1.0.8" : numericParts)
+        let safeShort = xmlEscape(version.isEmpty ? "1.0.9-beta.1" : version)
+        let numericParts = version.split(separator: "-").first.map(String.init) ?? "1.0.9"
+        let safeBundleVer = xmlEscape(numericParts.isEmpty ? "1.0.9" : numericParts)
         return """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

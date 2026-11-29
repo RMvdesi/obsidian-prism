@@ -742,7 +742,10 @@ test('security-sidecar 3: sidebar-service disables pick-folder in sandboxMode, r
   ]) {
     const openRes = await realSvc.revealFolder({ path: badPath });
     assert.equal(openRes.ok, false);
-    assert.match(String(openRes.error || ''), /无效/);
+    assert.match(String(openRes.error || ''), /Invalid directory path/i);
+    const openResZh = await realSvc.revealFolder({ path: badPath, lang: 'zh-CN' });
+    assert.equal(openResZh.ok, false);
+    assert.match(String(openResZh.error || ''), /无效/);
   }
 
   // 4) On Windows, _persistState retries transient EBUSY up to 4 attempts (3 retries) with backoff

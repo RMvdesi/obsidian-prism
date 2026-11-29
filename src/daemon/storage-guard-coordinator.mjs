@@ -22,12 +22,24 @@ import {
   scheduleOfflineArchiveTask,
   handleStorageAction,
 } from './storage-guard-actions.mjs';
+import serviceLocale from '../utils/service-locale.cjs';
+import storageMessages from '../utils/service-messages-storage.cjs';
+
+const { resolveServiceLocale } = serviceLocale;
+const { getStorageMessage } = storageMessages;
 
 const require = createRequire(import.meta.url);
 
 export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverrides = null) {
   try {
     const arch = conversationArchive;
+    const reqLang = resolveServiceLocale(
+      {
+        lang: rawInput && typeof rawInput === 'object' ? (rawInput.lang || rawInput.locale) : '',
+        getConfig: () => upd?.getCdp?.()?.readConfig?.(),
+      },
+      'en'
+    );
     const convDir = _testOverrides?.convDir || arch.getDefaultConversationsDir();
     const archiveDir = _testOverrides?.archiveDir || arch.getDefaultArchiveDir();
     const batches = arch.listArchiveBatches(archiveDir);
@@ -39,7 +51,7 @@ export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverri
       return { ok: false, action: 'restore-archive', error: 'confirmation_required', batches };
     }
     if (upd._archiveActionInFlight || (!_testOverrides && upd._archiveScheduledAt > 0 && Date.now() - upd._archiveScheduledAt < 15000)) {
-      return { ok: false, action: 'restore-archive', code: 'ARCHIVE_IN_PROGRESS', error: '已有归档或还原任务正在执行，请勿重复触发。', batches };
+      return { ok: false, action: 'restore-archive', code: 'ARCHIVE_IN_PROGRESS', error: getStorageMessage('archiveInProgress', reqLang), batches };
     }
     upd._archiveActionInFlight = true;
     try {
@@ -50,14 +62,14 @@ export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverri
             ok: false,
             action: 'restore-archive',
             code: 'HOST_BUSY',
-            error: '检测到 AI 正在生成或 Swarm 任务运行中，请等待空闲后再执行无损还原并重启。',
+            error: getStorageMessage('hostBusyRestore', reqLang),
             idleState,
             batches,
           };
         }
       }
       if (batches.length === 0) {
-        return { ok: false, action: 'restore-archive', code: 'NO_BATCH', error: '未找到任何历史归档批次。', batches: [] };
+        return { ok: false, action: 'restore-archive', code: 'NO_BATCH', error: getStorageMessage('noArchiveBatch', reqLang), batches: [] };
       }
       const rawBatch =
         typeof rawInput?.batchName === 'string' && rawInput.batchName.trim()
@@ -109,6 +121,7 @@ export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverri
           relaunch: true,
           batchName: resolvedBatchName,
           settleMs: 4000,
+          lang: reqLang,
         },
         _testOverrides
       );
@@ -119,7 +132,13 @@ export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverri
       upd.invalidateStorageHealthCache();
       return {
         ok: Boolean(spawnRes?.spawned),
-        ...(spawnRes?.spawned ? {} : { code: spawnRes?.code || 'SPAWN_FAILED', error: spawnRes?.error || 'Failed to launch detached restore task' }),
+        ...(spawnRes?.spawned
+          ? {}
+          : {
+              code: spawnRes?.code || 'SPAWN_FAILED',
+              error: spawnRes?.error || 'Failed to launch detached restore task',
+              ...(spawnRes?.watcherRequired ? { watcherRequired: true } : {}),
+            }),
         action: 'restore-archive',
         scheduled: Boolean(spawnRes?.spawned),
         batchName: resolvedBatchName,
@@ -306,6 +325,11 @@ export async function checkStorageGuardAndNotify(upd, _testOverrides = null) {
   if (!health?.ok || !health.warn) {
     return { shown: false, reason: 'healthy', health };
   }
+  const hasArchivableSubagents = Number(health.archivableSubagentCount || 0) > 0;
+  const hasHighLsMemory = Number(health.lsMemoryMb || 0) >= conversationArchive.WARN_LS_MEMORY_MB;
+  if (!hasArchivableSubagents && !hasHighLsMemory) {
+    return { shown: false, reason: 'nothing-archivable', health };
+  }
 
   const idleState = await checkActiveHostIdleState(upd, _testOverrides);
   if (!idleState?.idle) {
@@ -362,6 +386,7 @@ export async function checkStorageGuardAndNotify(upd, _testOverrides = null) {
       runningMsg: ui.storageArchiveRestartRunning || 'Saving token ledger & starting safe archiver...',
       scheduledMsg: ui.storageArchiveRestartScheduled || 'Safe offline archive & restart scheduled.',
       busyBlockedMsg: ui.storageGuardBusyMsg || 'AI or Swarm is running; retry when idle.',
+      failedMsg: getStorageMessage('actionFailed', resolvedLang),
     },
   });
 

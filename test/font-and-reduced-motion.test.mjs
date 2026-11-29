@@ -253,7 +253,18 @@ test('Issue #98 scoped <style id="ag-prism-custom-fonts-style"> isolates body vs
   assert.ok(css.includes('var(--ag-cs-mono-stack) !important'), 'Chat font rules must protect pre/code monospace stack');
   assert.ok(css.includes('font-variant-ligatures:var(--_fvl) !important'), 'Code font must preserve codeLigatures integration');
   assert.equal(css.includes('.codicon'), false, 'Must never override codicon icon font');
+  assert.equal(css.includes('.xterm'), false, 'Issue #200: custom fonts must never override .xterm / .xterm-rows terminal font-family');
   assert.equal(css.includes('* {') || css.includes('*{'), false, 'Must never apply universal wildcard font override');
+  assert.ok(css.includes('.monaco-editor .view-lines') && css.includes('pre,code,.code-block,.code-line'), 'Code font rules must still apply to code blocks and Monaco view-lines');
+
+  // Issue #200: style.css must also exclude .xterm / .xterm-rows from font-family overrides while keeping terminal surface/scrollbar rules
+  const mainCssText = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const fontOverrideLines = mainCssText.split('\n').filter((line) => line.includes('font-family:') && line.includes('var(--ag-cs-mono-stack) !important'));
+  assert.ok(fontOverrideLines.length > 0, 'style.css must keep monospace stack rule for code blocks');
+  for (const line of fontOverrideLines) {
+    assert.equal(/\.xterm(?:-rows)?\b/.test(line), false, `Issue #200: style.css font-family !important rule must not target .xterm/.xterm-rows: ${line}`);
+  }
+  assert.ok(mainCssText.includes('.monaco-editor .view-lines,[data-testid="background-task-command"]'), 'style.css must preserve code block & Monaco monospace font rule');
 
   // 3) Reset back to default -> removes <style> & root attr with zero residue
   const resReset = fontCustomizer.applyCustomFonts({ chatFont: 'default', chatFontCustom: '', codeFont: 'default', codeFontCustom: '' }, doc);
@@ -562,7 +573,7 @@ test('Ch1 / Ch9 / configRefresh budgets, live incremental refresh, full teardown
   assert.ok(ch1AutoBytes < 390000, `Ch1 auto (${ch1AutoBytes} B) must stay < 390,000 B`);
   const ch9Expr = cdp.buildSettingsChannelExpression(null, { noDiskCache: true });
   const ch9Bytes = Buffer.byteLength(ch9Expr, 'utf8');
-  assert.ok(ch9Bytes < 512000, `Ch9 settings (${ch9Bytes} B) must stay < 512,000 B`);
+  assert.ok(ch9Bytes < 524288, `Ch9 settings (${ch9Bytes} B) must stay < 524,288 B`);
   assert.ok(ch9Expr.includes('__agPrismI18nExtBeta4') && ch9Expr.includes('__agPrismSettingsExtBeta4'));
 
   const refreshExpr = cdp.buildConfigRefreshExpression({

@@ -77,9 +77,12 @@
   };
 
   const createModelGlyphCrystalController = ({
-    animatedIcons, crystalPrismCore, isDestroyed, isComposerRestyleEnabled, isZh, isDarkTheme,
+    animatedIcons, crystalPrismCore, getCrystalPrismCore, isDestroyed, isComposerRestyleEnabled, isZh, isDarkTheme,
     motionReduced, getMinFrameGapMs, canMountRealCanvas, getLastPointerPos, setAttrIfChanged, getCfg,
   }) => {
+    // 优先通过动态 getter 读取由 Ch14（effortSlider）按需加载的 __agCrystalPrismCore，同时兼容旧单测直接传 crystalPrismCore 入参
+    const resolveCrystalPrismCore = () =>
+      (typeof getCrystalPrismCore === 'function' ? getCrystalPrismCore() : null) || crystalPrismCore || null;
     let mPanel = null, mOv = null, mBar = null, mTrk = null, mCv = null, mInst = null,
       mRaf = 0, mMountRaf = 0, mLastMs = 0, mWasOrch = false, mHideLock = false,
       mWakeTrk = null, mWakeFn = null, mMountedAt = 0, mKnob = null, mKnobRect = null,
@@ -335,9 +338,10 @@
       }
       return false;
     };
+    const cSt = { prismStrength: 1 };
     const stepCrystalLoop = (now) => {
       mRaf = 0; if (isDestroyed() || !mInst || !mPanel?.[K_IC] || !mWasOrch) return;
-      const mg = getMinFrameGapMs();
+      const mg = Math.max(getMinFrameGapMs(), mInst.isMotionHot?.() === false ? 32 : 0);
       if (mg > 0 && mLastMs > 0 && now - mLastMs < mg) { if (!motionReduced() && !isHid()) mRaf = rAF(stepCrystalLoop); return; }
       const dt = mLastMs > 0 ? Math.min(0.05, Math.max(0.002, (now - mLastMs) / 1000)) : 0.016; mLastMs = now;
       mStepFillRatio = mHideLock ? readTrackFillRatio(mTrk) : -1;
@@ -347,9 +351,9 @@
     };
     const syncModelSelectorPanel = (prim) => {
       const p = qs(docOf(), '[data-testid="model-selector-panel"]'); syncModelMenuAttrs(p);
-      if (!isComposerRestyleEnabled() || !p) { clearPanelRowGlyphs(); if (mPanel || mBar) { teardownCrystalMount(); if (p) syncModelMenuAttrs(p); } return; }
+      if (!p) { clearPanelRowGlyphs(); if (mPanel || mBar) teardownCrystalMount(); return; }
       if (mPanel && mPanel !== p) { teardownCrystalMount(); syncModelMenuAttrs(p); }
-      syncPanelRowGlyphs(p);
+      isComposerRestyleEnabled() ? syncPanelRowGlyphs(p) : clearPanelRowGlyphs(p);
       if (isEffortSliderOff()) { qa(p, '[data-testid="orchestrator-effort-bar"]').forEach((b) => b.remove?.()); stopCrystalOnPanel(p); return; }
       const isO = detectPanelIsOrchestrator(p, prim), isOT = isO && ga(p, 'data-ces-orch-tunable') === 'true', cs = qs(p, '.ces-ag-section');
       if (cs) { if (ga(cs, 'data-effort-slot') !== 'true') sa(cs, 'data-effort-slot', 'true'); qs(cs, '[role="separator"]') ? setAttrIfChanged(cs, 'data-has-sep', '1') : ha(cs, 'data-has-sep') && ra(cs, 'data-has-sep'); }
@@ -389,8 +393,8 @@
       if (isO) {
         const kick = () => {
           if (isDestroyed() || isEffortSliderOff() || !mWasOrch || mPanel !== p || !p[K_IC] || !mCv) return;
-          const red = motionReduced(), amb = readRootAmbientFloat();
-          if (!mInst && crystalPrismCore?.mountCrystalPrismBar && canMountRealCanvas(mCv)) try { mInst = crystalPrismCore.mountCrystalPrismBar(mCv, { reduceMotion: red, getState: () => { const dk = isDarkTheme(); return { isDark: dk, prismStrength: 1, ambientIntensity: readRootAmbientFloat(), accentTone: resolveCrystalAccentMode(dk), reduceMotion: motionReduced(), hideLock: !!mHideLock, fillRatio: mStepFillRatio !== null ? mStepFillRatio : mHideLock ? readTrackFillRatio(mTrk) : -1 }; } }); } catch { mInst = null; }
+          const red = motionReduced(), amb = readRootAmbientFloat(), core = resolveCrystalPrismCore();
+          if (!mInst && core?.mountCrystalPrismBar && canMountRealCanvas(mCv)) try { mInst = core.mountCrystalPrismBar(mCv, { reduceMotion: red, getState: () => { const dk = isDarkTheme(); cSt.isDark = dk; cSt.ambientIntensity = readRootAmbientFloat(); cSt.accentTone = resolveCrystalAccentMode(dk); cSt.reduceMotion = motionReduced(); cSt.hideLock = !!mHideLock; cSt.fillRatio = mStepFillRatio !== null ? mStepFillRatio : mHideLock ? readTrackFillRatio(mTrk) : -1; return cSt; } }); } catch { mInst = null; }
           if (!mInst) return;
           mInst.setReduceMotion?.(red); mStepFillRatio = mHideLock ? readTrackFillRatio(mTrk) : -1;
           const ptr = getLastPointerPos?.();

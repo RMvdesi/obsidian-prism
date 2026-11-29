@@ -139,6 +139,7 @@
   const S_AUTO = O.freeze(mkSp(['auto', 'on', 'off']));
   const S_T = O.freeze(mkSp([true, false]));
   const S_F = O.freeze(mkSp([true, false], false));
+  const S_STR = O.freeze({ type: 'string', default: '', maxLength: 160 });
 
   const PRISM_SETTINGS_SCHEMA = O.freeze({
     palette: mkSp(['obsidian', 'host', 'warm'], null, { claude: 'warm' }),
@@ -149,9 +150,12 @@
     ambientIntensity: mkSp(['0', '35', '70', '100'], '100'),
     darkAura: mkSp(['subtle', 'balanced', 'vivid'], 'balanced'),
     motionLevel: mkSp(['off', 'subtle', 'standard', 'ultra'], 'ultra'),
+    performanceMode: mkSp(['balanced', 'performance', 'quality'], null, { auto: 'balanced', eco: 'performance' }),
+    ignoreReducedMotion: S_F,
     targetFps: mkSp(['60', '120', '180', 'native'], '180'),
     homeLayout: mkSp(['studio', 'classic', 'off']),
     homeRipple: S_T,
+    homeGlow: S_T,
     convRipple: mkSp(['off', 'subtle', 'medium', 'full'], 'off', { on: 'medium', true: 'medium', false: 'off' }),
     logoInk: mkSp(['accent', 'foreground']),
     language: mkSp(['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'], 'auto', { yue: 'zh-CN', 'zh-HK': 'zh-TW', 'zh-MO': 'zh-TW' }),
@@ -161,19 +165,24 @@
     smoothCaret: S_T,
     scrollBottomMotion: mkSp(['smooth', 'instant']),
     contextMenu: S_T,
-    codeFont: mkSp(['default', 'jetbrains', 'cascadia', 'sfmono']),
+    chatFont: mkSp(['default', 'system-sans', 'noto-sans', 'inter', 'harmony', 'custom']),
+    chatFontCustom: S_STR,
+    codeFont: mkSp(['default', 'jetbrains', 'cascadia', 'sfmono', 'custom']),
+    codeFontCustom: S_STR,
     codeLigatures: S_F,
     mascot: mkSp(['crab', 'minis', 'quad', 'quad-minis', 'off'], null, { dual: 'crab' }),
     sidebarRestyle: S_T,
     sidebarCompact: S_F,
     sidebarNavFold: mkSp(['off', 'on']),
+    projectPartitions: S_OFF,
     thoughtTranslate: mkSp(['off', 'machine', 'ai']),
     thoughtTrigger: mkSp(['preload', 'expand']),
     thoughtView: mkSp(['immersive', 'bilingual']),
     telemetryModule: S_AUTO,
+    telemetryQuotaMode: mkSp(['compact', 'both']),
     effortSliderModule: S_AUTO,
     effortMemory: S_ON,
-    periodicModelPicker: S_ON,
+    periodicModelPicker: mkSp(['standard', 'keyboard3d', 'off'], null, { on: 'standard', '2d': 'standard', '3d': 'keyboard3d', lowpower: 'standard', true: 'standard', false: 'off' }),
     omniModule: S_ON,
     linkTarget: mkSp(['builtin', 'external']),
     sidebarStudio: S_OFF,
@@ -184,9 +193,9 @@
   });
 
   const SCENE_PRESETS = O.freeze({
-    ultra: O.freeze({ motionLevel: 'ultra', targetFps: '180', homeRipple: true, mascot: 'crab', sidebarCompact: false, smoothCaret: true, ambientIntensity: '100' }),
-    focus: O.freeze({ motionLevel: 'subtle', targetFps: '120', homeRipple: false, convRipple: 'off', mascot: 'off', sidebarCompact: true, smoothCaret: true, ambientIntensity: '35' }),
-    eco: O.freeze({ motionLevel: 'off', targetFps: '60', homeRipple: false, convRipple: 'off', mascot: 'off', sidebarCompact: false, smoothCaret: false, ambientIntensity: '0' }),
+    ultra: O.freeze({ motionLevel: 'ultra', targetFps: '180', homeRipple: true, homeGlow: true, mascot: 'crab', sidebarCompact: false, smoothCaret: true, ambientIntensity: '100' }),
+    focus: O.freeze({ motionLevel: 'subtle', targetFps: '120', homeRipple: false, homeGlow: false, convRipple: 'off', mascot: 'off', sidebarCompact: true, smoothCaret: true, ambientIntensity: '35' }),
+    eco: O.freeze({ motionLevel: 'off', targetFps: '60', homeRipple: false, homeGlow: false, convRipple: 'off', mascot: 'off', sidebarCompact: false, smoothCaret: false, ambientIntensity: '0' }),
   });
 
   const normThoughtStyle = (s) => (s === 'tech' || s === 'technical' ? 'technical' : s === 'concise' || s === 'custom' ? s : null);
@@ -771,45 +780,18 @@
       ap(dockGrid, btn);
     });
 
-    // 构建底部 4 枚快捷预设胶囊（双宠经典 / 四宠同台 / 全员上场 / 全员休息）
-    const STAGE_PRESETS = [
-      ['crab', 'mascotStagePresetDual', 'Classic Dual'],
-      ['quad', 'mascotStagePresetQuad', 'All Four'],
-      ['quad-minis', 'optMascotQuadMinis', 'Quad + Crabs'],
-      ['off', 'mascotStagePresetOff', 'All Resting'],
-    ];
+    // 底部 4 枚快捷预设胶囊
+    const STAGE_PRESETS = [['crab', 'mascotStagePresetDual', 'Classic Dual'], ['quad', 'mascotStagePresetQuad', 'All Four'], ['quad-minis', 'optMascotQuadMinis', 'Quad + Crabs'], ['off', 'mascotStagePresetOff', 'All Resting']];
     for (const [val, i18nKey, fb] of STAGE_PRESETS) {
-      const pb = mk('button', BTN);
-      pb.type = 'button';
-      sa(pb, 'data-ag-stage-preset', val);
-      if (pb.style) {
-        O.assign(pb.style, {
-          padding: '4px 10px',
-          fontSize: '11px',
-          fontWeight: '600',
-          borderRadius: '999px',
-          border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.28))',
-          cursor: 'pointer',
-          flex: '1 1 auto',
-          textAlign: 'center',
-        });
-      }
-      pb.addEventListener('click', (ev) => {
-        ev?.stopPropagation?.();
-        const nextR = parseMascotSpec(val) || { c: 0, k: 0, d: 0, w: 0, minis: false };
-        applyRosterChange(nextR, ev);
-      });
-      presetBtns.push({ btn: pb, val, i18nKey, fb });
-      ap(presetRow, pb);
+      const pb = mk('button', BTN); pb.type = 'button'; sa(pb, 'data-ag-stage-preset', val);
+      if (pb.style) O.assign(pb.style, { padding: '4px 10px', fontSize: '11px', fontWeight: '600', borderRadius: '999px', border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.28))', cursor: 'pointer', flex: '1 1 auto', textAlign: 'center' });
+      pb.addEventListener('click', (ev) => { ev?.stopPropagation?.(); applyRosterChange(parseMascotSpec(val) || { c: 0, k: 0, d: 0, w: 0, minis: false }, ev); });
+      presetBtns.push({ btn: pb, val, i18nKey, fb }); ap(presetRow, pb);
     }
 
-    // 同步舞台所有 DOM 文本、阵营名牌开关态与预设高亮
+    // 同步舞台文案与开关态
     const syncStageControls = () => {
-      const l = getLang();
-      const u = uiText(l) || {};
-      const r = readRoster();
-      const encoded = encodeMascotSpec(r);
-      const total = r.c + r.k + r.d + r.w;
+      const l = getLang(), u = uiText(l) || {}, r = readRoster(), encoded = encodeMascotSpec(r), total = r.c + r.k + r.d + r.w;
       sa(view, 'data-mascot-val', encoded);
       backBtn.textContent = `← ${u.mascotStageBackBtn || 'Back to Settings'}`;
       titleEl.textContent = u.mascotStageTitle || 'Mascot Casting Stage';
@@ -859,58 +841,51 @@
       }
     };
 
-    // Canvas 鼠标归一化坐标映射（WebGL2 3D 精确射线拾取 + 2.5D 区域拾取双兼容）
-    const pointerToNdc = (ev) => {
-      if (!ev || !isFn(canvas.getBoundingClientRect)) return null;
-      const rect = canvas.getBoundingClientRect();
-      if (!rect || !rect.width || !rect.height) return null;
-      const u = (ev.clientX - rect.left) / rect.width;
-      const v = (ev.clientY - rect.top) / rect.height;
-      if (u < 0 || u > 1 || v < 0 || v > 1) return null;
-      return { u, v, nx: u * 2 - 1, ny: 1 - v * 2 };
+    // Canvas 坐标映射（250ms 矩形缓存，避免 pointermove 强制回流）
+    let cRect = null, cRectAt = 0;
+    const clrRect = () => { cRect = null; cRectAt = 0; };
+    const getRect = () => {
+      if (!isFn(canvas.getBoundingClientRect)) return null;
+      const t = nowMs();
+      if (cRect && t - cRectAt < 250 && cRect.width > 0 && cRect.height > 0) return cRect;
+      const r = canvas.getBoundingClientRect();
+      if (!r || !r.width || !r.height) return null;
+      cRect = r; cRectAt = t; return r;
     };
-    const hitSlotFromEvent = (ev) => {
-      const pt = pointerToNdc(ev);
+    const pointerToNdc = (ev) => {
+      const rect = ev ? getRect() : null;
+      if (!rect) return null;
+      const u = (ev.clientX - rect.left) / rect.width, v = (ev.clientY - rect.top) / rect.height;
+      return u < 0 || u > 1 || v < 0 || v > 1 ? null : { u, v, nx: u * 2 - 1, ny: 1 - v * 2 };
+    };
+    const hitSlotFromEvent = (ev, prePt = null) => {
+      const pt = prePt || pointerToNdc(ev);
       if (!pt) return -1;
-      if (webglStage && isFn(webglStage.pickSlot)) {
-        const hit3d = webglStage.pickSlot(pt.nx, pt.ny);
-        if (hit3d >= 0) return hit3d;
-      }
-      if (pt.v < 0.08) return -1;
-      return Math.max(0, Math.min(4, Math.floor(pt.u * 5)));
+      if (webglStage && isFn(webglStage.pickSlot)) { const hit3d = webglStage.pickSlot(pt.nx, pt.ny); if (hit3d >= 0) return hit3d; }
+      return pt.v < 0.08 ? -1 : Math.max(0, Math.min(4, Math.floor(pt.u * 5)));
     };
     const onCanvasPointerMove = (ev) => {
       if (!isOpen) return;
       const pt = pointerToNdc(ev);
-      if (pt) {
-        ptrNormX = pt.nx;
-        ptrNormY = pt.ny;
-        ptrInside = true;
-        webglStage?.setPointer?.(pt.nx, pt.ny, true);
-      }
-      const hit = hitSlotFromEvent(ev);
-      if (hit !== hoveredSlot) {
-        hoveredSlot = hit;
-        if (isReducedMotion()) drawStageFrame(nowMs(), true);
-      }
+      if (pt) { ptrNormX = pt.nx; ptrNormY = pt.ny; ptrInside = true; webglStage?.setPointer?.(pt.nx, pt.ny, true); }
+      const hit = pt ? hitSlotFromEvent(ev, pt) : -1;
+      if (hit !== hoveredSlot) { hoveredSlot = hit; if (isReducedMotion()) drawStageFrame(nowMs(), true); }
     };
     const onCanvasPointerLeave = () => {
-      hoveredSlot = -1;
-      ptrInside = false;
-      ptrNormX = 0;
-      ptrNormY = 0;
+      hoveredSlot = -1; ptrInside = false; ptrNormX = ptrNormY = 0;
       webglStage?.setPointer?.(0, 0, false);
       if (isOpen && isReducedMotion()) drawStageFrame(nowMs(), true);
     };
     const onCanvasClick = (ev) => {
       ev?.stopPropagation?.();
       if (!isOpen) return;
+      clrRect();
       const hit = hitSlotFromEvent(ev);
       if (hit >= 0) toggleStageSlot(hit, ev);
     };
     const bindCanvasEvents = (cv) => {
-      cv.addEventListener('pointermove', onCanvasPointerMove);
-      cv.addEventListener('pointerleave', onCanvasPointerLeave);
+      cv.addEventListener('pointermove', onCanvasPointerMove, { passive: true });
+      cv.addEventListener('pointerleave', onCanvasPointerLeave, { passive: true });
       cv.addEventListener('click', onCanvasClick);
     };
     const unbindCanvasEvents = (cv) => {
@@ -921,6 +896,7 @@
     bindCanvasEvents(canvas);
 
     const swapToFreshCanvas = () => {
+      clrRect();
       unbindCanvasEvents(canvas);
       const nextCv = createStageCanvas();
       if (canvas.parentNode) {
@@ -1194,85 +1170,44 @@
       ctx.fillStyle = light ? '#9d7f57' : '#181421';
       ctx.fillRect(mPlatX - 12, mPlatY + 70, 12, 6);
 
-      // 3c) 逐站位绘制地板光环/涟漪、单只主角像素精灵与体积聚光灯（零分身！）
+      // 3c) 逐站位绘制地板光环、主角精灵与聚光灯
       for (let i = 0; i < slotInfos.length; i++) {
         const info = slotInfos[i];
         const { sl, st, cnt, isHov, cheering, farewell, pose, sym, jumpPx, breath, blink, clipTick } = info;
         const floorY = sl.key === 'm' ? 276 : 292;
-
-        // 顶梁聚光灯罩
-        ctx.fillStyle = light ? '#5e4934' : '#283148';
-        ctx.fillRect(sl.cx - 10, 14, 20, 6);
-        ctx.fillStyle = st.light > 0.05 ? `rgba(${sl.rayB}, ${0.35 + st.light * 0.65})` : (light ? '#9c8a74' : '#1b2030');
-        ctx.fillRect(sl.cx - 7, 20, 14, 4);
-
-        // 地板柔边投影 + 阵营光环
+        ctx.fillStyle = light ? '#5e4934' : '#283148'; ctx.fillRect(sl.cx - 10, 14, 20, 6);
+        ctx.fillStyle = st.light > 0.05 ? `rgba(${sl.rayB}, ${0.35 + st.light * 0.65})` : (light ? '#9c8a74' : '#1b2030'); ctx.fillRect(sl.cx - 7, 20, 14, 4);
         if (hasRad) {
           const sh = ctx.createRadialGradient(sl.cx, floorY + 2, 5, sl.cx, floorY + 2, 44);
-          sh.addColorStop(0, light ? 'rgba(72,52,32,0.22)' : 'rgba(0,0,0,0.52)');
-          sh.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = sh;
-          ctx.fillRect(sl.cx - 46, floorY - 14, 92, 34);
+          sh.addColorStop(0, light ? 'rgba(72,52,32,0.22)' : 'rgba(0,0,0,0.52)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = sh; ctx.fillRect(sl.cx - 46, floorY - 14, 92, 34);
         }
         if (st.light > 0.03 && hasRad) {
-          const glowR = 36 + st.light * 20;
-          const gl = ctx.createRadialGradient(sl.cx, floorY + 1, 2, sl.cx, floorY + 1, glowR);
-          const aBase = light ? 0.28 : 0.44;
+          const glowR = 36 + st.light * 20, gl = ctx.createRadialGradient(sl.cx, floorY + 1, 2, sl.cx, floorY + 1, glowR), aBase = light ? 0.28 : 0.44;
           gl.addColorStop(0, `rgba(${sl.rayB}, ${(aBase * st.light).toFixed(3)})`);
           gl.addColorStop(0.55, `rgba(${sl.rayA}, ${(aBase * 0.48 * st.light).toFixed(3)})`);
           gl.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.save();
-          ctx.translate(sl.cx, floorY + 1);
-          ctx.scale(1, 0.38);
-          ctx.fillStyle = gl;
-          ctx.fillRect(-glowR, -glowR, glowR * 2, glowR * 2);
-          ctx.restore();
+          ctx.save(); ctx.translate(sl.cx, floorY + 1); ctx.scale(1, 0.38); ctx.fillStyle = gl; ctx.fillRect(-glowR, -glowR, glowR * 2, glowR * 2); ctx.restore();
         }
-
-        // 激活瞬间地板扩散双光环涟漪
         if (info.rippleProg > 0 && info.rippleProg < 1 && isFn(ctx.ellipse) && isFn(ctx.stroke)) {
           const rp = info.rippleProg;
-          ctx.save();
-          ctx.strokeStyle = `rgba(${sl.rayB}, ${((1 - rp) * 0.78).toFixed(3)})`;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(sl.cx, floorY + 1, 18 + rp * 42, 6 + rp * 15, 0, 0, Math.PI * 2);
-          ctx.stroke();
+          ctx.save(); ctx.strokeStyle = `rgba(${sl.rayB}, ${((1 - rp) * 0.78).toFixed(3)})`; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(sl.cx, floorY + 1, 18 + rp * 42, 6 + rp * 15, 0, 0, Math.PI * 2); ctx.stroke();
           if (rp > 0.16) {
             const rp2 = (rp - 0.16) / 0.84;
-            ctx.strokeStyle = `rgba(${sl.rayA}, ${((1 - rp2) * 0.45).toFixed(3)})`;
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.ellipse(sl.cx, floorY + 1, 12 + rp2 * 32, 5 + rp2 * 11, 0, 0, Math.PI * 2);
-            ctx.stroke();
+            ctx.strokeStyle = `rgba(${sl.rayA}, ${((1 - rp2) * 0.45).toFixed(3)})`; ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.ellipse(sl.cx, floorY + 1, 12 + rp2 * 32, 5 + rp2 * 11, 0, 0, Math.PI * 2); ctx.stroke();
           }
           ctx.restore();
         }
-
         const shadeAlpha = cnt === 0 && !isHov && !farewell ? (light ? 0.56 : 0.46) : 1;
-        ctx.save();
-        if (shadeAlpha < 1) ctx.globalAlpha = shadeAlpha;
-
+        ctx.save(); if (shadeAlpha < 1) ctx.globalAlpha = shadeAlpha;
         if (sl.key !== 'm') {
-          // 单只高清主角 (PX = 4)，无多只分身
-          const mainPx = 4;
-          const oxGrid = Math.round(sl.cx / mainPx) - 8;
-          const oyGrid = Math.round((floorY + jumpPx) / mainPx) - 10;
-          art.drawMainActor(ctx, sl.kind, pose, tickIdx + i, oxGrid, oyGrid, mainPx, {
-            clipTick,
-            sym,
-            breath,
-            blink,
-            noShadow: true,
-          });
+          const mainPx = 4, oxGrid = Math.round(sl.cx / mainPx) - 8, oyGrid = Math.round((floorY + jumpPx) / mainPx) - 10;
+          art.drawMainActor(ctx, sl.kind, pose, tickIdx + i, oxGrid, oyGrid, mainPx, { clipTick, sym, breath, blink, noShadow: true });
         } else {
-          // 站位 5：3 只迷你小蟹立于苔藓石台（pxSize = 2.5 -> 整格 2）
           const mPx = 2;
-          const crabDefs = [
-            { id: 'cowboy', dx: -26, dy: 0, phase: 0 },
-            { id: 'shades', dx: 26, dy: 0, phase: 1 },
-            { id: 'wizard', dx: 0, dy: cnt > 0 ? -16 : 2, phase: 2 },
-          ];
+          const crabDefs = [{ id: 'cowboy', dx: -26, dy: 0, phase: 0 }, { id: 'shades', dx: 26, dy: 0, phase: 1 }, { id: 'wizard', dx: 0, dy: cnt > 0 ? -16 : 2, phase: 2 }];
           for (const cd of crabDefs) {
             const cJump = cheering
               ? -Math.round(Math.abs(Math.sin((info.cheerProg + cd.phase * 0.18) * Math.PI * 2)) * 12)
@@ -1420,71 +1355,65 @@
       }
     };
 
-    let detachMo = null;
+    let detachMos = [];
     const stopDetachObserver = () => {
-      if (!detachMo) return;
-      try { detachMo.disconnect(); } catch {}
-      detachMo = null;
+      if (!detachMos.length) return;
+      const list = detachMos; detachMos = [];
+      for (let i = 0; i < list.length; i++) try { list[i].disconnect(); } catch {}
     };
     const startDetachObserver = () => {
       stopDetachObserver();
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
-      const watchRoot = doc.body || sec.closest?.('[role="dialog"]')?.parentNode || sec.parentNode;
-      if (!MO || !watchRoot) return;
-      try {
-        detachMo = new MO(() => {
-          if (isOpen && view.isConnected === false) closeStage();
-        });
-        detachMo.observe(watchRoot, { childList: true, subtree: true });
-      } catch {
-        detachMo = null;
+      if (!MO) return;
+      const targets = new Set();
+      for (let cur = view.parentNode || sec.parentNode, d = 0; cur && d < 24; cur = cur.parentNode, d++) {
+        if (cur.nodeType === 1 || cur === doc.body) targets.add(cur);
+        if (cur === doc.body) break;
       }
+      if (doc.body) targets.add(doc.body);
+      if (!targets.size) return;
+      const onMut = () => { if (isOpen && view.isConnected === false) closeStage(); };
+      for (const t of targets) try { const mo = new MO(onMut); mo.observe(t, { childList: true }); detachMos.push(mo); } catch {}
     };
 
     const openStage = () => {
       if (disposed || isOpen) return;
       isOpen = true;
+      clrRect();
+      win?.addEventListener?.('resize', clrRect, { passive: true });
       for (const blk of getMainBlocks()) {
         if (!blk) continue;
-        blk.hidden = true;
-        sa(blk, 'hidden', '');
+        blk.hidden = true; sa(blk, 'hidden', '');
         if (blk.style) blk.style.display = 'none';
       }
-      view.hidden = false;
-      ra(view, 'hidden');
+      view.hidden = false; ra(view, 'hidden');
       if (view.style) view.style.display = 'flex';
       const r = readRoster();
       STAGE_SLOTS.forEach((sl, idx) => {
         slotStates[idx].light = slotCountOf(r, sl.key) > 0 ? 1 : 0;
-        slotStates[idx].cheerUntil = 0;
-        slotStates[idx].farewellUntil = 0;
+        slotStates[idx].cheerUntil = slotStates[idx].farewellUntil = 0;
       });
       syncStageControls();
       doc.addEventListener?.('keydown', onDocKeyDown, true);
       doc.addEventListener?.('visibilitychange', onDocVisChange);
       startDetachObserver();
-      if (!doc.hidden) {
-        drawStageFrame(nowMs(), true);
-        if (!isReducedMotion()) rafId = reqAF(stepLoop);
-      }
+      if (!doc.hidden) { drawStageFrame(nowMs(), true); if (!isReducedMotion()) rafId = reqAF(stepLoop); }
     };
 
     const closeStage = () => {
       if (!isOpen) return;
-      isOpen = false;
-      hoveredSlot = -1;
-      ptrInside = false;
+      isOpen = false; hoveredSlot = -1; ptrInside = false;
+      clrRect();
+      win?.removeEventListener?.('resize', clrRect);
       stopDetachObserver();
       reclaimStageVram();
       doc.removeEventListener?.('keydown', onDocKeyDown, true);
       doc.removeEventListener?.('visibilitychange', onDocVisChange);
-      view.hidden = true;
-      sa(view, 'hidden', '');
+      view.hidden = true; sa(view, 'hidden', '');
       if (view.style) view.style.display = 'none';
       for (const blk of getMainBlocks()) {
         if (!blk) continue;
-        blk.hidden = false;
-        ra(blk, 'hidden');
+        blk.hidden = false; ra(blk, 'hidden');
         if (blk.style) blk.style.display = '';
       }
       if (sec.isConnected !== false) syncRoot();
@@ -1493,6 +1422,7 @@
     const disposeStage = () => {
       if (disposed) return;
       closeStage();
+      win?.removeEventListener?.('resize', clrRect);
       stopDetachObserver();
       disposed = true;
       unbindCanvasEvents(canvas);
@@ -1539,41 +1469,37 @@
       const parsed = parseMascotSpec(rawVal);
       return parsed ? { valid: true, value: encodeMascotSpec(parsed) } : { valid: false };
     }
-    let val = typeof rawVal === 'string' && spec.aliases && hasOwn(spec.aliases, rawVal) ? spec.aliases[rawVal] : rawVal;
+    if (spec.type === 'string') {
+      return typeof rawVal === 'string'
+        ? { valid: true, value: rawVal.replace(/[\0\r\n]/g, '').slice(0, spec.maxLength || 160) }
+        : { valid: false };
+    }
+    let val = key === 'periodicModelPicker' && typeof rawVal === 'string' ? rawVal.trim().toLowerCase() : rawVal;
+    if (typeof val === 'string' && spec.aliases && hasOwn(spec.aliases, val)) val = spec.aliases[val];
     if (key === 'language' && val === 'auto') {
-      const nav =
-        typeof navigator !== 'undefined' && (navigator?.languages?.[0] || navigator?.language)
-          ? navigator.languages?.[0] || navigator.language
-          : '';
+      const nav = typeof navigator !== 'undefined' ? navigator?.languages?.[0] || navigator?.language || '' : '';
       const normFn = G.__agCsI18nCore?.normalizeLanguage || G.__agCsI18n?.normalizeLanguage;
-      if (typeof normFn === 'function' && nav) {
-        val = normFn(nav, 'en');
-      } else {
-        const low = String(nav || '').toLowerCase().replace(/_/g, '-');
-        val = /^ja\b/.test(low)
-          ? 'ja'
-          : /^ko\b/.test(low)
-            ? 'ko'
-            : /^es\b/.test(low)
-              ? 'es'
-              : /^fr\b/.test(low)
-                ? 'fr'
-                : /^de\b/.test(low)
-                  ? 'de'
-                  : /^zh-(?:tw|hk|mo|hant)\b/.test(low)
-                    ? 'zh-TW'
-                    : /^zh\b/.test(low)
-                      ? 'zh-CN'
-                      : 'en';
+      if (isFn(normFn) && nav) val = normFn(nav, 'en');
+      else {
+        const low = String(nav).toLowerCase().replace(/_/g, '-'), m = /^(ja|ko|es|fr|de)\b/.exec(low);
+        val = m ? m[1] : /^zh-(?:tw|hk|mo|hant)\b/.test(low) ? 'zh-TW' : /^zh\b/.test(low) ? 'zh-CN' : 'en';
       }
     }
-    if ((key === 'periodicModelPicker' || key === 'omniModule' || key === 'sidebarStudio' || key === 'autoUpdate' || key === 'sidebarNavFold') && typeof val === 'boolean') val = val ? 'on' : 'off';
-    if (key === 'convRipple' && typeof val === 'boolean') val = val ? 'medium' : 'off';
+    if (key === 'ignoreReducedMotion' && typeof val === 'string') {
+      const low = val.trim().toLowerCase();
+      if (low === 'on' || low === 'true') val = true;
+      else if (low === 'off' || low === 'false') val = false;
+    }
+    if (typeof val === 'boolean') {
+      if (key === 'periodicModelPicker') val = val ? 'standard' : 'off';
+      else if (key === 'convRipple') val = val ? 'medium' : 'off';
+      else if (spec.allowed.includes('on')) val = val ? 'on' : 'off';
+    }
     if (typeof spec.default === 'string' && typeof val === 'number' && Number.isFinite(val)) val = String(val);
     return spec.allowed.includes(val) ? { valid: true, value: val } : { valid: false };
   };
 
-  const buildSanitizedConfigExport = (currentSettings = {}, rawThoughtCfg = null, version = '1.0.8-beta.4') => {
+  const buildSanitizedConfigExport = (currentSettings = {}, rawThoughtCfg = null, version = '1.0.9-beta.1') => {
     const settings = {};
     for (const [k, spec] of O.entries(PRISM_SETTINGS_SCHEMA)) {
       if (k === 'language' && String(currentSettings[k] ?? '').trim().toLowerCase() === 'auto') {
@@ -1583,7 +1509,7 @@
       const c = sanitizeKeyVal(k, currentSettings[k]);
       settings[k] = c.valid ? c.value : spec.default;
     }
-    const out = { schema: 'obsidian-prism-config-v1', version: String(version || '1.0.8-beta.4'), exportedAt: new Date().toISOString(), settings };
+    const out = { schema: 'obsidian-prism-config-v1', version: String(version || '1.0.9-beta.1'), exportedAt: new Date().toISOString(), settings };
     const tSrc = isObj(rawThoughtCfg) && isObj(rawThoughtCfg.config) ? rawThoughtCfg.config : rawThoughtCfg;
     if (isObj(tSrc) && !isArr(tSrc) && !isFn(tSrc.then) && tSrc.ok !== false) {
       out.thought = {
@@ -1688,7 +1614,7 @@
     'See LICENSE, NOTICE, CITATION.cff, and THIRD_PARTY_NOTICES.md in the repository.',
   ].join('\n');
 
-  // Channel 9 内置 8 语种存储明细与归档工作台文案（0 B 进 Ch1，完整 8 语、无废弃 yue、未知语种回退 en）
+  // Channel 9 内置 9 语种存储明细与归档工作台文案（0 B 进 Ch1，完整 9 语、无废弃 yue、未知语种回退 en）
   const STORAGE_WB_UI = O.freeze({
     'zh-CN': O.freeze({
       summary: '存储明细与无损归档工作台',
@@ -1802,6 +1728,20 @@
       restoreScriptBtn: 'Offline-Wiederherstellungsskript',
       restoreScriptReadyTpl: 'Wiederherstellungsskript bereit ({0}). Antigravity schließen & ausführen: {1}',
     }),
+    tr: O.freeze({
+      summary: 'Depolama Ayrıntıları ve Kayıpsız Arşiv Çalışma Alanı',
+      oldMainBtn: '>14 gün eski ana sohbetleri dahil et',
+      oldMainConfirmDesc:
+        'Ayrı bir çevrimdışı betik oluşturur (archive-old-main; varsayılan alt ajan betiğini bozmaz). Biten alt ajanlara ek olarak son 20 dışındaki 14 günden eski ana sohbetleri silmeden taşır (paket bazlı kayıpsız geri yüklenebilir). Çalıştırmadan önce Antigravity’yi kapatın.',
+      oldMainConfirmBtn: 'Eski Ana Sohbet Betiğini Oluştur',
+      oldMainReadyTpl: 'Eski ana sohbet arşiv betiği hazır ({0} öğe / {1}). Antigravity’yi kapatıp çalıştırın: {2}',
+      refreshBtn: 'Yenile',
+      loading: 'Depolama ayrıntıları taranıyor…',
+      batchSelectLabel: 'Geri yükleme paketi:',
+      restoreSelectedDescTpl: 'Antigravity’yi güvenle kapatır, seçili paketi ({0}) kayıpsız geri yükler ve yeniden başlatır.',
+      restoreScriptBtn: 'Çevrimdışı Geri Yükleme Betiği',
+      restoreScriptReadyTpl: 'Geri yükleme betiği hazır ({0}). Antigravity’yi kapatıp çalıştırın: {1}',
+    }),
   });
 
   const getStorageWbUi = (lang) => {
@@ -1813,6 +1753,7 @@
     if (s === 'es' || s.startsWith('es-')) return STORAGE_WB_UI.es;
     if (s === 'fr' || s.startsWith('fr-')) return STORAGE_WB_UI.fr;
     if (s === 'de' || s.startsWith('de-')) return STORAGE_WB_UI.de;
+    if (s === 'tr' || s.startsWith('tr-') || s === 'turkish' || s === 'türkçe' || s === 'turkce') return STORAGE_WB_UI.tr;
     return STORAGE_WB_UI.en;
   };
 
@@ -1892,12 +1833,22 @@
     if (isFn(syncChrome)) syncChrome(doc, runGuardedMut);
     const lang = getLang();
     const ui = uiText(lang);
-    const targetTitles = ['Appearance', '外观', '外觀', '外観', '외관', '모양', 'Apariencia', 'Apparence', 'Darstellung', 'Erscheinungsbild'];
+    const targetTitles = ['Appearance', '外观', '外觀', '外観', '외관', '모양', 'Apariencia', 'Apparence', 'Darstellung', 'Erscheinungsbild', 'Görünüm'];
     let panel = null;
-    for (const h2 of doc.querySelectorAll('[role="dialog"] h2')) {
-      if (targetTitles.includes((h2.textContent || '').trim())) {
-        panel = h2.closest('div.p-6') || h2.parentElement?.parentElement;
-        if (panel) break;
+    const h2List = Array.from(doc.querySelectorAll('[role="dialog"] h2') || []);
+    const anchorEl =
+      h2List.find((h2) => h2.getAttribute?.('data-prism-anchor') === 'appearance') ||
+      doc.querySelector?.('[role="dialog"] [data-prism-anchor="appearance"]') ||
+      null;
+    if (anchorEl) {
+      panel = anchorEl.closest('div.p-6') || anchorEl.parentElement?.parentElement;
+    }
+    if (!panel) {
+      for (const h2 of h2List) {
+        if (targetTitles.includes((h2.textContent || '').trim())) {
+          panel = h2.closest('div.p-6') || h2.parentElement?.parentElement;
+          if (panel) break;
+        }
       }
     }
     if (!panel) return;
@@ -1914,10 +1865,8 @@
         const p = parseMascotSpec(v);
         return p ? encodeMascotSpec(p) : PRISM_SETTINGS_SCHEMA.mascot.default;
       }
-      if (k === 'convRipple') {
-        if (v === true || v === 'true' || v === 'on') return 'medium';
-        if (v === false || v === 'false') return 'off';
-      }
+      if (k === 'convRipple') { if (v === true || v === 'true' || v === 'on') return 'medium'; if (v === false || v === 'false') return 'off'; }
+      if (k === 'periodicModelPicker') return v === false || v === 'false' || v === 'off' ? 'off' : v === 'keyboard3d' || v === '3d' ? 'keyboard3d' : 'standard';
       return v !== undefined && v !== null && v !== '' ? v : PRISM_SETTINGS_SCHEMA[k]?.default;
     };
     const matchBtn = (k, valJson, cur) => {
@@ -2473,7 +2422,8 @@
             ]
           ).map((o) => [o.id, o.label]);
 
-          const U = (k, d = '') => ui[k] || d;
+          const uiExt = G.__agPrismI18nExtBeta4?.mergeIntoUiStrings?.(ui, lang) || ui;
+          const U = (k, d = '') => uiExt[k] || d;
           const onOff = [[true, U('onLabel', 'On')], [false, U('offLabel', 'Off')]];
           const autoOnOff = [['auto', U('optAutoCoexist', 'Auto')], ['on', U('onLabel', 'On')], ['off', U('offLabel', 'Off')]];
           const onOffStr = autoOnOff.slice(1);
@@ -2523,7 +2473,7 @@
             RS('telemetryModule', autoOnOff, 'Telemetry'),
             RS('effortSliderModule', autoOnOff, 'EffortSlider'),
             RS('effortMemory', onOffStr, 'EffortMemory'),
-            RS('periodicModelPicker', onOffStr, 'PeriodicPicker'),
+            RS('periodicModelPicker', [['off', U('optPeriodicOff', 'Off')], ['standard', U('optPeriodicStandard', 'Standard 2D')], ['keyboard3d', U('optPeriodic3d', '3D Keyboard')]], 'PeriodicPicker'),
             RS('omniModule', onOffStr, 'Omni'),
             RS('linkTarget', [['builtin', U('optLinkBuiltin')], ['external', U('optLinkExternal')]]),
             RS('sidebarStudio', onOffStr),
@@ -3047,7 +2997,7 @@
                   chipMsg = fmtTpl(u.storageReadyTpl || '{0}/{1}:{2}', [st.archivableSubagentCount || 0, fmtMbShort(st.archivableSubagentMb), st.archiveScriptPath]);
                 }
                 setChip(storageChip, 'updated', chipMsg || clipPath);
-                try { if (clipPath) navigator?.clipboard?.writeText?.(clipPath)?.catch?.(() => {}); } catch {}
+                if (clipPath) navigator?.clipboard?.writeText?.(clipPath)?.catch?.(() => {});
               } else if (st.action !== 'storage-detail') {
                 const memSuffix = Number(st.lsMemoryMb) > 0 ? ` · ${fmtTpl(u.storageLsMemTpl || 'LS {0}', [fmtMbShort(st.lsMemoryMb)])}` : '';
                 setChip(
@@ -3095,65 +3045,53 @@
               .then((st) => st && applyGoMemView(st))
               .catch(() => {});
           };
-          const loadStorageDetail = (force) => {
+          const runStorage = (btn, action, payload, onOk, keepDis) => {
             if (storageBusy) return;
             storageBusy = true;
-            const wl = getStorageWbUi(getLang());
-            runGuardedMut(() => {
-              stRefBtn.disabled = true;
-              if (!detailLoaded) stPre[K_TC] = wl.loading;
-            });
-            void invokePrismRepoAction('storage-detail', version, { lang: getLang(), ...(force ? { force: true } : null) })
-              .then((st) => st && applyStorageView(st, false))
+            runGuardedMut(() => { btn.disabled = true; });
+            void invokePrismRepoAction(action, version, payload)
+              .then(onOk)
               .catch((err) => applyStorageView({ ok: false, error: String(err?.message || err) }, false))
               .finally(() => {
                 storageBusy = false;
-                runGuardedMut(() => { if (stRefBtn[K_IC]) stRefBtn.disabled = false; });
+                runGuardedMut(() => { if (btn[K_IC]) btn.disabled = Boolean(keepDis?.()); });
               });
           };
-          on(stWb, 'toggle', () => {
-            if (stWb.open && !detailLoaded) loadStorageDetail(false);
-          });
+          const handleConfirmRes = (r, okKey, box) => {
+            if (!archActionChip[K_IC]) return;
+            const uNow = uiText(getLang()) || ui;
+            runGuardedMut(() => {
+              setVis(archActionChip, true);
+              if (r && r.ok) {
+                setChip(archActionChip, 'updated', uNow[okKey] || 'OK');
+                setVis(box, false);
+              } else {
+                setChip(archActionChip, 'error', r?.code === 'HOST_BUSY' ? (uNow.storageGuardBusyMsg || r.error) : (r?.error || 'Err'));
+              }
+            });
+          };
+          const loadStorageDetail = (force) => {
+            if (storageBusy) return;
+            const wl = getStorageWbUi(getLang());
+            if (!detailLoaded) runGuardedMut(() => { stPre[K_TC] = wl.loading; });
+            runStorage(stRefBtn, 'storage-detail', { lang: getLang(), ...(force ? { force: true } : null) }, (st) => st && applyStorageView(st, false));
+          };
+          on(stWb, 'toggle', () => { if (stWb.open && !detailLoaded) loadStorageDetail(false); });
           onClk(stRefBtn, () => loadStorageDetail(true));
-          onClk(stOldBtn, () => { toggleConfirmBox(oldMainConfirmBox); });
+          onClk(stOldBtn, () => toggleConfirmBox(oldMainConfirmBox));
           onClk(oldMainConfirmCancel, () => runGuardedMut(() => setVis(oldMainConfirmBox, false)));
           onClk(oldMainConfirmOk, () => {
-            if (storageBusy) return;
-            storageBusy = true;
-            runGuardedMut(() => { oldMainConfirmOk.disabled = true; });
-            void invokePrismRepoAction('prepare-archive', version, {
-              mode: 'subagents+old-main',
-              oldMain: true,
-              confirm: true,
-              lang: getLang(),
-            })
-              .then((st) => {
-                if (!st) return;
-                applyStorageView(st, true);
-                if (st.ok !== false) runGuardedMut(() => setVis(oldMainConfirmBox, false));
-              })
-              .catch((err) => applyStorageView({ ok: false, error: String(err?.message || err) }, false))
-              .finally(() => {
-                storageBusy = false;
-                runGuardedMut(() => { if (oldMainConfirmOk[K_IC]) oldMainConfirmOk.disabled = false; });
-              });
+            runStorage(oldMainConfirmOk, 'prepare-archive', { mode: 'subagents+old-main', oldMain: true, confirm: true, lang: getLang() }, (st) => {
+              if (!st) return;
+              applyStorageView(st, true);
+              if (st.ok !== false) runGuardedMut(() => setVis(oldMainConfirmBox, false));
+            });
           });
           on(restoreBatchSelect, 'change', () => {
             selectedBatchName = restoreBatchSelect.value || '';
             runGuardedMut(() => syncRestoreDesc());
           });
-          onClk(archiveBtn, () => {
-            if (storageBusy) return;
-            storageBusy = true;
-            runGuardedMut(() => { archiveBtn.disabled = true; });
-            void invokePrismRepoAction('prepare-archive', version, { lang: getLang() })
-              .then((st) => st && applyStorageView(st, true))
-              .catch((err) => applyStorageView({ ok: false, error: String(err?.message || err) }, false))
-              .finally(() => {
-                storageBusy = false;
-                runGuardedMut(() => { if (archiveBtn[K_IC]) archiveBtn.disabled = false; });
-              });
-          });
+          onClk(archiveBtn, () => runStorage(archiveBtn, 'prepare-archive', { lang: getLang() }, (st) => st && applyStorageView(st, true)));
           const toggleAutoExit = (enabled) => {
             syncAutoExitButtons(enabled);
             const win = getWin();
@@ -3164,7 +3102,6 @@
               try { saveSetting('autoArchiveOnExit', enabled); } catch {}
               return;
             }
-            // 无 CDP setting 绑定（纯内存状态/单测环境）时同步本地状态；真运行态仅走 storage-auto-exit 单路写盘与广播
             if (!hasSettingBinding) {
               try { saveSetting('autoArchiveOnExit', enabled); } catch {}
             }
@@ -3184,86 +3121,35 @@
           };
           onClk(autoExitOffBtn, () => toggleAutoExit(false));
           onClk(autoExitOnBtn, () => toggleAutoExit(true));
-          onClk(archRestartBtn, () => { toggleConfirmBox(archConfirmBox); });
+          onClk(archRestartBtn, () => toggleConfirmBox(archConfirmBox));
           onClk(archConfirmCancel, () => runGuardedMut(() => setVis(archConfirmBox, false)));
           onClk(archConfirmOk, () => {
             if (storageBusy) return;
-            storageBusy = true;
             const u = uiText(getLang()) || ui;
-            runGuardedMut(() => {
-              archConfirmOk.disabled = true;
-              setVis(archActionChip, true);
-              setChip(archActionChip, 'idle', u.storageArchiveRestartRunning || '...');
-            });
-            void invokePrismRepoAction('archive-and-restart', version, { confirm: true })
-              .then((r) => {
-                if (!archActionChip[K_IC]) return;
-                const uNow = uiText(getLang()) || ui;
-                runGuardedMut(() => {
-                  setVis(archActionChip, true);
-                  if (r && r.ok) {
-                    setChip(archActionChip, 'updated', uNow.storageArchiveRestartScheduled || 'OK');
-                    setVis(archConfirmBox, false);
-                  } else {
-                    setChip(archActionChip, 'error', r?.code === 'HOST_BUSY' ? (uNow.storageGuardBusyMsg || r.error) : (r?.error || 'Err'));
-                  }
-                });
-              })
-              .finally(() => {
-                storageBusy = false;
-                runGuardedMut(() => { if (archConfirmOk[K_IC]) archConfirmOk.disabled = false; });
-              });
+            runGuardedMut(() => { setVis(archActionChip, true); setChip(archActionChip, 'idle', u.storageArchiveRestartRunning || '...'); });
+            runStorage(archConfirmOk, 'archive-and-restart', { confirm: true }, (r) => handleConfirmRes(r, 'storageArchiveRestartScheduled', archConfirmBox));
           });
           onClk(restoreBtn, () => {
-            const opened = toggleConfirmBox(restoreConfirmBox);
-            if (opened) {
+            if (toggleConfirmBox(restoreConfirmBox)) {
               void invokePrismRepoAction('restore-archive', version, { listOnly: true }).then((r) => {
-                if (!r || !r.ok || !Array.isArray(r.batches) || !restoreDescEl[K_IC]) return;
-                runGuardedMut(() => syncRestoreBatches(r.batches, r.batches[0] || null));
+                if (r?.ok && Array.isArray(r.batches) && restoreDescEl[K_IC]) runGuardedMut(() => syncRestoreBatches(r.batches, r.batches[0] || null));
               });
             }
           });
           onClk(restoreCancel, () => runGuardedMut(() => setVis(restoreConfirmBox, false)));
           onClk(restoreScriptBtn, () => {
-            if (storageBusy || !selectedBatchName) return;
-            storageBusy = true;
-            runGuardedMut(() => { restoreScriptBtn.disabled = true; });
-            void invokePrismRepoAction('prepare-restore', version, { batchName: selectedBatchName, lang: getLang() })
-              .then((st) => st && applyStorageView(st, true))
-              .catch((err) => applyStorageView({ ok: false, error: String(err?.message || err) }, false))
-              .finally(() => {
-                storageBusy = false;
-                runGuardedMut(() => { if (restoreScriptBtn[K_IC]) restoreScriptBtn.disabled = !selectedBatchName; });
-              });
+            if (!selectedBatchName) return;
+            runStorage(restoreScriptBtn, 'prepare-restore', { batchName: selectedBatchName, lang: getLang() }, (st) => st && applyStorageView(st, true), () => !selectedBatchName);
           });
           onClk(restoreConfirmOk, () => {
-            if (storageBusy || !selectedBatchName) return;
-            storageBusy = true;
-            runGuardedMut(() => { restoreConfirmOk.disabled = true; });
-            void invokePrismRepoAction('restore-archive', version, { confirm: true, batchName: selectedBatchName })
-              .then((r) => {
-                if (!archActionChip[K_IC]) return;
-                const uNow = uiText(getLang()) || ui;
-                runGuardedMut(() => {
-                  setVis(archActionChip, true);
-                  if (r && r.ok) {
-                    setChip(archActionChip, 'updated', uNow.storageRestoreScheduled || 'OK');
-                    setVis(restoreConfirmBox, false);
-                  } else {
-                    setChip(archActionChip, 'error', r?.code === 'HOST_BUSY' ? (uNow.storageGuardBusyMsg || r.error) : (r?.error || 'Err'));
-                  }
-                });
-              })
-              .finally(() => {
-                storageBusy = false;
-                runGuardedMut(() => { if (restoreConfirmOk[K_IC]) restoreConfirmOk.disabled = !selectedBatchName; });
-              });
+            if (!selectedBatchName) return;
+            runStorage(restoreConfirmOk, 'restore-archive', { confirm: true, batchName: selectedBatchName }, (r) => handleConfirmRes(r, 'storageRestoreScheduled', restoreConfirmBox), () => !selectedBatchName);
           });
-          onClk(goMemApplyBtn, () => {
+          const runGoMem = (action, payload) => {
             if (goMemBusy) return;
             goMemBusy = true;
             runGuardedMut(() => { goMemApplyBtn.disabled = true; goMemClearBtn.disabled = true; });
-            void invokePrismRepoAction('gomemlimit-set', version, { value: goMemSel.value })
+            void invokePrismRepoAction(action, version, payload)
               .then((st) => st && applyGoMemView(st))
               .finally(() => {
                 goMemBusy = false;
@@ -3272,21 +3158,9 @@
                   if (goMemClearBtn[K_IC]) goMemClearBtn.disabled = false;
                 });
               });
-          });
-          onClk(goMemClearBtn, () => {
-            if (goMemBusy) return;
-            goMemBusy = true;
-            runGuardedMut(() => { goMemApplyBtn.disabled = true; goMemClearBtn.disabled = true; });
-            void invokePrismRepoAction('gomemlimit-clear', version)
-              .then((st) => st && applyGoMemView(st))
-              .finally(() => {
-                goMemBusy = false;
-                runGuardedMut(() => {
-                  if (goMemApplyBtn[K_IC]) goMemApplyBtn.disabled = false;
-                  if (goMemClearBtn[K_IC]) goMemClearBtn.disabled = false;
-                });
-              });
-          });
+          };
+          onClk(goMemApplyBtn, () => runGoMem('gomemlimit-set', { value: goMemSel.value }));
+          onClk(goMemClearBtn, () => runGoMem('gomemlimit-clear'));
 
           const goMemBox = mkEl('div', 'ag-cs-thought-cfg-box');
           sa(goMemBox, 'data-ag-cs-gomemlimit-box', '1');
@@ -3449,9 +3323,9 @@
                 dl.download = `obsidian-prism-settings-v${version}.json`;
                 dl.click?.();
                 setTimeout(() => URL.revokeObjectURL(url), 1500);
-              } else win?.navigator?.clipboard?.writeText?.(jsonStr);
+              } else win?.navigator?.clipboard?.writeText?.(jsonStr)?.catch?.(() => {});
             } catch {
-              try { win?.navigator?.clipboard?.writeText?.(jsonStr); } catch {}
+              win?.navigator?.clipboard?.writeText?.(jsonStr)?.catch?.(() => {});
             }
             setCfgStatus(uNow.cfgExportOk || 'OK', 'ok');
           });

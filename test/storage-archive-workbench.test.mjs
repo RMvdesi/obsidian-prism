@@ -1559,3 +1559,164 @@ test('Windows AV-clean archive runtime: pure Node detached spawn (node.exe & ELE
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('PR #206: isWindowsHostSidecarJobObject uses path.win32.basename cross-platform and archive/restore propagate watcherRequired with 9-locale copy', async () => {
+  const { isWindowsHostSidecarJobObject, scheduleOfflineArchiveTask, handleStorageAction } = await import(
+    '../src/daemon/storage-guard-actions.mjs'
+  );
+  const { handleRestoreArchiveAction } = await import('../src/daemon/storage-guard-coordinator.mjs');
+  const storageMsgs = require(path.join(ROOT, 'src/utils/service-messages-storage.cjs'));
+
+  // Cross-platform Windows execPath basename recognition (works on POSIX & Windows)
+  assert.equal(
+    isWindowsHostSidecarJobObject({
+      platform: 'win32',
+      execPath: 'C:\\Users\\test\\AppData\\Local\\Programs\\Antigravity\\Antigravity.exe',
+      execArgv: [],
+    }),
+    true
+  );
+  assert.equal(
+    isWindowsHostSidecarJobObject({
+      platform: 'win32',
+      execPath: 'D:\\Apps\\agy.exe',
+      execArgv: [],
+    }),
+    true
+  );
+  assert.equal(
+    isWindowsHostSidecarJobObject({
+      platform: 'win32',
+      execPath: 'C:\\Program Files\\nodejs\\node.exe',
+      execArgv: ['--import=file:///C:/Users/test/.gemini/antigravity/lib/node_modules/sidecar_sdk/register_loader.js'],
+    }),
+    true
+  );
+  assert.equal(
+    isWindowsHostSidecarJobObject({
+      platform: 'win32',
+      execPath: 'C:\\Program Files\\nodejs\\node.exe',
+      execArgv: [],
+    }),
+    false
+  );
+  assert.equal(
+    isWindowsHostSidecarJobObject({
+      platform: 'linux',
+      execPath: '/opt/Antigravity/antigravity',
+      execArgv: ['--import=sidecar_sdk/register_loader.js'],
+    }),
+    false
+  );
+  assert.equal(
+    isWindowsHostSidecarJobObject({
+      platform: 'darwin',
+      execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+      execArgv: ['--import=sidecar_sdk/register_loader.js'],
+    }),
+    false
+  );
+
+  const tmpRoot = makeTempDir('prism-win32-watcher-required-');
+  const convDir = path.join(tmpRoot, 'conversations');
+  const archiveDir = path.join(tmpRoot, 'conversations_archive');
+  const batchDir = path.join(archiveDir, 'batch-2026-11-29T00-00-00-abcd1234');
+  fs.mkdirSync(convDir, { recursive: true });
+  fs.mkdirSync(batchDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(batchDir, 'manifest.json'),
+    JSON.stringify({ schema: 1, batchName: 'batch-2026-11-29T00-00-00-abcd1234', moved: [] }),
+    'utf8'
+  );
+
+  try {
+    let spawnCalled = 0;
+    const fakeArch = {
+      ...arch,
+      spawnDetachedArchiveTask: () => {
+        spawnCalled += 1;
+        return { spawned: true, method: 'detached-spawn' };
+      },
+    };
+    for (const loc of ['en', 'zh-CN', 'tr']) {
+      const res = scheduleOfflineArchiveTask(
+        { rootDir: ROOT },
+        fakeArch,
+        { action: 'archive-and-restart', convDir, archiveDir, gracefulQuit: true, relaunch: true, lang: loc },
+        { platform: 'win32', watcherAlive: false, inHostJobObject: true }
+      );
+      assert.equal(res.spawned, false);
+      assert.equal(res.code, 'WATCHER_REQUIRED_WIN32_SIDECAR');
+      assert.equal(res.method, 'watcher-required');
+      assert.equal(res.watcherRequired, true);
+      assert.equal(res.error, storageMsgs.getStorageMessage('watcherRequiredWin32Sidecar', loc));
+    }
+    assert.equal(spawnCalled, 0, 'Must not spawn doomed worker inside non-breakaway Windows Job Object');
+
+    const resWatcher = scheduleOfflineArchiveTask(
+      { rootDir: ROOT },
+      fakeArch,
+      { action: 'archive-and-restart', convDir, archiveDir, gracefulQuit: true, relaunch: true },
+      { platform: 'win32', watcherAlive: true, inHostJobObject: true }
+    );
+    assert.equal(resWatcher.spawned, true);
+    assert.equal(resWatcher.method, 'watcher-handoff');
+
+    // Coordinator & action propagation of watcherRequired
+    const fakeUpd = {
+      rootDir: ROOT,
+      getCdp: () => ({ readConfig: () => ({ language: 'tr' }) }),
+      getBrowserPort: () => 0,
+      getOverridePort: () => 0,
+      getPortFile: () => '',
+      invalidateStorageHealthCache: () => {},
+      telemetry: { flushUsageDiskCache: () => {} },
+      _storageGuardStateFile: path.join(tmpRoot, 'sg-state.json'),
+    };
+    const restoreRes = await handleRestoreArchiveAction(
+      fakeUpd,
+      { confirm: true, batchName: 'latest', lang: 'tr' },
+      {
+        convDir,
+        archiveDir,
+        forceBusy: true,
+        platform: 'win32',
+        watcherAlive: false,
+        execPath: 'C:\\Users\\test\\AppData\\Local\\Programs\\Antigravity\\Antigravity.exe',
+        execArgv: [],
+        detectHost: async () => ({ pid: 0, exePath: '' }),
+      }
+    );
+    assert.equal(restoreRes.ok, false);
+    assert.equal(restoreRes.code, 'WATCHER_REQUIRED_WIN32_SIDECAR');
+    assert.equal(restoreRes.watcherRequired, true);
+    assert.equal(restoreRes.method, 'watcher-required');
+    assert.equal(restoreRes.error, storageMsgs.getStorageMessage('watcherRequiredWin32Sidecar', 'tr'));
+
+    const archiveActionRes = await handleStorageAction(
+      fakeUpd,
+      'archive-and-restart',
+      {
+        convDir,
+        archiveDir,
+        forceBusy: true,
+        skipUsageSnapshot: true,
+        summaries: new Map(),
+        lsMemoryMb: 0,
+        platform: 'win32',
+        watcherAlive: false,
+        execPath: 'C:\\Users\\test\\AppData\\Local\\Programs\\Antigravity\\Antigravity.exe',
+        execArgv: [],
+        detectHost: async () => ({ pid: 0, exePath: '' }),
+      },
+      { confirm: true, lang: 'zh-CN' }
+    );
+    assert.equal(archiveActionRes.ok, false);
+    assert.equal(archiveActionRes.code, 'WATCHER_REQUIRED_WIN32_SIDECAR');
+    assert.equal(archiveActionRes.watcherRequired, true);
+    assert.equal(archiveActionRes.method, 'watcher-required');
+    assert.equal(archiveActionRes.error, storageMsgs.getStorageMessage('watcherRequiredWin32Sidecar', 'zh-CN'));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

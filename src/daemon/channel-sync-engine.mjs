@@ -8,6 +8,7 @@ import {
   WALLPAPER_BINDING,
   SUGGESTER_BINDING,
   PROMPT_ENHANCER_BINDING,
+  PARTITIONS_BINDING,
 } from './constants.mjs';
 import {
   ENTRY_FSM_STATES,
@@ -30,6 +31,7 @@ const BINDING_BY_CHANNEL = Object.freeze({
   wallpaper: { name: (cdp) => cdp?.WALLPAPER_BINDING || WALLPAPER_BINDING, addedField: 'wallpaperBindingAdded' },
   suggester: { name: (cdp) => cdp?.SUGGESTER_BINDING || SUGGESTER_BINDING, addedField: 'suggesterBindingAdded' },
   promptEnhancer: { name: (cdp) => cdp?.PROMPT_ENHANCER_BINDING || PROMPT_ENHANCER_BINDING, addedField: 'promptEnhancerBindingAdded' },
+  projectPartitions: { name: (cdp) => cdp?.PARTITIONS_BINDING || PARTITIONS_BINDING, addedField: 'projectPartitionsBindingAdded' },
 });
 
 const PERSISTENT_SPECS = Object.freeze(
@@ -37,15 +39,29 @@ const PERSISTENT_SPECS = Object.freeze(
 );
 
 const PERIODIC_STUB_CLEANUP_SNIPPET =
-  "try{window.__agPrismPeriodicStub?.destroy?.()}catch{}for(const k of['__agPrismPeriodicStub','__agPrismPeriodicStubFactory','__agPeriodicPendingOpen','__agPeriodicFullLoaded','__agPeriodicStubHash']){try{delete window[k]}catch{}try{delete globalThis[k]}catch{}}";
+  "try{window.__agPrismPeriodicStub?.destroy?.()}catch{}for(const k of['__agPrismPeriodicStub','__agPrismPeriodicStubFactory','__agPeriodicPendingOpen','__agPeriodicFullLoaded','__agPeriodicStubHash','__prismPickerMode']){try{delete window[k]}catch{}try{delete globalThis[k]}catch{}}";
 
 function isTier2PipelineSpec(spec) {
   return spec.tier === 'core' || spec.tier === 'i18n' || spec.id === 'telemetry' || spec.id === 'homeStudio';
 }
 
+function isAlwaysOnTrackable(spec) {
+  return Boolean(spec?.tracksSkippedNonHost && !spec?.fields?.cdpShouldFn);
+}
+
+function isPersistentChannelEnabled(orch, spec, cfg) {
+  if (isAlwaysOnTrackable(spec)) return true;
+  const id = spec.id;
+  return (
+    orch.isChannelEnabled(spec, cfg) &&
+    (id === 'omni' || id === 'sidebar' || id === 'hostI18n' || id === 'thought' || orch.hasChannelFile(spec))
+  );
+}
+
 export function evalFireAndForgetSafe(session, expr, timeoutMs = 0, executionContextId = null) {
   if (!session || session.closed || !expr) return Promise.resolve();
-  const trimmed = String(expr).trim().replace(/;+\s*$/, '');
+  let trimmed = String(expr).trim();
+  while (trimmed.endsWith(';')) trimmed = trimmed.slice(0, -1).trimEnd();
   const expression = `${trimmed};void 0`;
   const hasCtx = typeof executionContextId === 'number' && executionContextId > 0;
   const hasOwnEval = Object.prototype.hasOwnProperty.call(session, 'evaluate') && typeof session.evaluate === 'function';
@@ -137,6 +153,7 @@ export async function removeChannelBinding(orch, entry, channelId, timeoutMs = 2
   const meta = BINDING_BY_CHANNEL[channelId];
   if (!meta || !entry || entry.session.closed) return;
   if (channelId === 'sidebar' && !entry.sidebarBindingAdded) return;
+  if (channelId === 'projectPartitions' && !entry.projectPartitionsBindingAdded) return;
   const bindingName = meta.name(orch.getCdp());
   if (bindingName) {
     await entry.session.send('Runtime.removeBinding', { name: bindingName }, timeoutMs).catch(() => {});
@@ -190,19 +207,27 @@ export async function recordTrackableSkipOutcome(orch, entry, spec, evalRes, has
   const f = spec.fields;
   const isSkipped = Boolean(evalRes && typeof evalRes.status === 'string' && evalRes.status.startsWith('skipped-'));
   if (evalRes && evalRes.ok) {
-    entry[f.mountedField] = true;
-    entry[f.skippedField] = false;
-    entry[f.sigField] = hash;
-    recordChannelSuccess(entry, spec.id, { codeHash: hash, scriptId: entry[f.scriptField] });
+    if (spec.respectSkippedByLiveCfg && evalRes.skippedByLiveCfg) {
+      entry[f.mountedField] = false;
+      if (f.skippedField) entry[f.skippedField] = false;
+      entry[f.sigField] = hash;
+      recordChannelSkipped(entry, spec.id, { codeHash: hash });
+      if (spec.id === 'projectPartitions') await removeChannelBinding(orch, entry, spec.id);
+    } else {
+      entry[f.mountedField] = true;
+      if (f.skippedField) entry[f.skippedField] = false;
+      entry[f.sigField] = hash;
+      recordChannelSuccess(entry, spec.id, { codeHash: hash, scriptId: entry[f.scriptField] });
+    }
   } else if (isSkipped) {
     entry[f.mountedField] = false;
-    entry[f.skippedField] = true;
+    if (f.skippedField) entry[f.skippedField] = true;
     entry[f.sigField] = hash;
     recordChannelSkipped(entry, spec.id, { codeHash: hash });
     if (evalRes.status === 'skipped-non-host') await removeChannelBinding(orch, entry, spec.id);
   } else {
     entry[f.mountedField] = false;
-    entry[f.skippedField] = false;
+    if (f.skippedField) entry[f.skippedField] = false;
     entry[f.sigField] = '';
     recordChannelEvalFailure(orch, entry, spec.id, evalRes, { now, stage });
   }
@@ -309,7 +334,7 @@ export async function cleanupChannelOnEntry(orch, entry, spec, { forceSidebarCle
   if (!entry || !spec) return;
   const f = spec.fields;
   if (f.scriptField) await replaceEntryNewDocScript(entry, f.scriptField, '');
-  if (spec.id === 'sidebar' || spec.id === 'wallpaper' || spec.id === 'suggester') {
+  if (spec.id === 'sidebar' || spec.id === 'wallpaper' || spec.id === 'suggester' || spec.id === 'projectPartitions') {
     await removeChannelBinding(orch, entry, spec.id);
   }
   if (!entry.session.closed) {
@@ -338,7 +363,7 @@ export async function teardownAllEntryChannelScripts(
   }
 
   if (removeBindings) {
-    for (const id of ['sidebar', 'inlineDiff', 'wallpaper', 'suggester', 'promptEnhancer']) {
+    for (const id of ['sidebar', 'inlineDiff', 'wallpaper', 'suggester', 'projectPartitions', 'promptEnhancer']) {
       await removeChannelBinding(orch, entry, id);
     }
   }
@@ -356,7 +381,7 @@ export async function healSingleChannelOnEntry(orch, entry, spec, cfg, probe, { 
     await ensureChannelBinding(orch, entry, 'sidebar', 2600, true);
   } else if ((id === 'thought' || id === 'inlineDiff') && !afterCh1Heal) {
     await ensureChannelBinding(orch, entry, id, 2600, true);
-  } else if (id === 'wallpaper' || id === 'suggester' || id === 'promptEnhancer') {
+  } else if (id === 'wallpaper' || id === 'suggester' || id === 'projectPartitions' || id === 'promptEnhancer') {
     await ensureChannelBinding(orch, entry, id, 2600, true);
   }
 
@@ -369,7 +394,7 @@ export async function healSingleChannelOnEntry(orch, entry, spec, cfg, probe, { 
   if (f.scriptField && id !== 'sidebar') {
     const needScriptReplace =
       !entry[f.scriptField] ||
-      (id === 'wallpaper' && Boolean(chHash && entry[f.scriptSigField] !== chHash)) ||
+      ((id === 'wallpaper' || id === 'projectPartitions') && Boolean(chHash && entry[f.scriptSigField] !== chHash)) ||
       (id !== 'omni' && id !== 'thought' && !spec.tracksSkippedNonHost && Boolean(chSig && entry[f.scriptSigField] !== chSig));
     if (needScriptReplace) {
       const addedId = await replaceEntryNewDocScript(entry, f.scriptField, activeExpr);
@@ -405,6 +430,7 @@ async function applySinglePersistentChannel(orch, entry, spec, getCurrentCfg) {
   const cfgNow = getCurrentCfg();
   const id = spec.id;
   const f = spec.fields;
+  if (f.skippedField && typeof entry[f.skippedField] !== 'boolean') entry[f.skippedField] = false;
   const hadBefore = Boolean((f.scriptField && entry[f.scriptField]) || (f.mountedField && entry[f.mountedField]) || (id === 'omni' && entry.lastOmniExpr));
 
   if (id === 'hostI18n' && cfgNow?.hostLocalization === 'off' && !entry.session.closed) {
@@ -412,9 +438,7 @@ async function applySinglePersistentChannel(orch, entry, spec, getCurrentCfg) {
   }
   if (f.scriptField) await replaceEntryNewDocScript(entry, f.scriptField, '');
 
-  const enabledNow = spec.tracksSkippedNonHost
-    ? true
-    : orch.isChannelEnabled(spec, cfgNow) && (id === 'omni' || id === 'sidebar' || id === 'hostI18n' || id === 'thought' || orch.hasChannelFile(spec));
+  const enabledNow = isPersistentChannelEnabled(orch, spec, cfgNow);
 
   if (enabledNow) {
     if (id === 'sidebar' && !orch.services.sidebarService) await orch.ensureSidebarService().catch(() => null);
@@ -488,9 +512,7 @@ export async function applyAllChannelsToEntry(orch, entry) {
         if (spec.id === 'omni' && !omniEnabledInit) { orch.setChannelExpr('omni', ''); continue; }
         if (orch.getChannelExpr(spec.id)) continue;
         if (spec.id === 'omni' && !orch.services.omniServer) continue;
-        const canBuild = spec.tracksSkippedNonHost
-          ? true
-          : orch.isChannelEnabled(spec, curCfg) && (spec.id === 'omni' || spec.id === 'sidebar' || spec.id === 'hostI18n' || spec.id === 'thought' || orch.hasChannelFile(spec));
+        const canBuild = isPersistentChannelEnabled(orch, spec, curCfg);
         if (!canBuild) continue;
         const built = orch.buildChannelExpr(spec, curCfg, chOpts);
         if (chOpts && built) usedChCache = true;
@@ -599,17 +621,14 @@ export async function runBroadcastConfigRefresh(orch) {
 
       const channelSnaps = PERSISTENT_SPECS.map((spec) => {
         const id = spec.id;
-        const enabled = spec.tracksSkippedNonHost
-          ? true
-          : orch.isChannelEnabled(spec, currentCfg) &&
-            (id === 'omni' || id === 'sidebar' || id === 'hostI18n' || id === 'thought' || orch.hasChannelFile(spec));
+        const enabled = isPersistentChannelEnabled(orch, spec, currentCfg);
         let snap = orch.getChannelExpr(id);
         if (enabled && !snap && id !== 'omni' && id !== 'sidebar' && id !== 'hostI18n') {
           snap = orch.buildChannelExpr(spec, currentCfg);
         }
         const hash = snap ? orch.getChannelExprHash(spec, snap) : '';
         const sig = enabled ? (id === 'omni' ? snap : orch.getChannelCfgSig(spec, currentCfg, snap)) : '';
-        return { spec, enabled: spec.tracksSkippedNonHost ? Boolean(snap) : enabled, snap, hash, sig };
+        return { spec, enabled: spec.tracksSkippedNonHost ? Boolean(enabled && snap) : enabled, snap, hash, sig };
       });
 
       const canFastRefresh = typeof cdp?.buildConfigRefreshExpression === 'function';
@@ -723,12 +742,22 @@ export async function runBroadcastConfigRefresh(orch) {
               );
               if (enabled && snap) {
                 if (!skippedStale && !entry.session.closed && !isSkipped && (!refreshedFast || changed)) {
+                  if (id === 'periodicPicker' && entry.lastPeriodicPickerSig && entry.lastPeriodicPickerSig !== sig) {
+                    const prevMode = String(entry.lastPeriodicPickerSig).split(':')[0];
+                    const nextMode = String(sig || '').split(':')[0];
+                    const modeChanged = Boolean(prevMode && nextMode && prevMode !== nextMode);
+                    // 模式切换或 keyboard3d 已投递单语全量切片后热切语言，均须清理旧实例并重置投递标记，由轻桩按新语言重新懒加载
+                    if (modeChanged || (nextMode === 'keyboard3d' && entry.periodicPickerFullDelivered)) {
+                      await evalFireAndForgetSafe(entry.session, buildEffectiveCleanupExpr(orch, spec), 0);
+                      entry.periodicPickerFullDelivered = false;
+                    }
+                  }
                   if (BINDING_BY_CHANNEL[id]) await ensureChannelBinding(orch, entry, id);
                   const evalRes = await evalChannelExpressionSafe(entry.session, snap, 0);
                   await recordPersistentEvalOutcome(orch, entry, spec, evalRes, { chHash: hash, chSig: sig, scriptId: entry[f.scriptField], stage: 'broadcast' });
                 }
-              } else if ((hadBefore || (!spec.tracksSkippedNonHost && id !== 'omni' && id !== 'thought' && !orch.isChannelEnabled(spec, currentCfg))) && !skippedStale && !entry.session.closed) {
-                if (id === 'wallpaper' || id === 'suggester' || id === 'promptEnhancer') await removeChannelBinding(orch, entry, id);
+              } else if ((hadBefore || (!isAlwaysOnTrackable(spec) && id !== 'omni' && id !== 'thought' && !orch.isChannelEnabled(spec, currentCfg))) && !skippedStale && !entry.session.closed) {
+                if (id === 'wallpaper' || id === 'suggester' || id === 'projectPartitions' || id === 'promptEnhancer') await removeChannelBinding(orch, entry, id);
                 if (hadBefore) await evalFireAndForgetSafe(entry.session, buildEffectiveCleanupExpr(orch, spec), 0);
                 resetEntryChannelState(entry, spec, false);
               }

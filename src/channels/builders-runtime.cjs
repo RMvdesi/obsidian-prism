@@ -14,7 +14,7 @@ const { reconcileConfigAliases } = require('../config/schema.cjs');
 const { resolveBundleCachePathOption } = require('../compiler/cache-validate.cjs');
 const { minifyEmbeddedCssTemplate } = require('../compiler/js-serializer.cjs');
 const { minifySingleSource } = require('../compiler/js-string-pool.cjs');
-const { stripUnusedUpstreamMenuObserver } = require('../compiler/part-preprocess.cjs');
+const { minifyEmbeddedGlslTemplates, stripUnusedUpstreamMenuObserver } = require('../compiler/part-preprocess.cjs');
 const { CHANNEL_MAIN_FRAME_HOST_GUARD } = require('./host-guard.cjs');
 
 function unwrapConfigAndOpts(config, opts, cfgKeys) {
@@ -175,7 +175,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
   })()`;
   }
 
-  // ── Channel 14: Effort Slider (upstream-client + slider-coexist) ───────────
+  // ── Channel 14: Effort Slider (crystal-prism-core + upstream-client + slider-coexist) ──
   function shouldEnableEffortSlider(config = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     const raw = cfg.effortSliderModule !== undefined ? cfg.effortSliderModule : cfg.effortSlider;
@@ -183,32 +183,42 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
   }
 
   function readCompiledEffortSliderAssets(opts = null) {
+    const cpRel = 'crystal-prism-core.js';
+    const eiRel = 'vendor/effort-slider/effort-i18n.js';
     const upRel = 'vendor/effort-slider/upstream-client.js';
     const coRel = 'vendor/effort-slider/slider-coexist.js';
+    const cpPath = path.join(rootDir, cpRel);
+    const eiPath = path.join(rootDir, 'vendor', 'effort-slider', 'effort-i18n.js');
     const upPath = path.join(rootDir, 'vendor', 'effort-slider', 'upstream-client.js');
     const coPath = path.join(rootDir, 'vendor', 'effort-slider', 'slider-coexist.js');
-    if (!fs.existsSync(upPath) || !fs.existsSync(coPath)) {
+    if (!fs.existsSync(cpPath) || !fs.existsSync(upPath) || !fs.existsSync(coPath)) {
       return { sig: '', minRuntime: '', codeHash: '' };
     }
-    const sig = `${getFileSig(upPath)}|${getFileSig(coPath)}`;
+    const hasEi = fs.existsSync(eiPath);
+    const sig = `${getFileSig(cpPath)}|${hasEi ? getFileSig(eiPath) : 'noei'}|${getFileSig(upPath)}|${getFileSig(coPath)}`;
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('effortSlider');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
       return curMem;
     }
+    const fileEntries = [{ rel: cpRel, fullPath: cpPath }];
+    if (hasEi) fileEntries.push({ rel: eiRel, fullPath: eiPath });
+    fileEntries.push({ rel: upRel, fullPath: upPath }, { rel: coRel, fullPath: coPath });
     return bundleCache.resolveChannelAssetsWithDiskCache({
       channelName: 'effortSlider',
       sig,
-      fileEntries: [
-        { rel: upRel, fullPath: upPath },
-        { rel: coRel, fullPath: coPath },
-      ],
+      fileEntries,
       opts,
       compileFn: () => {
+        const cpPre = minifyEmbeddedGlslTemplates(fs.readFileSync(cpPath, 'utf8'));
+        const cpMin = minifySingleSource(cpPre, { allowMemberProps: false });
+        const eiMin = hasEi ? minifySingleSource(fs.readFileSync(eiPath, 'utf8'), { allowMemberProps: false }) : '';
         const upPre = stripUnusedUpstreamMenuObserver(fs.readFileSync(upPath, 'utf8'));
         const upMin = minifySingleSource(upPre, { allowMemberProps: false });
         const coMin = minifySingleSource(fs.readFileSync(coPath, 'utf8'), { allowMemberProps: false });
         const minRuntime =
+          `${cpMin};\n` +
+          (eiMin ? `${eiMin};\n` : '') +
           'globalThis.__agCodexEffortSliderDisableAutoBoot=!0;if(typeof window!=="undefined")window.__agCodexEffortSliderDisableAutoBoot=!0;\n' +
           `${upMin};\n${coMin}`;
         const codeHash = computeHash(minRuntime);
@@ -253,7 +263,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       try { document.querySelector?.('#ag-codex-effort-slider-styles[data-ag-prism-slider="1"]')?.remove?.(); } catch {}
       try { document.getElementById?.('ag-prism-effort-slider-hide')?.remove?.(); } catch {}
       try { document.documentElement?.removeAttribute?.('data-ces-slider-ready'); } catch {}
-      for (const k of ['__agPrismEffortSlider','AntigravityCodexEffortSlider','__agCodexEffortSliderDisableAutoBoot']) {
+      for (const k of ['__agCrystalPrismCore','__agEffortSliderI18n','__agPrismEffortSlider','AntigravityCodexEffortSlider','__agCodexEffortSliderDisableAutoBoot']) {
         try { delete window[k]; } catch {}
         try { delete globalThis[k]; } catch {}
       }
@@ -279,14 +289,18 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       }
       const effectiveCfg = liveCfg || bootCfg;
       const existing = window.__agPrismEffortSlider || globalThis.__agPrismEffortSlider;
-      if (existing && existing.__prismCodeHash === targetHash && typeof existing.sync === 'function') {
+      const hasCrystal = Boolean(window.__agCrystalPrismCore || globalThis.__agCrystalPrismCore);
+      if (existing && existing.__prismCodeHash === targetHash && hasCrystal && typeof existing.sync === 'function') {
         try { existing.sync(effectiveCfg); } catch {}
+        try { (window.__agPrism || window.__agClaudeStyle)?.syncAbsorbed?.(); } catch {}
         return { ok: true, reused: true, codeHash: targetHash };
       }
 
       cleanupEffortSlider();
       ;${minRuntime};
 
+      const cp = globalThis.__agCrystalPrismCore || window.__agCrystalPrismCore;
+      if (cp) { try { window.__agCrystalPrismCore = cp; globalThis.__agCrystalPrismCore = cp; } catch {} }
       const mounted = window.__agPrismEffortSlider || globalThis.__agPrismEffortSlider;
       if (mounted && typeof mounted === 'object') {
         mounted.__prismCodeHash = targetHash;

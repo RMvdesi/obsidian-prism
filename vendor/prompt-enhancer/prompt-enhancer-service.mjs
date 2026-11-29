@@ -33,6 +33,8 @@ const MAX_CONTEXT_TURN_CHARS = 1500;
 const MAX_CONTEXT_TOTAL_CHARS = 4800;
 const MAX_PAIRED_CONTEXT_CHARS = 6000;
 const MAX_RESPONSE_BYTES = 256 * 1024;
+const MAX_ENHANCED_CHARS = 16000;
+const isReasoningModel = (model = '') => /(?:^|\/)o[134](?:[-_.]|$)|gpt-5/i.test(String(model || '').trim());
 
 const TASK_FOCUS = {
   bugFix: 'Task focus: when the root cause is not yet confirmed, ask to investigate and verify the root cause before applying a fix; never assume an unconfirmed cause.',
@@ -648,10 +650,11 @@ export class PromptEnhancerService {
       : [];
     const withContext = turns.length >= 2 && turns.length % 2 === 0;
     const taskType = classifyEnhancementTask(safeOriginal);
+    const tokenKey = isReasoningModel(backend.model) ? 'max_completion_tokens' : 'max_tokens';
     const body = {
       model: backend.model,
       stream: false,
-      max_tokens: 4096,
+      [tokenKey]: 4096,
       messages: [
         { role: 'system', content: buildEnhancementSystemPrompt(taskType, { withContext }) },
         {
@@ -688,11 +691,14 @@ export class PromptEnhancerService {
       const enhanced = stripPromptAsterisks(cleaned.text).trim();
       if (!enhanced) return { ok: false, reason: 'empty-response', error: 'model_returned_empty_prompt' };
       const finalEnhanced = restoreMissingUrls(safeOriginal, enhanced).trim();
+      if (finalEnhanced.length > MAX_ENHANCED_CHARS) {
+        return { ok: false, reason: 'truncated', error: 'prompt_enhancement_truncated' };
+      }
       const outputIssue = detectOutputIssue(safeOriginal, finalEnhanced);
       const tokensPreserved = preservesProtectedTokens(safeOriginal, finalEnhanced);
       return {
         ok: true,
-        enhanced: finalEnhanced.slice(0, 16000),
+        enhanced: finalEnhanced,
         taskType,
         model: backend.model,
         profileName: backend.profileName,

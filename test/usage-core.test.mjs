@@ -2199,7 +2199,7 @@ test('Redteam #192 [P0-1 & P2-4]: unverified SSH window bypasses local HTTP LS, 
     try {
       await assert.rejects(
         () => sshOnlyDaemon._lazyStore.client.rendererRpc('Probe', {}),
-        /等待 Antigravity 主窗口连接/,
+        /等待 Antigravity 主窗口连接|Waiting for Antigravity main window connection/,
         'MetricsStore local-pinned rendererRpc must reject when only SSH window is open'
       );
       assert.equal(explicitSshScrapes, 0, 'MetricsStore must make 0 RPCs to SSH window');
@@ -2923,10 +2923,14 @@ test('PR #33 hardening: home-studio-panel BigInt safety in >1200 cache trim, JSO
     });
     await assert.doesNotReject(() => ctlTrim.refreshUsageRollup(true));
     ctlTrim.flushUsageCacheNow();
-    const trimmed = JSON.parse(storeMem.get('test:bigint:trim') || '{}');
-    assert.equal(Object.keys(trimmed).length, 1200, 'Cache flush must trim >1200 entries (including BigInt lastModifiedSec) down to 1200');
+    const rawTrimmed = storeMem.get('test:bigint:trim') || '{}';
+    const trimmed = JSON.parse(rawTrimmed);
+    assert.equal(ctlTrim.getUsageRecordsCount(), 1200, 'Cache flush must trim >1200 entries (including BigInt lastModifiedSec) down to 1200');
+    assert.ok(rawTrimmed.length < 80 * 1024, `Tiered localStorage payload must stay < 80 KB (got ${rawTrimmed.length} chars)`);
     assert.equal(trimmed['old-0'], undefined, 'Oldest entry must be evicted');
     assert.equal(trimmed['big-sort-top'].lastModifiedSec, baseSec + 9999, 'BigInt lastModifiedSec entry must sort to top and serialize cleanly');
+    const aggTrim = usageCore.aggregateUsageRollup(Object.values(trimmed), 'all', 0.07, true);
+    assert.equal(aggTrim.tokens, 1200 * 150, 'Hot + cold folded records must preserve 100% of historical tokens');
     globalThis.window.__agPrismUsageBridge = savedBridge;
 
     // Now test online delta merge with BigInt gmCount + liveQuotaSnap BigInt steps + BigInt JSON replacer

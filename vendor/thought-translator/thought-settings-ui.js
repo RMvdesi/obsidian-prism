@@ -88,17 +88,17 @@
     })
   );
 
-  const EXTRA_KEYS = 'titlesLabel|titlesDesc|diagBtn|diagRunning|diagBridgeLbl|diagBridgeOnline|diagBridgeOffline|diagProfileLbl|diagModeAi|diagModeMachine|diagModeOff|diagProfileOk|diagProfileMissing|diagIssueUrl|diagIssueModel|diagIssueKey|diagConnLbl|diagConnOk|diagConnSkipped|diagConnOffline|diagConnFail|diagProxyNone|diagProxyOs|diagRemedyLbl|diagHealthy|diagRemedyOffline|diagRemedyAuth|diagRemedyProxy|diagRemedyProfile|diagRemedyGeneral|diagCopyBtn|diagCopied'.split('|');
+  const EXTRA_KEYS = 'titlesLabel|titlesDesc|diagBtn|diagRunning|diagBridgeLbl|diagBridgeOnline|diagBridgeOffline|diagProfileLbl|diagModeAi|diagModeMachine|diagModeOff|diagProfileOk|diagProfileMissing|diagIssueUrl|diagIssueModel|diagIssueKey|diagConnLbl|diagConnOk|diagConnSkipped|diagConnOffline|diagConnFail|diagProxyNone|diagProxyOs|diagRemedyLbl|diagHealthy|diagRemedyOffline|diagRemedyAuth|diagRemedyProxy|diagRemedyProfile|diagRemedyGeneral|diagCopyBtn|diagCopied|noThoughtBodyHint'.split('|');
   const EXTRA_ROWS = {
-    'zh-CN': '会话标题自动翻译|仅在渲染层翻译英文会话标题（默认关闭），不修改底层会话数据，自动跳过时间戳/文件名/路径，关闭后立即无损还原原文。|一键诊断|正在诊断…|① 守护桥接|在线|离线（后台守护进程未连接）|② 模式与配置|AI 润色|免费机翻|已关闭|渠道配置完整|配置待补全|Base URL 无效|缺少模型 ID|缺少 API Key|③ 代理与连通|连通正常|未探测（思考翻译当前关闭）|未探测（守护桥接离线）|连通异常|直连/无代理|系统代理|④ 排查指引|各项链路正常，展开英文思考块即可看到译文。|请先在终端运行下方自检命令确认守护进程在线，必要时通过已修补的快捷方式重启一次 Antigravity。|上游鉴权失败，请检查 API Key 是否正确、额度是否充足或是否具备目标模型权限。|上游或代理连接超时/不可达，请切换「自动检测 / 自定义 / 直连」并确认本地代理端口已放行。|请先完善 AI 渠道的 Base URL、模型 ID 与 API Key（本地 Ollama 可免密），或切至免费机翻。|若问题持续，请运行下方状态检查命令核验安装与守护状态，或重开 Antigravity 生效。|复制命令|已复制 ✓',
-    'zh-TW': '工作階段標題自動翻譯|僅在渲染層翻譯英文工作階段標題（預設關閉），不修改底層工作階段資料，自動略過時間戳/檔名/路徑，關閉後立即無損還原原文。|一鍵診斷|正在診斷…|① 守護橋接|線上|離線（背景守護行程未連線）|② 模式與設定|AI 潤飾|免費機翻|已關閉|管道設定完整|設定待補全|Base URL 無效|缺少模型 ID|缺少 API Key|③ 代理與連通|連線正常|未偵測（思考翻譯目前關閉）|未偵測（守護橋接離線）|連線異常|直連/無代理|系統代理|④ 排查指引|各項鏈路正常，展開英文思考區塊即可查看譯文。|請先在終端執行下方自檢指令確認守護行程在線，必要時透過已修補捷徑重開 Antigravity。|上游驗證失敗，請檢查 API Key 是否正確、額度充足或具備目標模型權限。|上游或代理連線逾時/不可達，請切換「自動偵測 / 自訂 / 直連」並確認本機代理埠已開啟。|請先補齊 AI 管道的 Base URL、模型 ID 與 API Key（本機 Ollama 可免密），或改用免費機翻。|若問題持續，請執行下方狀態檢查指令確認安裝與守護狀態，或重新啟動 Antigravity。|複製指令|已複製 ✓',
-    en: 'Auto-Translate Conversation Titles|Translates English conversation titles in the render layer only (off by default); never modifies underlying session data, skips timestamps/paths/filenames, and restores raw titles when off.|Diagnose|Diagnosing…|1. Daemon Bridge|Online|Offline (daemon disconnected)|2. Mode & Profile|AI Polish|Machine|Off|Profile ready|Incomplete config|Invalid Base URL|Missing Model ID|Missing API Key|3. Proxy & Connectivity|Connected|Skipped (translator off)|Unavailable (bridge offline)|Unreachable|Direct / No proxy|OS Proxy|4. Troubleshooting|All checks passed. Expand an English thought block to see translation.|Run the status command below in a terminal to verify the daemon, then relaunch Antigravity via its patched shortcut.|Upstream authentication failed. Check your API key, quota, and model permissions.|Upstream or proxy timed out / unreachable. Switch Auto / Custom / Direct proxy mode and verify your local proxy port.|Fill in a valid Base URL, Model ID, and API Key (local Ollama can omit key), or switch to free Machine Translation.|Run the status command below to inspect installation & daemon health, or restart Antigravity.|Copy|Copied ✓',
-    ja: '会話タイトルの自動翻訳|描画層のみで英語の会話タイトルを翻訳します（初期設定オフ）。会話データ本体は変更せず、時刻・ファイル名・パスを除外し、オフ時に原文へ即時復元します。|ワンクリック診断|診断中…|① デーモン接続|オンライン|オフライン（デーモン未接続）|② モードと設定|AI 翻訳|無料機械翻訳|オフ|設定完了|設定不足|Base URL 無効|モデル ID 未入力|API キー未入力|③ プロキシと接続性|接続正常|未検証（翻訳オフ）|検証不可（デーモン未接続）|接続異常|直接接続/プロキシなし|OS プロキシ|④ 対処ガイド|すべての診断が正常です。英語の思考ブロックを展開すると訳文が表示されます。|下の状態確認コマンドを端末で実行してデーモンを確認し、パッチ済みショートカットから Antigravity を再起動してください。|認証に失敗しました。API キー・残高・モデル権限を確認してください。|プロキシまたは上流接続がタイムアウト/到達不能です。「自動検出 / カスタム / 直接接続」を切り替えて確認してください。|有効な Base URL・モデル ID・API キー（ローカル Ollama は空欄可）を入力するか、無料機械翻訳へ切り替えてください。|問題が続く場合は下の状態確認コマンドを実行するか、Antigravity を再起動してください。|コピー|コピー済 ✓',
-    ko: '대화 제목 자동 번역|렌더링 계층에서만 영어 대화 제목을 번역합니다(기본 꺼짐). 원본 세션 데이터를 변경하지 않으며, 타임스탬프·파일명·경로를 건너뛰고 끄면 즉시 복원합니다.|진단|진단 중…|1. 데몬 브리지|온라인|오프라인(데몬 연결 끊김)|2. 모드 및 설정|AI 다듬기|기계 번역|꺼짐|프로필 준비됨|설정 미완료|잘못된 Base URL|모델 ID 누락|API 키 누락|3. 프록시 및 연결|연결됨|건너뜀(번역 꺼짐)|확인 불가(브리지 오프라인)|연결 불가|직접 연결 / 프록시 없음|OS 프록시|4. 문제 해결|모든 검사를 통과했습니다. 영어 사고 블록을 펼치면 번역이 표시됩니다.|터미널에서 아래 상태 확인 명령을 실행해 데몬을 확인한 뒤 패치된 바로가기로 Antigravity를 재시작하세요.|상위 인증에 실패했습니다. API 키, 할당량 및 모델 권한을 확인하세요.|상위/프록시 연결 시간이 초과되었거나 도달할 수 없습니다. 자동/사용자/직접 프록시 모드를 전환하고 포트를 확인하세요.|유효한 Base URL, 모델 ID, API 키를 입력하거나 무료 기계 번역 모드로 전환하세요.|아래 상태 명령으로 설치 및 데몬 상태를 확인하거나 Antigravity를 재시작하세요.|복사|복사됨 ✓',
-    es: 'Traducir títulos automáticamente|Traduce títulos en inglés solo en la capa de vista (desactivado por defecto); nunca altera los datos de sesión y restaura el texto original al apagar.|Diagnosticar|Diagnosticando…|1. Puente del demonio|En línea|Desconectado|2. Modo y config.|Pulido IA|Automática|Desactivado|Perfil listo|Config. incompleta|Base URL inválida|Falta ID de modelo|Falta clave API|3. Proxy y conexión|Conectado|Omitido (traductor apagado)|No disponible (puente offline)|Inaccesible|Directo / Sin proxy|Proxy del SO|4. Solución|Todas las comprobaciones correctas. Expande un bloque de pensamiento en inglés para ver la traducción.|Ejecuta el comando de estado en una terminal para verificar el demonio y reinicia Antigravity.|Error de autenticación. Revisa tu clave API, cuota y permisos del modelo.|Tiempo de espera o proxy inaccesible. Cambia entre Auto / Personalizado / Directo y verifica el puerto.|Completa una Base URL, ID de modelo y clave API válidos o cambia al modo automático gratuito.|Ejecuta el comando de estado para verificar la instalación o reinicia Antigravity.|Copiar|Copiado ✓',
-    fr: 'Traduction auto des titres|Traduit les titres anglais uniquement à l’affichage (désactivé par défaut) ; ne modifie jamais les données de session et restaure l’original à l’arrêt.|Diagnostiquer|Diagnostic…|1. Pont démon|En ligne|Hors ligne (démon déconnecté)|2. Mode et config.|Affinage IA|Automatique|Désactivé|Profil prêt|Config. incomplète|Base URL invalide|ID de modèle manquant|Clé API manquante|3. Proxy et réseau|Connecté|Ignoré (traducteur coupé)|Indisponible (pont hors ligne)|Inaccessible|Direct / Sans proxy|Proxy OS|4. Dépannage|Tous les tests ont réussi. Dépliez un bloc de réflexion en anglais pour voir la traduction.|Exécutez la commande d’état ci-dessous dans un terminal pour vérifier le démon, puis relancez Antigravity.|Échec d’authentification. Vérifiez votre clé API, votre quota et les droits du modèle.|Délai dépassé ou proxy inaccessible. Basculez Auto / Personnalisé / Direct et vérifiez votre port.|Renseignez Base URL, ID de modèle et clé API valides, ou passez en mode automatique gratuit.|Exécutez la commande d’état pour vérifier l’installation ou redémarrez Antigravity.|Copier|Copié ✓',
-    de: 'Gesprächstitel automatisch übersetzen|Übersetzt englische Titel nur in der Darstellung (standardmäßig aus); verändert keine Sitzungsdaten und stellt Originale beim Ausschalten wieder her.|Diagnose|Diagnose läuft…|1. Daemon-Bridge|Online|Offline (Daemon getrennt)|2. Modus & Config|KI-Feinschliff|Maschinell|Aus|Profil bereit|Unvollständig|Ungültige Base URL|Modell-ID fehlt|API-Schlüssel fehlt|3. Proxy & Verbindung|Verbunden|Übersprungen (Übersetzer aus)|Nicht verfügbar (Bridge offline)|Nicht erreichbar|Direkt / Kein Proxy|OS-Proxy|4. Fehlerbehebung|Alle Prüfungen bestanden. Englischen Denkblock aufklappen, um Übersetzungen zu sehen.|Führe den Statusbefehl unten im Terminal aus und starte Antigravity über die gepatchte Verknüpfung neu.|Upstream-Auth fehlgeschlagen. API-Schlüssel, Kontingent und Modellrechte prüfen.|Timeout oder Proxy nicht erreichbar. Auto / Benutzerdef. / Direkt wechseln und Port prüfen.|Gültige Base URL, Modell-ID und API-Schlüssel ergänzen oder auf kostenlose MT wechseln.|Statusbefehl zur Prüfung der Installation ausführen oder Antigravity neu starten.|Kopieren|Kopiert ✓',
-    tr: 'Sohbet Başlıklarını Otomatik Çevir|İngilizce sohbet başlıklarını yalnızca görünüm katmanında çevirir (varsayılan kapalı); oturum verilerini değiştirmez, zaman damgası/yol/dosya adlarını atlar ve kapatıldığında aslına döndürür.|Tanıla|Tanılanıyor…|1. Arka Plan Köprüsü|Çevrimiçi|Çevrimdışı (servis bağlı değil)|2. Mod ve Profil|YZ İyileştirme|Makine|Kapalı|Profil hazır|Eksik yapılandırma|Geçersiz Base URL|Model ID eksik|API Anahtarı eksik|3. Proxy ve Bağlantı|Bağlı|Atlandı (çevirmen kapalı)|Kullanılamıyor (köprü çevrimdışı)|Erişilemiyor|Doğrudan / Proxy yok|Sistem Proxy|4. Sorun Giderme|Tüm kontroller geçti. Çeviriyi görmek için İngilizce bir düşünce bloğunu genişletin.|Arka plan servisini doğrulamak için aşağıdaki durum komutunu terminalde çalıştırın, ardından yamalı kısayoldan Antigravity’yi yeniden başlatın.|Üst akış kimlik doğrulaması başarısız. API anahtarını, kotanızı ve model izinlerini kontrol edin.|Üst akış veya proxy zaman aşımına uğradı / erişilemiyor. Oto / Özel / Doğrudan proxy modunu değiştirip yerel proxy portunu doğrulayın.|Geçerli bir Base URL, Model ID ve API Anahtarı girin (yerel Ollama anahtar gerektirmeyebilir) veya ücretsiz Makine Çevirisi’ne geçin.|Kurulum ve servis durumunu incelemek için aşağıdaki durum komutunu çalıştırın veya Antigravity’yi yeniden başlatın.|Kopyala|Kopyalandı ✓',
+    'zh-CN': '会话标题自动翻译|仅在渲染层翻译英文会话标题（默认关闭），不修改底层会话数据，自动跳过时间戳/文件名/路径，关闭后立即无损还原原文。|一键诊断|正在诊断…|① 守护桥接|在线|离线（后台守护进程未连接）|② 模式与配置|AI 润色|免费机翻|已关闭|渠道配置完整|配置待补全|Base URL 无效|缺少模型 ID|缺少 API Key|③ 代理与连通|连通正常|未探测（思考翻译当前关闭）|未探测（守护桥接离线）|连通异常|直连/无代理|系统代理|④ 排查指引|各项链路正常，展开英文思考块即可看到译文。|请先在终端运行下方自检命令确认守护进程在线，必要时通过已修补的快捷方式重启一次 Antigravity。|上游鉴权失败，请检查 API Key 是否正确、额度是否充足或是否具备目标模型权限。|上游或代理连接超时/不可达，请切换「自动检测 / 自定义 / 直连」并确认本地代理端口已放行。|请先完善 AI 渠道的 Base URL、模型 ID 与 API Key（本地 Ollama 可免密），或切至免费机翻。|若问题持续，请运行下方状态检查命令核验安装与守护状态，或重开 Antigravity 生效。|复制命令|已复制 ✓|当前会话或所选模型未向界面输出可展开的思考正文（仅显示状态耗时），因此无思考正文可译；工具步骤摘要与会话标题翻译仍正常工作。',
+    'zh-TW': '工作階段標題自動翻譯|僅在渲染層翻譯英文工作階段標題（預設關閉），不修改底層工作階段資料，自動略過時間戳/檔名/路徑，關閉後立即無損還原原文。|一鍵診斷|正在診斷…|① 守護橋接|線上|離線（背景守護行程未連線）|② 模式與設定|AI 潤飾|免費機翻|已關閉|管道設定完整|設定待補全|Base URL 無效|缺少模型 ID|缺少 API Key|③ 代理與連通|連線正常|未偵測（思考翻譯目前關閉）|未偵測（守護橋接離線）|連線異常|直連/無代理|系統代理|④ 排查指引|各項鏈路正常，展開英文思考區塊即可查看譯文。|請先在終端執行下方自檢指令確認守護行程在線，必要時透過已修補捷徑重開 Antigravity。|上游驗證失敗，請檢查 API Key 是否正確、額度充足或具備目標模型權限。|上游或代理連線逾時/不可達，請切換「自動偵測 / 自訂 / 直連」並確認本機代理埠已開啟。|請先補齊 AI 管道的 Base URL、模型 ID 與 API Key（本機 Ollama 可免密），或改用免費機翻。|若問題持續，請執行下方狀態檢查指令確認安裝與守護狀態，或重新啟動 Antigravity。|複製指令|已複製 ✓|目前工作階段或所選模型未向介面輸出可展開的思考正文（僅顯示狀態耗時），因此無思考正文可譯；工具步驟摘要與工作階段標題翻譯仍正常運作。',
+    en: 'Auto-Translate Conversation Titles|Translates English conversation titles in the render layer only (off by default); never modifies underlying session data, skips timestamps/paths/filenames, and restores raw titles when off.|Diagnose|Diagnosing…|1. Daemon Bridge|Online|Offline (daemon disconnected)|2. Mode & Profile|AI Polish|Machine|Off|Profile ready|Incomplete config|Invalid Base URL|Missing Model ID|Missing API Key|3. Proxy & Connectivity|Connected|Skipped (translator off)|Unavailable (bridge offline)|Unreachable|Direct / No proxy|OS Proxy|4. Troubleshooting|All checks passed. Expand an English thought block to see translation.|Run the status command below in a terminal to verify the daemon, then relaunch Antigravity via its patched shortcut.|Upstream authentication failed. Check your API key, quota, and model permissions.|Upstream or proxy timed out / unreachable. Switch Auto / Custom / Direct proxy mode and verify your local proxy port.|Fill in a valid Base URL, Model ID, and API Key (local Ollama can omit key), or switch to free Machine Translation.|Run the status command below to inspect installation & daemon health, or restart Antigravity.|Copy|Copied ✓|This conversation or selected model does not output expandable thought body text to the UI (only status/duration is shown), so there is no thought body to translate; tool step summary and conversation title translation still work normally.',
+    ja: '会話タイトルの自動翻訳|描画層のみで英語の会話タイトルを翻訳します（初期設定オフ）。会話データ本体は変更せず、時刻・ファイル名・パスを除外し、オフ時に原文へ即時復元します。|ワンクリック診断|診断中…|① デーモン接続|オンライン|オフライン（デーモン未接続）|② モードと設定|AI 翻訳|無料機械翻訳|オフ|設定完了|設定不足|Base URL 無効|モデル ID 未入力|API キー未入力|③ プロキシと接続性|接続正常|未検証（翻訳オフ）|検証不可（デーモン未接続）|接続異常|直接接続/プロキシなし|OS プロキシ|④ 対処ガイド|すべての診断が正常です。英語の思考ブロックを展開すると訳文が表示されます。|下の状態確認コマンドを端末で実行してデーモンを確認し、パッチ済みショートカットから Antigravity を再起動してください。|認証に失敗しました。API キー・残高・モデル権限を確認してください。|プロキシまたは上流接続がタイムアウト/到達不能です。「自動検出 / カスタム / 直接接続」を切り替えて確認してください。|有効な Base URL・モデル ID・API キー（ローカル Ollama は空欄可）を入力するか、無料機械翻訳へ切り替えてください。|問題が続く場合は下の状態確認コマンドを実行するか、Antigravity を再起動してください。|コピー|コピー済 ✓|現在の会話または選択中のモデルは展開可能な思考本文を画面に出力していないため（状態と所要時間のみ表示）、翻訳対象の思考本文がありません。ツール手順の要約と会話タイトルの翻訳は引き続き正常に動作します。',
+    ko: '대화 제목 자동 번역|렌더링 계층에서만 영어 대화 제목을 번역합니다(기본 꺼짐). 원본 세션 데이터를 변경하지 않으며, 타임스탬프·파일명·경로를 건너뛰고 끄면 즉시 복원합니다.|진단|진단 중…|1. 데몬 브리지|온라인|오프라인(데몬 연결 끊김)|2. 모드 및 설정|AI 다듬기|기계 번역|꺼짐|프로필 준비됨|설정 미완료|잘못된 Base URL|모델 ID 누락|API 키 누락|3. 프록시 및 연결|연결됨|건너뜀(번역 꺼짐)|확인 불가(브리지 오프라인)|연결 불가|직접 연결 / 프록시 없음|OS 프록시|4. 문제 해결|모든 검사를 통과했습니다. 영어 사고 블록을 펼치면 번역이 표시됩니다.|터미널에서 아래 상태 확인 명령을 실행해 데몬을 확인한 뒤 패치된 바로가기로 Antigravity를 재시작하세요.|상위 인증에 실패했습니다. API 키, 할당량 및 모델 권한을 확인하세요.|상위/프록시 연결 시간이 초과되었거나 도달할 수 없습니다. 자동/사용자/직접 프록시 모드를 전환하고 포트를 확인하세요.|유효한 Base URL, 모델 ID, API 키를 입력하거나 무료 기계 번역 모드로 전환하세요.|아래 상태 명령으로 설치 및 데몬 상태를 확인하거나 Antigravity를 재시작하세요.|복사|복사됨 ✓|현재 대화 또는 선택한 모델이 UI에 펼칠 수 있는 사고 본문을 출력하지 않아(상태 및 소요 시간만 표시) 번역할 사고 본문이 없습니다. 도구 단계 요약과 대화 제목 번역은 계속 정상 작동합니다.',
+    es: 'Traducir títulos automáticamente|Traduce títulos en inglés solo en la capa de vista (desactivado por defecto); nunca altera los datos de sesión y restaura el texto original al apagar.|Diagnosticar|Diagnosticando…|1. Puente del demonio|En línea|Desconectado|2. Modo y config.|Pulido IA|Automática|Desactivado|Perfil listo|Config. incompleta|Base URL inválida|Falta ID de modelo|Falta clave API|3. Proxy y conexión|Conectado|Omitido (traductor apagado)|No disponible (puente offline)|Inaccesible|Directo / Sin proxy|Proxy del SO|4. Solución|Todas las comprobaciones correctas. Expande un bloque de pensamiento en inglés para ver la traducción.|Ejecuta el comando de estado en una terminal para verificar el demonio y reinicia Antigravity.|Error de autenticación. Revisa tu clave API, cuota y permisos del modelo.|Tiempo de espera o proxy inaccesible. Cambia entre Auto / Personalizado / Directo y verifica el puerto.|Completa una Base URL, ID de modelo y clave API válidos o cambia al modo automático gratuito.|Ejecuta el comando de estado para verificar la instalación o reinicia Antigravity.|Copiar|Copiado ✓|Esta conversación o el modelo seleccionado no muestra texto desplegable de pensamiento en la interfaz (solo estado y duración), por lo que no hay texto de pensamiento para traducir; la traducción de resúmenes de herramientas y títulos sigue funcionando normalmente.',
+    fr: 'Traduction auto des titres|Traduit les titres anglais uniquement à l’affichage (désactivé par défaut) ; ne modifie jamais les données de session et restaure l’original à l’arrêt.|Diagnostiquer|Diagnostic…|1. Pont démon|En ligne|Hors ligne (démon déconnecté)|2. Mode et config.|Affinage IA|Automatique|Désactivé|Profil prêt|Config. incomplète|Base URL invalide|ID de modèle manquant|Clé API manquante|3. Proxy et réseau|Connecté|Ignoré (traducteur coupé)|Indisponible (pont hors ligne)|Inaccessible|Direct / Sans proxy|Proxy OS|4. Dépannage|Tous les tests ont réussi. Dépliez un bloc de réflexion en anglais pour voir la traduction.|Exécutez la commande d’état ci-dessous dans un terminal pour vérifier le démon, puis relancez Antigravity.|Échec d’authentification. Vérifiez votre clé API, votre quota et les droits du modèle.|Délai dépassé ou proxy inaccessible. Basculez Auto / Personnalisé / Direct et vérifiez votre port.|Renseignez Base URL, ID de modèle et clé API valides, ou passez en mode automatique gratuit.|Exécutez la commande d’état pour vérifier l’installation ou redémarrez Antigravity.|Copier|Copié ✓|Cette conversation ou le modèle sélectionné n’affiche pas de texte de réflexion dépliable dans l’interface (seuls l’état et la durée apparaissent) ; il n’y a donc aucun texte de réflexion à traduire. La traduction des résumés d’outils et des titres continue de fonctionner normalement.',
+    de: 'Gesprächstitel automatisch übersetzen|Übersetzt englische Titel nur in der Darstellung (standardmäßig aus); verändert keine Sitzungsdaten und stellt Originale beim Ausschalten wieder her.|Diagnose|Diagnose läuft…|1. Daemon-Bridge|Online|Offline (Daemon getrennt)|2. Modus & Config|KI-Feinschliff|Maschinell|Aus|Profil bereit|Unvollständig|Ungültige Base URL|Modell-ID fehlt|API-Schlüssel fehlt|3. Proxy & Verbindung|Verbunden|Übersprungen (Übersetzer aus)|Nicht verfügbar (Bridge offline)|Nicht erreichbar|Direkt / Kein Proxy|OS-Proxy|4. Fehlerbehebung|Alle Prüfungen bestanden. Englischen Denkblock aufklappen, um Übersetzungen zu sehen.|Führe den Statusbefehl unten im Terminal aus und starte Antigravity über die gepatchte Verknüpfung neu.|Upstream-Auth fehlgeschlagen. API-Schlüssel, Kontingent und Modellrechte prüfen.|Timeout oder Proxy nicht erreichbar. Auto / Benutzerdef. / Direkt wechseln und Port prüfen.|Gültige Base URL, Modell-ID und API-Schlüssel ergänzen oder auf kostenlose MT wechseln.|Statusbefehl zur Prüfung der Installation ausführen oder Antigravity neu starten.|Kopieren|Kopiert ✓|Diese Unterhaltung oder das gewählte Modell gibt keinen aufklappbaren Denktext in der Oberfläche aus (nur Status/Dauer sichtbar), sodass kein Denktext zum Übersetzen vorliegt; die Übersetzung von Tool-Schritt-Zusammenfassungen und Gesprächstiteln funktioniert weiterhin normal.',
+    tr: 'Sohbet Başlıklarını Otomatik Çevir|İngilizce sohbet başlıklarını yalnızca görünüm katmanında çevirir (varsayılan kapalı); oturum verilerini değiştirmez, zaman damgası/yol/dosya adlarını atlar ve kapatıldığında aslına döndürür.|Tanıla|Tanılanıyor…|1. Arka Plan Köprüsü|Çevrimiçi|Çevrimdışı (servis bağlı değil)|2. Mod ve Profil|YZ İyileştirme|Makine|Kapalı|Profil hazır|Eksik yapılandırma|Geçersiz Base URL|Model ID eksik|API Anahtarı eksik|3. Proxy ve Bağlantı|Bağlı|Atlandı (çevirmen kapalı)|Kullanılamıyor (köprü çevrimdışı)|Erişilemiyor|Doğrudan / Proxy yok|Sistem Proxy|4. Sorun Giderme|Tüm kontroller geçti. Çeviriyi görmek için İngilizce bir düşünce bloğunu genişletin.|Arka plan servisini doğrulamak için aşağıdaki durum komutunu terminalde çalıştırın, ardından yamalı kısayoldan Antigravity’yi yeniden başlatın.|Üst akış kimlik doğrulaması başarısız. API anahtarını, kotanızı ve model izinlerini kontrol edin.|Üst akış veya proxy zaman aşımına uğradı / erişilemiyor. Oto / Özel / Doğrudan proxy modunu değiştirip yerel proxy portunu doğrulayın.|Geçerli bir Base URL, Model ID ve API Anahtarı girin (yerel Ollama anahtar gerektirmeyebilir) veya ücretsiz Makine Çevirisi’ne geçin.|Kurulum ve servis durumunu incelemek için aşağıdaki durum komutunu çalıştırın veya Antigravity’yi yeniden başlatın.|Kopyala|Kopyalandı ✓|Bu sohbet veya seçili model arayüze genişletilebilir düşünce metni çıktısı vermediğinden (yalnızca durum/süre görünür) çevrilecek düşünce metni yoktur; araç adımı özetleri ve sohbet başlığı çevirisi normal şekilde çalışmaya devam eder.',
   };
   for (const [lk, row] of Object.entries(EXTRA_ROWS)) {
     if (!WORKBENCH_I18N[lk]) continue;
@@ -246,6 +246,32 @@
     }
   }
 
+  // @host-compat: 只读检测当前对话是否存在回复/工具节点但无 thinking-collapsible-trigger（Issue #184）
+  function probeConvThoughtBodyState(doc) {
+    const empty = { hasConv: false, hasActivity: false, triggerCount: 0, noThoughtBody: false };
+    if (!doc || typeof doc.querySelector !== 'function') return empty;
+    try {
+      const conv = doc.querySelector('[data-testid="conversation-view"]');
+      if (!conv || typeof conv.querySelector !== 'function') return empty;
+      const hasActivity = Boolean(
+        conv.querySelector('[data-testid="agent-response"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]')
+      );
+      if (!hasActivity) return { hasConv: true, hasActivity: false, triggerCount: 0, noThoughtBody: false };
+      const triggers =
+        typeof conv.querySelectorAll === 'function'
+          ? conv.querySelectorAll('button[data-testid="thinking-collapsible-trigger"]')
+          : null;
+      const triggerCount = triggers
+        ? triggers.length
+        : conv.querySelector('button[data-testid="thinking-collapsible-trigger"]')
+        ? 1
+        : 0;
+      return { hasConv: true, hasActivity: true, triggerCount, noThoughtBody: triggerCount === 0 };
+    } catch (_) {
+      return empty;
+    }
+  }
+
   function resolveThoughtApi() {
     if (typeof window !== 'undefined' && window.__agPrismThought) return window.__agPrismThought;
     return G.__agPrismThought || null;
@@ -350,17 +376,29 @@
       return WORKBENCH_I18N[code] || WORKBENCH_I18N.en;
     };
 
+    const css = (el, s) => {
+      if (el?.style) Object.assign(el.style, s);
+      return el;
+    };
+    const setVis = (el, show, disp = '') => {
+      el.hidden = !show;
+      if (el.style) el.style.display = show ? disp : 'none';
+    };
+    const mkBtn = (cls, tid, text) => {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.className = cls;
+      if (tid) b.setAttribute('data-testid', tid);
+      if (text !== undefined) b.textContent = text;
+      return b;
+    };
+
     const box = mkEl('div', 'ag-cs-thought-cfg-box');
     box.setAttribute('data-testid', 'prism-thought-ai-config');
     applyNoTranslateAttrs(box);
     box.hidden = modeFn() !== 'ai';
 
-    const sharedMountSlot = mkEl('div', '');
-    if (sharedMountSlot.style) {
-      sharedMountSlot.style.display = 'flex';
-      sharedMountSlot.style.flexDirection = 'column';
-      sharedMountSlot.style.gap = '10px';
-    }
+    const sharedMountSlot = css(mkEl('div', ''), { display: 'flex', flexDirection: 'column', gap: '10px' });
     box.appendChild(sharedMountSlot);
 
     const hostCfgView = resolveHostPrism()?.getState?.()?.cfg?.thoughtView;
@@ -411,76 +449,48 @@
     const normStyle = (r) => { const m = r === 'tech' ? 'technical' : r; return ['technical', 'concise', 'custom'].includes(m) ? m : null; };
 
     // -1) Usage Hint, Background Bridge Status Banner & One-Click Diagnostics Strip
-    const usageBanner = mkEl('div', 'ag-cs-thought-hint');
+    const usageBanner = css(mkEl('div', 'ag-cs-thought-hint'), {
+      display: 'flex', flexDirection: 'column', gap: '6px', padding: '7px 10px',
+      borderRadius: 'var(--ag-cs-r-md, 8px)',
+      border: '1px solid var(--ag-cs-border-1, rgba(128, 128, 128, 0.22))',
+      background: 'var(--ag-cs-pill-bg, rgba(128, 128, 128, 0.06))',
+    });
     usageBanner.setAttribute('data-testid', 'thought-usage-banner');
     applyNoTranslateAttrs(usageBanner);
-    if (usageBanner.style) {
-      usageBanner.style.display = 'flex';
-      usageBanner.style.flexDirection = 'column';
-      usageBanner.style.gap = '6px';
-      usageBanner.style.padding = '7px 10px';
-      usageBanner.style.borderRadius = 'var(--ag-cs-r-md, 8px)';
-      usageBanner.style.border = '1px solid var(--ag-cs-border-1, rgba(128, 128, 128, 0.22))';
-      usageBanner.style.background = 'var(--ag-cs-pill-bg, rgba(128, 128, 128, 0.06))';
-    }
-    const usageTopRow = mkEl('div', 'ag-cs-thought-bar');
-    if (usageTopRow.style) {
-      usageTopRow.style.alignItems = 'flex-start';
-      usageTopRow.style.gap = '8px';
-    }
+    const usageTopRow = css(mkEl('div', 'ag-cs-thought-bar'), { alignItems: 'flex-start', gap: '8px' });
     const usageHintEl = mkEl('p', 'ag-cs-thought-hint');
     usageHintEl.setAttribute('data-testid', 'thought-usage-hint');
     usageHintEl.textContent = ui.thoughtUsageHint || initialPack.usageHint;
 
-    const diagBtn = doc.createElement('button');
-    diagBtn.type = 'button';
-    diagBtn.className = 'ag-cs-thought-btn';
-    diagBtn.setAttribute('data-testid', 'thought-diagnose-btn');
-    if (diagBtn.style) diagBtn.style.flexShrink = '0';
-    diagBtn.textContent = ui.thoughtDiagBtn || initialPack.diagBtn;
-
+    const diagBtn = css(mkBtn('ag-cs-thought-btn', 'thought-diagnose-btn', ui.thoughtDiagBtn || initialPack.diagBtn), { flexShrink: '0' });
     usageTopRow.appendChild(usageHintEl);
     usageTopRow.appendChild(diagBtn);
 
-    const bridgeWarnEl = mkEl('p', 'ag-cs-thought-hint');
+    const bridgeWarnEl = css(mkEl('p', 'ag-cs-thought-hint'), { color: 'var(--warning, #D97706)', fontWeight: '500', opacity: '1' });
     bridgeWarnEl.setAttribute('data-testid', 'thought-bridge-warning');
     bridgeWarnEl.setAttribute('role', 'status');
-    if (bridgeWarnEl.style) {
-      bridgeWarnEl.style.color = 'var(--warning, #D97706)';
-      bridgeWarnEl.style.fontWeight = '500';
-      bridgeWarnEl.style.opacity = '1';
-    }
 
-    const diagPanel = mkEl('div', 'ag-cs-thought-diag-panel');
+    const noThoughtNoticeEl = css(mkEl('p', 'ag-cs-thought-hint'), { color: 'var(--warning, #D97706)', fontWeight: '500', opacity: '0.95' });
+    noThoughtNoticeEl.setAttribute('data-testid', 'thought-no-body-notice');
+    noThoughtNoticeEl.setAttribute('role', 'status');
+    setVis(noThoughtNoticeEl, false);
+
+    const diagPanel = css(mkEl('div', 'ag-cs-thought-diag-panel'), {
+      display: 'none', flexDirection: 'column', gap: '4px', paddingTop: '6px',
+      borderTop: '1px solid var(--ag-cs-border-1, rgba(128, 128, 128, 0.18))', fontSize: '11.5px',
+    });
     diagPanel.setAttribute('data-testid', 'thought-diagnose-panel');
     diagPanel.setAttribute('role', 'status');
     applyNoTranslateAttrs(diagPanel);
     diagPanel.hidden = true;
-    if (diagPanel.style) {
-      diagPanel.style.display = 'none';
-      diagPanel.style.flexDirection = 'column';
-      diagPanel.style.gap = '4px';
-      diagPanel.style.paddingTop = '6px';
-      diagPanel.style.borderTop = '1px solid var(--ag-cs-border-1, rgba(128, 128, 128, 0.18))';
-      diagPanel.style.fontSize = '11.5px';
-    }
 
     const mkDiagRow = (tid) => {
-      const row = mkEl('div', 'ag-cs-thought-diag-item');
+      const row = css(mkEl('div', 'ag-cs-thought-diag-item'), {
+        display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', lineHeight: '1.45',
+      });
       row.setAttribute('data-testid', tid);
       row.setAttribute('data-state', 'idle');
-      if (row.style) {
-        row.style.display = 'flex';
-        row.style.flexWrap = 'wrap';
-        row.style.alignItems = 'center';
-        row.style.gap = '6px';
-        row.style.lineHeight = '1.45';
-      }
-      const lbl = doc.createElement('span');
-      if (lbl.style) {
-        lbl.style.fontWeight = '600';
-        lbl.style.opacity = '0.88';
-      }
+      const lbl = css(doc.createElement('span'), { fontWeight: '600', opacity: '0.88' });
       const val = doc.createElement('span');
       row.appendChild(lbl);
       row.appendChild(val);
@@ -493,54 +503,29 @@
     const diagConnRow = mkDiagRow('thought-diag-connectivity');
     const diagRemedyRow = mkDiagRow('thought-diag-remedy');
 
-    const diagCmdWrap = mkEl('div', 'ag-cs-thought-diag-cmd-row');
+    const diagCmdWrap = css(mkEl('div', 'ag-cs-thought-diag-cmd-row'), {
+      display: 'none', alignItems: 'center', gap: '6px', marginTop: '2px',
+    });
     diagCmdWrap.setAttribute('data-testid', 'thought-diag-cmd-wrap');
     diagCmdWrap.hidden = true;
-    if (diagCmdWrap.style) {
-      diagCmdWrap.style.display = 'none';
-      diagCmdWrap.style.alignItems = 'center';
-      diagCmdWrap.style.gap = '6px';
-      diagCmdWrap.style.marginTop = '2px';
-    }
-    const diagCmdCode = doc.createElement('code');
+    const diagCmdCode = css(doc.createElement('code'), {
+      fontFamily: 'monospace', fontSize: '11px', padding: '2px 6px', borderRadius: '4px',
+      background: 'var(--ag-cs-pill-bg, rgba(128, 128, 128, 0.14))', userSelect: 'all',
+    });
     diagCmdCode.setAttribute('data-testid', 'thought-diag-cmd');
     diagCmdCode.textContent = 'node tools/install-plugin.cjs --status';
-    if (diagCmdCode.style) {
-      diagCmdCode.style.fontFamily = 'monospace';
-      diagCmdCode.style.fontSize = '11px';
-      diagCmdCode.style.padding = '2px 6px';
-      diagCmdCode.style.borderRadius = '4px';
-      diagCmdCode.style.background = 'var(--ag-cs-pill-bg, rgba(128, 128, 128, 0.14))';
-      diagCmdCode.style.userSelect = 'all';
-    }
-    const diagCopyBtn = doc.createElement('button');
-    diagCopyBtn.type = 'button';
-    diagCopyBtn.className = 'ag-cs-thought-btn';
-    diagCopyBtn.setAttribute('data-testid', 'thought-diag-copy-cmd');
-    diagCopyBtn.textContent = initialPack.diagCopyBtn;
-    if (diagCopyBtn.style) {
-      diagCopyBtn.style.fontSize = '10.5px';
-      diagCopyBtn.style.padding = '1px 6px';
-      diagCopyBtn.style.minHeight = '20px';
-    }
+    const diagCopyBtn = css(mkBtn('ag-cs-thought-btn', 'thought-diag-copy-cmd', initialPack.diagCopyBtn), {
+      fontSize: '10.5px', padding: '1px 6px', minHeight: '20px',
+    });
     diagCopyBtn.addEventListener('click', (ev) => {
-      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      ev?.stopPropagation?.();
       const cmd = diagCmdCode.textContent || 'node tools/install-plugin.cjs --status';
       const clip = typeof navigator !== 'undefined' && navigator.clipboard ? navigator.clipboard : G.navigator?.clipboard;
-      if (clip && typeof clip.writeText === 'function') {
-        void Promise.resolve()
-          .then(() => clip.writeText(cmd))
-          .catch(() => {});
-      }
-      const p = getPack();
-      guard(() => {
-        diagCopyBtn.textContent = p.diagCopied;
-      });
+      if (clip && typeof clip.writeText === 'function') void Promise.resolve().then(() => clip.writeText(cmd)).catch(() => {});
+      guard(() => { diagCopyBtn.textContent = getPack().diagCopied; });
       setTimeout(() => {
         if (diagCopyBtn.isConnected === false) return;
-        guard(() => {
-          diagCopyBtn.textContent = getPack().diagCopyBtn;
-        });
+        guard(() => { diagCopyBtn.textContent = getPack().diagCopyBtn; });
       }, 1600);
     });
     diagCmdWrap.appendChild(diagCmdCode);
@@ -549,6 +534,7 @@
 
     usageBanner.appendChild(usageTopRow);
     usageBanner.appendChild(bridgeWarnEl);
+    usageBanner.appendChild(noThoughtNoticeEl);
     usageBanner.appendChild(diagPanel);
     sharedMountSlot.appendChild(usageBanner);
 
@@ -558,13 +544,7 @@
       item.val.textContent = valueText;
       if (item.val.style) {
         item.val.style.color =
-          kind === 'ok'
-            ? 'var(--success, #50A37B)'
-            : kind === 'err'
-            ? 'var(--error, #E5534B)'
-            : kind === 'warn'
-            ? 'var(--warning, #D97706)'
-            : '';
+          kind === 'ok' ? 'var(--success, #50A37B)' : kind === 'err' ? 'var(--error, #E5534B)' : kind === 'warn' ? 'var(--warning, #D97706)' : '';
       }
     };
 
@@ -577,6 +557,22 @@
         )
         .slice(0, 160);
 
+    const mkDiagFail = (mode, online, reason, err, extra) => ({
+      ok: false,
+      bridgeOnline: online,
+      mode,
+      proxyMode: state.proxyMode,
+      effectiveProxy: '',
+      osProxyDetected: '',
+      profileReady: false,
+      profileIssues: [],
+      connectivity: { ok: false, latencyMs: 0, reason, ...(err ? { error: err } : {}) },
+      translateToolSummaries: Boolean(state.translateToolSummaries),
+      translateTitles: Boolean(state.translateTitles),
+      suggestedCommands: ['node tools/install-plugin.cjs --status'],
+      ...extra,
+    });
+
     const renderDiagnostics = () => {
       const pack = getPack();
       guard(() => {
@@ -585,54 +581,27 @@
         diagCopyBtn.textContent = pack.diagCopyBtn;
         const d = state.lastDiag;
         if (!d) {
-          diagPanel.hidden = true;
-          if (diagPanel.style) diagPanel.style.display = 'none';
+          setVis(diagPanel, false, 'flex');
           return;
         }
-        diagPanel.hidden = false;
-        if (diagPanel.style) diagPanel.style.display = 'flex';
+        setVis(diagPanel, true, 'flex');
 
         const bridgeOnline = d.bridgeOnline === true;
-        setDiagItemState(
-          diagBridgeRow,
-          bridgeOnline ? 'ok' : 'err',
-          pack.diagBridgeLbl,
-          bridgeOnline ? `✓ ${pack.diagBridgeOnline}` : `✕ ${pack.diagBridgeOffline}`
-        );
+        setDiagItemState(diagBridgeRow, bridgeOnline ? 'ok' : 'err', pack.diagBridgeLbl, bridgeOnline ? `✓ ${pack.diagBridgeOnline}` : `✕ ${pack.diagBridgeOffline}`);
 
-        const modeName =
-          d.mode === 'ai' ? pack.diagModeAi : d.mode === 'machine' ? pack.diagModeMachine : pack.diagModeOff;
+        const modeName = d.mode === 'ai' ? pack.diagModeAi : d.mode === 'machine' ? pack.diagModeMachine : pack.diagModeOff;
         const issueLabels = Array.isArray(d.profileIssues)
-          ? d.profileIssues.map((code) =>
-              code === 'invalid_base_url'
-                ? pack.diagIssueUrl
-                : code === 'missing_model'
-                ? pack.diagIssueModel
-                : code === 'missing_api_key'
-                ? pack.diagIssueKey
-                : code
-            )
+          ? d.profileIssues.map((code) => (code === 'invalid_base_url' ? pack.diagIssueUrl : code === 'missing_model' ? pack.diagIssueModel : code === 'missing_api_key' ? pack.diagIssueKey : code))
           : [];
         const profileOk = d.mode === 'ai' ? Boolean(d.profileReady) : d.mode !== 'off';
-        const profileText =
-          d.mode === 'ai'
-            ? `${modeName} · ${d.profileReady ? `✓ ${pack.diagProfileOk}` : `✕ ${pack.diagProfileMissing} (${issueLabels.join(', ')})`}`
-            : modeName;
-        setDiagItemState(
-          diagProfileRow,
-          d.mode === 'off' ? 'warn' : profileOk ? 'ok' : 'err',
-          pack.diagProfileLbl,
-          profileText
-        );
+        const profileText = d.mode === 'ai' ? `${modeName} · ${d.profileReady ? `✓ ${pack.diagProfileOk}` : `✕ ${pack.diagProfileMissing} (${issueLabels.join(', ')})`}` : modeName;
+        setDiagItemState(diagProfileRow, d.mode === 'off' ? 'warn' : profileOk ? 'ok' : 'err', pack.diagProfileLbl, profileText);
 
         const conn = d.connectivity || {};
         const proxyParts = [];
         if (d.proxyMode) proxyParts.push(d.proxyMode);
-        if (d.effectiveProxy) proxyParts.push(redactUiDiagText(d.effectiveProxy));
-        else proxyParts.push(pack.diagProxyNone);
-        if (d.osProxyDetected && d.osProxyDetected !== d.effectiveProxy) {
-          proxyParts.push(`${pack.diagProxyOs}: ${redactUiDiagText(d.osProxyDetected)}`);
-        }
+        proxyParts.push(d.effectiveProxy ? redactUiDiagText(d.effectiveProxy) : pack.diagProxyNone);
+        if (d.osProxyDetected && d.osProxyDetected !== d.effectiveProxy) proxyParts.push(`${pack.diagProxyOs}: ${redactUiDiagText(d.osProxyDetected)}`);
         const proxyPrefix = proxyParts.length ? `[${proxyParts.join(' · ')}] ` : '';
         let connKind = 'idle';
         let connVal = '';
@@ -653,41 +622,35 @@
         }
         setDiagItemState(diagConnRow, connKind, pack.diagConnLbl, connVal);
 
+        const noThoughtBody = d.thoughtBodyProbe ? Boolean(d.thoughtBodyProbe.noThoughtBody) : probeConvThoughtBodyState(doc).noThoughtBody;
+        diagPanel.setAttribute('data-thought-body-missing', noThoughtBody ? '1' : '0');
         const hasIssue = !bridgeOnline || d.mode === 'off' || (d.mode === 'ai' && !d.profileReady) || (conn && !conn.ok);
-        let remedyMsg = pack.diagHealthy;
+        let remedyMsg = noThoughtBody ? pack.noThoughtBodyHint : pack.diagHealthy;
         if (!bridgeOnline) remedyMsg = pack.diagRemedyOffline;
         else if (d.mode === 'ai' && !d.profileReady) remedyMsg = pack.diagRemedyProfile;
         else if (conn && !conn.ok && conn.reason === 'auth_error') remedyMsg = pack.diagRemedyAuth;
-        else if (
-          conn &&
-          !conn.ok &&
-          (conn.reason === 'timeout' || conn.reason === 'proxy_error' || conn.reason === 'network_error' || conn.reason === 'invalid_proxy')
-        ) {
-          remedyMsg = pack.diagRemedyProxy;
-        } else if (hasIssue) {
-          remedyMsg = pack.diagRemedyGeneral;
-        }
-        setDiagItemState(diagRemedyRow, hasIssue ? 'warn' : 'ok', pack.diagRemedyLbl, remedyMsg);
+        else if (conn && !conn.ok && ['timeout', 'proxy_error', 'network_error', 'invalid_proxy'].includes(conn.reason)) remedyMsg = pack.diagRemedyProxy;
+        else if (hasIssue) remedyMsg = pack.diagRemedyGeneral;
+        setDiagItemState(diagRemedyRow, hasIssue || noThoughtBody ? 'warn' : 'ok', pack.diagRemedyLbl, remedyMsg);
 
-        const cmdText =
-          Array.isArray(d.suggestedCommands) && d.suggestedCommands[0]
-            ? String(d.suggestedCommands[0])
-            : 'node tools/install-plugin.cjs --status';
+        const cmdText = Array.isArray(d.suggestedCommands) && d.suggestedCommands[0] ? String(d.suggestedCommands[0]) : 'node tools/install-plugin.cjs --status';
         diagCmdCode.textContent = cmdText;
-        diagCmdWrap.hidden = !hasIssue;
-        if (diagCmdWrap.style) diagCmdWrap.style.display = hasIssue ? 'flex' : 'none';
+        setVis(diagCmdWrap, hasIssue, 'flex');
       });
     };
 
     const syncUsageBanner = () => {
       const pack = getPack();
       const offline = !hasThoughtBridge();
+      const bodyProbe = probeConvThoughtBodyState(doc);
       guard(() => {
         usageHintEl.textContent = ui.thoughtUsageHint || pack.usageHint;
         usageBanner.setAttribute('data-bridge-state', offline ? 'offline' : 'online');
+        usageBanner.setAttribute('data-thought-body-state', bodyProbe.noThoughtBody ? 'missing' : 'available');
         bridgeWarnEl.textContent = offline ? ui.thoughtBridgeOfflineHint || pack.bridgeOfflineHint : '';
-        bridgeWarnEl.hidden = !offline;
-        if (bridgeWarnEl.style) bridgeWarnEl.style.display = offline ? '' : 'none';
+        setVis(bridgeWarnEl, offline);
+        noThoughtNoticeEl.textContent = bodyProbe.noThoughtBody ? pack.noThoughtBodyHint : '';
+        setVis(noThoughtNoticeEl, bodyProbe.noThoughtBody);
       });
       renderDiagnostics();
     };
@@ -695,6 +658,8 @@
     const runDiagnostics = () => {
       if (state.diagnosing) return Promise.resolve(state.lastDiag);
       const curMode = modeFn() || 'off';
+      const bodyProbe = probeConvThoughtBodyState(doc);
+      const bodyMeta = { thoughtBodyMissing: bodyProbe.noThoughtBody, thoughtBodyProbe: bodyProbe };
       if (!hasThoughtBridge()) {
         syncFormIntoProfile();
         const cur = getActiveProfile();
@@ -702,20 +667,7 @@
         if (!cur?.baseUrl) issues.push('invalid_base_url');
         if (!cur?.model) issues.push('missing_model');
         if (!cur?.hasApiKey && !cur?.draftKey && !isLocalKeylessUrl(cur?.baseUrl)) issues.push('missing_api_key');
-        state.lastDiag = {
-          ok: false,
-          bridgeOnline: false,
-          mode: curMode,
-          proxyMode: state.proxyMode,
-          effectiveProxy: '',
-          osProxyDetected: '',
-          profileReady: issues.length === 0,
-          profileIssues: issues,
-          connectivity: { ok: false, latencyMs: 0, reason: 'bridge_offline' },
-          translateToolSummaries: Boolean(state.translateToolSummaries),
-          translateTitles: Boolean(state.translateTitles),
-          suggestedCommands: ['node tools/install-plugin.cjs --status'],
-        };
+        state.lastDiag = mkDiagFail(curMode, false, 'bridge_offline', '', { profileReady: issues.length === 0, profileIssues: issues, ...bodyMeta });
         syncUsageBanner();
         return Promise.resolve(state.lastDiag);
       }
@@ -726,12 +678,8 @@
         let tm = null;
         return Promise.race([
           ensureConfigLoaded().catch(() => {}),
-          new Promise((resolve) => {
-            tm = setTimeout(resolve, 1500);
-          }),
-        ]).finally(() => {
-          if (tm) clearTimeout(tm);
-        });
+          new Promise((resolve) => { tm = setTimeout(resolve, 1500); }),
+        ]).finally(() => { if (tm) clearTimeout(tm); });
       };
       return waitLoad()
         .then(() => {
@@ -739,12 +687,10 @@
           if (state.loaded) {
             syncFormIntoProfile();
             const cur = getActiveProfile();
-            reqPayload.profileId = cur?.id;
-            reqPayload.baseUrl = cur?.baseUrl;
-            reqPayload.model = cur?.model;
-            reqPayload.apiKey = cur?.draftKey || '';
-            reqPayload.proxyMode = state.proxyMode;
-            reqPayload.customProxyUrl = state.proxyMode === 'custom' ? String(state.customProxyUrl || '').trim() : '';
+            Object.assign(reqPayload, {
+              profileId: cur?.id, baseUrl: cur?.baseUrl, model: cur?.model, apiKey: cur?.draftKey || '',
+              proxyMode: state.proxyMode, customProxyUrl: state.proxyMode === 'custom' ? String(state.customProxyUrl || '').trim() : '',
+            });
           }
           const api = resolveThoughtApi();
           const rpcCall = resolveThoughtRpcCall();
@@ -753,51 +699,16 @@
           return { ok: false, offline: true };
         })
         .then((res) => {
-          if (res && res.ok) {
-            state.lastDiag = { ...res, bridgeOnline: true };
-          } else {
-            state.lastDiag = {
-              ok: false,
-              bridgeOnline: !res?.offline,
-              mode: curMode,
-              proxyMode: state.proxyMode,
-              effectiveProxy: '',
-              osProxyDetected: '',
-              profileReady: false,
-              profileIssues: [],
-              connectivity: {
-                ok: false,
-                latencyMs: 0,
-                reason: res?.offline ? 'bridge_offline' : 'diagnose_failed',
-                error: redactUiDiagText(res?.error || ''),
-              },
-              translateToolSummaries: Boolean(state.translateToolSummaries),
-              translateTitles: Boolean(state.translateTitles),
-              suggestedCommands: ['node tools/install-plugin.cjs --status'],
-            };
-          }
+          const latestProbe = probeConvThoughtBodyState(doc);
+          const latestMeta = { thoughtBodyMissing: latestProbe.noThoughtBody, thoughtBodyProbe: latestProbe };
+          state.lastDiag = res && res.ok
+            ? { ...res, bridgeOnline: true, ...latestMeta }
+            : mkDiagFail(curMode, !res?.offline, res?.offline ? 'bridge_offline' : 'diagnose_failed', redactUiDiagText(res?.error || ''), latestMeta);
           return state.lastDiag;
         })
         .catch((err) => {
-          state.lastDiag = {
-            ok: false,
-            bridgeOnline: hasThoughtBridge(),
-            mode: curMode,
-            proxyMode: state.proxyMode,
-            effectiveProxy: '',
-            osProxyDetected: '',
-            profileReady: false,
-            profileIssues: [],
-            connectivity: {
-              ok: false,
-              latencyMs: 0,
-              reason: 'diagnose_failed',
-              error: redactUiDiagText(err?.message || String(err)),
-            },
-            translateToolSummaries: Boolean(state.translateToolSummaries),
-            translateTitles: Boolean(state.translateTitles),
-            suggestedCommands: ['node tools/install-plugin.cjs --status'],
-          };
+          const latestProbe = probeConvThoughtBodyState(doc);
+          state.lastDiag = mkDiagFail(curMode, hasThoughtBridge(), 'diagnose_failed', redactUiDiagText(err?.message || String(err)), { thoughtBodyMissing: latestProbe.noThoughtBody, thoughtBodyProbe: latestProbe });
           return state.lastDiag;
         })
         .finally(() => {
@@ -807,7 +718,7 @@
     };
 
     diagBtn.addEventListener('click', (ev) => {
-      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      ev?.stopPropagation?.();
       void runDiagnostics();
     });
 
@@ -879,13 +790,9 @@
     const toolSumBar = mkEl('div', 'ag-cs-thought-bar');
     const toolSumLbl = mkEl('span', 'ag-cs-thought-label');
     toolSumLbl.textContent = ui.thoughtToolSumLabel || initialPack.toolSumLabel;
-    const toolSumBtn = doc.createElement('button');
-    toolSumBtn.type = 'button';
-    toolSumBtn.className = 'ag-cs-thought-btn';
+    const toolSumBtn = mkBtn('ag-cs-thought-btn', 'thought-tool-summaries-toggle', initialPack.toolSumOff);
     toolSumBtn.setAttribute('role', 'switch');
     toolSumBtn.setAttribute('aria-checked', 'false');
-    toolSumBtn.setAttribute('data-testid', 'thought-tool-summaries-toggle');
-    toolSumBtn.textContent = initialPack.toolSumOff;
     const toolSumDesc = mkEl('p', 'ag-cs-thought-hint');
     toolSumDesc.setAttribute('data-testid', 'thought-tool-summaries-desc');
     toolSumDesc.textContent = ui.thoughtToolSumDesc || initialPack.toolSumDesc;
@@ -905,18 +812,14 @@
     };
 
     toolSumBtn.addEventListener('click', (ev) => {
-      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      ev?.stopPropagation?.();
       const next = !state.translateToolSummaries;
       state.translateToolSummaries = next;
       state.dirtyToolSum = true;
       syncToolSumUi();
       const api = resolveThoughtApi();
-      if (api && typeof api.setTranslateToolSummaries === 'function') {
-        api.setTranslateToolSummaries(next, { persistDaemon: false });
-      }
-      if (api && typeof api.saveConfig === 'function' && !state.busy) {
-        void api.saveConfig({ translateToolSummaries: next }).catch(() => {});
-      }
+      api?.setTranslateToolSummaries?.(next, { persistDaemon: false });
+      if (api && typeof api.saveConfig === 'function' && !state.busy) void api.saveConfig({ translateToolSummaries: next }).catch(() => {});
     });
 
     toolSumBar.appendChild(toolSumLbl);
@@ -932,13 +835,9 @@
     const titlesBar = mkEl('div', 'ag-cs-thought-bar');
     const titlesLbl = mkEl('span', 'ag-cs-thought-label');
     titlesLbl.textContent = ui.thoughtTitlesLabel || initialPack.titlesLabel;
-    const titlesBtn = doc.createElement('button');
-    titlesBtn.type = 'button';
-    titlesBtn.className = 'ag-cs-thought-btn';
+    const titlesBtn = mkBtn('ag-cs-thought-btn', 'thought-titles-toggle', initialPack.toolSumOff);
     titlesBtn.setAttribute('role', 'switch');
     titlesBtn.setAttribute('aria-checked', 'false');
-    titlesBtn.setAttribute('data-testid', 'thought-titles-toggle');
-    titlesBtn.textContent = initialPack.toolSumOff;
     const titlesDesc = mkEl('p', 'ag-cs-thought-hint');
     titlesDesc.setAttribute('data-testid', 'thought-titles-desc');
     titlesDesc.textContent = ui.thoughtTitlesDesc || initialPack.titlesDesc;
@@ -958,18 +857,14 @@
     };
 
     titlesBtn.addEventListener('click', (ev) => {
-      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      ev?.stopPropagation?.();
       const next = !state.translateTitles;
       state.translateTitles = next;
       state.dirtyTitles = true;
       syncTitlesUi();
       const api = resolveThoughtApi();
-      if (api && typeof api.setTranslateTitles === 'function') {
-        api.setTranslateTitles(next, { persistDaemon: false });
-      }
-      if (api && typeof api.saveConfig === 'function' && !state.busy) {
-        void api.saveConfig({ translateTitles: next }).catch(() => {});
-      }
+      api?.setTranslateTitles?.(next, { persistDaemon: false });
+      if (api && typeof api.saveConfig === 'function' && !state.busy) void api.saveConfig({ translateTitles: next }).catch(() => {});
     });
 
     titlesBar.appendChild(titlesLbl);
@@ -984,19 +879,12 @@
     const proxyHeaderBar = mkEl('div', 'ag-cs-thought-bar');
     const proxyLbl = mkEl('span', 'ag-cs-thought-label');
     proxyLbl.textContent = ui.thoughtProxyLabel || initialPack.proxyLabel;
-    const proxyModeGrp = mkEl(
-      'div',
-      'inline-flex items-center rounded-lg border border-border bg-secondary/20 p-0.5 gap-0.5 select-none min-h-8'
-    );
+    const proxyModeGrp = mkEl('div', 'inline-flex items-center rounded-lg border border-border bg-secondary/20 p-0.5 gap-0.5 select-none min-h-8');
     proxyModeGrp.setAttribute('role', 'group');
     proxyModeGrp.setAttribute('data-testid', 'thought-proxy-mode-group');
 
     const proxyModeBtns = new Map();
-    const getProxyModeLabel = (mid, pack) => {
-      if (mid === 'custom') return pack.proxyModeCustom;
-      if (mid === 'direct') return pack.proxyModeDirect;
-      return pack.proxyModeAuto;
-    };
+    const getProxyModeLabel = (mid, pack) => (mid === 'custom' ? pack.proxyModeCustom : mid === 'direct' ? pack.proxyModeDirect : pack.proxyModeAuto);
 
     const proxyInputRow = mkEl('div', 'ag-cs-thought-input-row');
     const proxyInput = doc.createElement('input');
@@ -1006,13 +894,8 @@
     proxyInput.setAttribute('data-testid', 'thought-custom-proxy-url');
     proxyInput.placeholder = 'http://127.0.0.1:7890 | socks5://127.0.0.1:1080';
 
-    const clearProxyBtn = doc.createElement('button');
-    clearProxyBtn.type = 'button';
-    clearProxyBtn.className = 'ag-cs-thought-btn';
-    clearProxyBtn.setAttribute('data-testid', 'thought-clear-proxy-btn');
-    clearProxyBtn.textContent = initialPack.proxyClearBtn;
-    clearProxyBtn.hidden = true;
-    if (clearProxyBtn.style) clearProxyBtn.style.display = 'none';
+    const clearProxyBtn = mkBtn('ag-cs-thought-btn', 'thought-clear-proxy-btn', initialPack.proxyClearBtn);
+    setVis(clearProxyBtn, false);
 
     const proxyHintEl = mkEl('p', 'ag-cs-thought-hint');
     proxyHintEl.setAttribute('data-testid', 'thought-custom-proxy-hint');
@@ -1034,38 +917,33 @@
         if (proxyInput.value !== state.customProxyUrl) proxyInput.value = state.customProxyUrl;
         const isDirect = state.proxyMode === 'direct';
         proxyInput.disabled = isDirect;
-        const showClear = Boolean(rawVal && !isDirect);
-        clearProxyBtn.hidden = !showClear;
-        if (clearProxyBtn.style) clearProxyBtn.style.display = showClear ? '' : 'none';
+        setVis(clearProxyBtn, Boolean(rawVal && !isDirect));
 
         if (isDirect) {
           proxyHintEl.setAttribute('data-state', 'idle');
           proxyHintEl.textContent = pack.proxyHintDirect;
-          if (proxyHintEl.style) proxyHintEl.style.color = '';
+          css(proxyHintEl, { color: '' });
         } else if (state.proxyMode === 'auto' || !rawVal) {
           proxyHintEl.setAttribute('data-state', 'idle');
           proxyHintEl.textContent = pack.proxyHintAuto;
-          if (proxyHintEl.style) proxyHintEl.style.color = '';
+          css(proxyHintEl, { color: '' });
         } else if (check.ok) {
           proxyHintEl.setAttribute('data-state', 'ok');
           proxyHintEl.textContent = check.savedAuth || state.hasProxyCredentials ? pack.proxyHintSavedAuth : pack.proxyHintValid;
-          if (proxyHintEl.style) proxyHintEl.style.color = 'var(--success, #50A37B)';
+          css(proxyHintEl, { color: 'var(--success, #50A37B)' });
         } else {
           proxyHintEl.setAttribute('data-state', 'err');
           proxyHintEl.textContent = pack.proxyHintInvalid;
-          if (proxyHintEl.style) proxyHintEl.style.color = 'var(--error, #E5534B)';
+          css(proxyHintEl, { color: 'var(--error, #E5534B)' });
         }
       });
     };
 
     for (const mid of ['auto', 'custom', 'direct']) {
-      const pb = doc.createElement('button');
-      pb.type = 'button';
-      pb.className = btnClass;
-      pb.textContent = getProxyModeLabel(mid, initialPack);
+      const pb = mkBtn(btnClass, null, getProxyModeLabel(mid, initialPack));
       pb.setAttribute('data-proxy-mode', mid);
       pb.addEventListener('click', (ev) => {
-        if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+        ev?.stopPropagation?.();
         state.proxyMode = mid;
         syncProxyUi();
       });
@@ -1075,17 +953,13 @@
 
     proxyInput.addEventListener('input', () => {
       state.customProxyUrl = proxyInput.value;
-      if (state.customProxyUrl.trim() && state.proxyMode !== 'custom') {
-        state.proxyMode = 'custom';
-      }
-      if (state.customProxyUrl.trim() !== state.savedMaskedProxy) {
-        state.hasProxyCredentials = false;
-      }
+      if (state.customProxyUrl.trim() && state.proxyMode !== 'custom') state.proxyMode = 'custom';
+      if (state.customProxyUrl.trim() !== state.savedMaskedProxy) state.hasProxyCredentials = false;
       syncProxyUi();
     });
 
     clearProxyBtn.addEventListener('click', (ev) => {
-      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      ev?.stopPropagation?.();
       state.customProxyUrl = '';
       state.savedMaskedProxy = '';
       state.hasProxyCredentials = false;
@@ -1213,19 +1087,10 @@
 
     const keyRightWrap = mkEl('span', 'inline-flex items-center gap-1.5');
     const keyMetaBadge = mkEl('span', 'text-[11px] opacity-80');
-    const clearKeyBtn = doc.createElement('button');
-    clearKeyBtn.type = 'button';
-    clearKeyBtn.className = 'ag-cs-thought-btn';
-    clearKeyBtn.setAttribute('data-testid', 'thought-clear-key-btn');
+    const clearKeyBtn = css(mkBtn('ag-cs-thought-btn', 'thought-clear-key-btn', initialPack.clearKeyBtn), {
+      display: 'none', fontSize: '10.5px', padding: '0 5px', minHeight: '18px', lineHeight: '16px',
+    });
     clearKeyBtn.hidden = true;
-    if (clearKeyBtn.style) {
-      clearKeyBtn.style.display = 'none';
-      clearKeyBtn.style.fontSize = '10.5px';
-      clearKeyBtn.style.padding = '0 5px';
-      clearKeyBtn.style.minHeight = '18px';
-      clearKeyBtn.style.lineHeight = '16px';
-    }
-    clearKeyBtn.textContent = initialPack.clearKeyBtn;
     keyRightWrap.appendChild(keyMetaBadge);
     keyRightWrap.appendChild(clearKeyBtn);
 
@@ -1245,11 +1110,7 @@
     modelInput.setAttribute('data-testid', 'thought-model-input');
     modelInput.placeholder = 'gpt-4o-mini';
 
-    const fetchModelsBtn = doc.createElement('button');
-    fetchModelsBtn.type = 'button';
-    fetchModelsBtn.className = 'ag-cs-thought-btn';
-    fetchModelsBtn.setAttribute('data-testid', 'thought-fetch-models-btn');
-    fetchModelsBtn.textContent = ui.thoughtFetchModelsBtn || initialPack.fetchModels;
+    const fetchModelsBtn = mkBtn('ag-cs-thought-btn', 'thought-fetch-models-btn', ui.thoughtFetchModelsBtn || initialPack.fetchModels);
     modelRow.appendChild(modelInput);
     modelRow.appendChild(fetchModelsBtn);
 
@@ -1277,33 +1138,15 @@
     const actRow = mkEl('div', 'ag-cs-thought-actions');
     const btnGrp = mkEl('div', 'ag-cs-thought-btn-group');
 
-    const saveBtn = doc.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.className = 'ag-cs-thought-btn';
+    const saveBtn = mkBtn('ag-cs-thought-btn', 'thought-save-btn', ui.thoughtSaveBtn || initialPack.saveBtn);
     saveBtn.setAttribute('data-primary', '1');
-    saveBtn.setAttribute('data-testid', 'thought-save-btn');
-    saveBtn.textContent = ui.thoughtSaveBtn || initialPack.saveBtn;
+    const testBtn = mkBtn('ag-cs-thought-btn', 'thought-test-btn', ui.thoughtTestBtn || initialPack.testBtn);
+    const clearCacheBtn = mkBtn('ag-cs-thought-btn', 'thought-clear-cache-btn', ui.thoughtClearCacheBtn || initialPack.clearCacheBtn);
 
-    const testBtn = doc.createElement('button');
-    testBtn.type = 'button';
-    testBtn.className = 'ag-cs-thought-btn';
-    testBtn.setAttribute('data-testid', 'thought-test-btn');
-    testBtn.textContent = ui.thoughtTestBtn || initialPack.testBtn;
-
-    const clearCacheBtn = doc.createElement('button');
-    clearCacheBtn.type = 'button';
-    clearCacheBtn.className = 'ag-cs-thought-btn';
-    clearCacheBtn.setAttribute('data-testid', 'thought-clear-cache-btn');
-    clearCacheBtn.textContent = ui.thoughtClearCacheBtn || initialPack.clearCacheBtn;
-
-    const cacheStatsBadge = mkEl('span', 'ag-cs-thought-cache-badge');
+    const cacheStatsBadge = css(mkEl('span', 'ag-cs-thought-cache-badge'), {
+      fontSize: '11px', opacity: '0.75', alignSelf: 'center', padding: '0 4px',
+    });
     cacheStatsBadge.setAttribute('data-testid', 'thought-cache-stats');
-    if (cacheStatsBadge.style) {
-      cacheStatsBadge.style.fontSize = '11px';
-      cacheStatsBadge.style.opacity = '0.75';
-      cacheStatsBadge.style.alignSelf = 'center';
-      cacheStatsBadge.style.padding = '0 4px';
-    }
     cacheStatsBadge.textContent = initialPack.cacheBadge(0);
 
     btnGrp.appendChild(saveBtn);
@@ -1438,12 +1281,9 @@
       guard(() => {
         while (profPills.firstChild) profPills.removeChild(profPills.firstChild);
         for (const p of state.profiles) {
-          const chip = doc.createElement('button');
-          chip.type = 'button';
-          chip.className = 'ag-cs-thought-prof-chip';
+          const chip = mkBtn('ag-cs-thought-prof-chip', null, p.name || p.id);
           chip.setAttribute('data-profile-id', p.id);
           chip.setAttribute('data-active', p.id === state.activeProfileId ? '1' : '0');
-          chip.textContent = p.name || p.id;
           chip.addEventListener('click', (ev) => {
             ev?.stopPropagation?.();
             syncFormIntoProfile();
@@ -1455,11 +1295,7 @@
           profPills.appendChild(chip);
         }
 
-        const addBtn = doc.createElement('button');
-        addBtn.type = 'button';
-        addBtn.className = 'ag-cs-thought-btn';
-        addBtn.setAttribute('data-testid', 'thought-add-profile-btn');
-        addBtn.textContent = ui.thoughtAddProfileBtn || pack.addProfile;
+        const addBtn = mkBtn('ag-cs-thought-btn', 'thought-add-profile-btn', ui.thoughtAddProfileBtn || pack.addProfile);
         addBtn.addEventListener('click', (ev) => {
           ev?.stopPropagation?.();
           syncFormIntoProfile();
@@ -1467,13 +1303,8 @@
           const nextNum = state.profiles.length + 1;
           const newId = `prof_${Date.now().toString(36)}_${nextNum}`;
           state.profiles.push({
-            id: newId,
-            name: `${curPack.customProfPrefix} ${nextNum}`,
-            baseUrl: 'https://api.openai.com/v1',
-            model: 'gpt-4o-mini',
-            hasApiKey: false,
-            maskedKey: '',
-            draftKey: '',
+            id: newId, name: `${curPack.customProfPrefix} ${nextNum}`, baseUrl: 'https://api.openai.com/v1',
+            model: 'gpt-4o-mini', hasApiKey: false, maskedKey: '', draftKey: '',
           });
           state.activeProfileId = newId;
           state.fetchedModels = [];
@@ -1483,12 +1314,8 @@
         profPills.appendChild(addBtn);
 
         if (state.profiles.length > 1) {
-          const delBtn = doc.createElement('button');
-          delBtn.type = 'button';
-          delBtn.className = 'ag-cs-thought-btn';
+          const delBtn = mkBtn('ag-cs-thought-btn', 'thought-del-profile-btn', ui.thoughtDelProfileBtn || pack.delProfile);
           delBtn.setAttribute('data-danger', '1');
-          delBtn.setAttribute('data-testid', 'thought-del-profile-btn');
-          delBtn.textContent = ui.thoughtDelProfileBtn || pack.delProfile;
           delBtn.addEventListener('click', (ev) => {
             ev?.stopPropagation?.();
             if (state.profiles.length <= 1) return;
@@ -1984,5 +1811,5 @@
     };
   }
 
-  G.__agPrismThoughtSettingsUi = { createThoughtAiConfigBox, isLocalKeylessUrl, validateCustomProxyInput };
+  G.__agPrismThoughtSettingsUi = { createThoughtAiConfigBox, isLocalKeylessUrl, validateCustomProxyInput, probeConvThoughtBodyState };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -1,5 +1,5 @@
 // Modified by Yaniuan on 2026-11-28: add the downstream Prompt Enhancer module.
-// Obsidian Prism - Channel 17 Prompt Enhancer client runtime.
+// Obsidian Prism - Channel 22 Prompt Enhancer client runtime.
 // The module is inert until the user enables it in Beta settings.
 (function (root) {
   'use strict';
@@ -294,6 +294,7 @@
     return rounds.slice(-limit).flatMap((r) => [{ role: 'user', text: trimContext(r.u) }, { role: 'assistant', text: trimContext(r.a) }]);
   }
 
+  const sa = (el, k, v) => el.setAttribute(k, v);
   function injectStyle(doc) {
     if (doc.getElementById?.(STYLE_ID)) return;
     const style = doc.createElement('style');
@@ -306,8 +307,8 @@
     const btn = doc.createElement('button');
     btn.type = 'button';
     btn.className = 'ag-prism-prompt-enhancer-btn';
-    btn.setAttribute('data-testid', RESTORE_TESTID);
-    btn.setAttribute('aria-label', labels.restore);
+    sa(btn, 'data-testid', RESTORE_TESTID);
+    sa(btn, 'aria-label', labels.restore);
     btn.textContent = labels.restore;
     btn.hidden = true;
     return btn;
@@ -317,20 +318,13 @@
     const button = doc.createElement('button');
     button.type = 'button';
     button.className = 'ag-prism-prompt-enhancer-btn';
-    button.setAttribute('data-testid', BUTTON_TESTID);
-    button.setAttribute('aria-label', labels.button);
+    sa(button, 'data-testid', BUTTON_TESTID);
+    sa(button, 'aria-label', labels.button);
     const icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    icon.setAttribute('class', 'ag-prism-prompt-enhancer-icon lucide lucide-sparkles');
-    icon.setAttribute('aria-hidden', 'true');
-    icon.setAttribute('viewBox', '0 0 24 24');
-    icon.setAttribute('fill', 'none');
-    icon.setAttribute('stroke', 'currentColor');
-    icon.setAttribute('stroke-width', '1.8');
-    icon.setAttribute('stroke-linecap', 'round');
-    icon.setAttribute('stroke-linejoin', 'round');
+    for (const [k, v] of [['class', 'ag-prism-prompt-enhancer-icon lucide lucide-sparkles'], ['aria-hidden', 'true'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.8'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]) sa(icon, k, v);
     for (const d of ['m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z', 'm19 14 1.1 3.1L23 18l-2.9 1L19 22l-1-3-3-1 3-1 1-3Z', 'm5 2 .8 2.2L8 5l-2.2.8L5 8l-.8-2.2L2 5l2.2-.8L5 2Z']) {
       const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('d', d);
+      sa(path, 'd', d);
       icon.appendChild(path);
     }
     const label = doc.createElement('span');
@@ -348,13 +342,13 @@
       return el;
     };
     const panel = mk('section', 'ag-prism-prompt-enhancer-panel');
-    panel.setAttribute('data-testid', PANEL_TESTID);
-    panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', labels.title);
+    sa(panel, 'data-testid', PANEL_TESTID);
+    sa(panel, 'role', 'dialog');
+    sa(panel, 'aria-label', labels.title);
     const head = mk('div', 'ag-prism-prompt-enhancer-head');
     const close = mk('button', 'ag-prism-prompt-enhancer-close', '×');
     close.type = 'button';
-    close.setAttribute('aria-label', labels.close);
+    sa(close, 'aria-label', labels.close);
     head.append(mk('span', '', labels.title), close);
     const tabs = mk('div', 'ag-prism-prompt-enhancer-tabs');
     const body = mk('div', 'ag-prism-prompt-enhancer-body');
@@ -365,7 +359,7 @@
     const makeAction = (label, primary = false) => {
       const btn = mk('button', 'ag-prism-prompt-enhancer-action', label);
       btn.type = 'button';
-      if (primary) btn.setAttribute('data-primary', '1');
+      if (primary) sa(btn, 'data-primary', '1');
       return btn;
     };
     const copy = makeAction(labels.copy), edit = makeAction(labels.edit), retry = makeAction(labels.retry);
@@ -380,7 +374,7 @@
       for (const [label, value] of [[labels.original, 'original'], [labels.result, 'enhanced']]) {
         const button = mk('button', 'ag-prism-prompt-enhancer-tab', label);
         button.type = 'button';
-        button.setAttribute('data-active', name === value ? '1' : '0');
+        sa(button, 'data-active', name === value ? '1' : '0');
         if (value === 'enhanced') button.disabled = !state.enhanced;
         button.addEventListener('click', () => setTab(value));
         tabs.appendChild(button);
@@ -430,7 +424,7 @@
     try { win.__agPrismPromptEnhancerBridge = bridge; G.__agPrismPromptEnhancerBridge = bridge; } catch {}
     const resolvePromptEnhancer = (id, value) => bridge.resolve(id, value);
     try { win.__agPrismPromptEnhancerResolve = resolvePromptEnhancer; G.__agPrismPromptEnhancerResolve = resolvePromptEnhancer; } catch {}
-    let destroyed = false, active = false, loading = false, observer = null;
+    let destroyed = false, active = false, loading = false, initialized = false, observer = null;
     let config = { enabled: false, includeRecentContext: false, recentContextCount: 1 };
     let panelState = null, panelView = null, reqId = '', reqCancel = null, reqBtn = null, msgTimer = null;
     const entries = new Map();
@@ -441,9 +435,9 @@
         if (!btn) continue;
         const isActive = Boolean(busy && activeBtn && btn === activeBtn);
         btn.disabled = Boolean(busy && !isActive);
-        btn.setAttribute('aria-busy', isActive ? 'true' : 'false');
-        btn.setAttribute('aria-label', isActive ? labels.cancel : labels.button);
-        if (isActive) btn.setAttribute('title', labels.cancel);
+        sa(btn, 'aria-busy', isActive ? 'true' : 'false');
+        sa(btn, 'aria-label', isActive ? labels.cancel : labels.button);
+        if (isActive) sa(btn, 'title', labels.cancel);
         else btn.removeAttribute?.('title');
         if (btn.__agPrismPromptEnhancerLabel) btn.__agPrismPromptEnhancerLabel.textContent = isActive ? labels.cancel : labels.button;
         if (entry.restoreBtn) entry.restoreBtn.disabled = Boolean(busy);
@@ -454,22 +448,28 @@
       updateButton(false);
       const btn = target?.button || entries.get(target?.root)?.button || doc.querySelector?.(`[data-testid="${BUTTON_TESTID}"]`);
       if (!btn) return;
-      btn.setAttribute('aria-label', message);
-      btn.setAttribute('title', message);
-      btn.setAttribute('data-status', message);
+      sa(btn, 'aria-label', message);
+      sa(btn, 'title', message);
+      sa(btn, 'data-status', message);
       if (btn.__agPrismPromptEnhancerLabel) btn.__agPrismPromptEnhancerLabel.textContent = labels.button;
       msgTimer = setTimeout(() => {
         if (!loading) { btn.removeAttribute?.('data-status'); btn.removeAttribute?.('title'); updateButton(false); }
       }, 2200);
     };
+    const unbindEditorInput = (e) => {
+      if (e?.boundEditor && e.onInput) e.boundEditor.removeEventListener?.('input', e.onInput);
+      if (e) e.boundEditor = e.onInput = null;
+    };
     const bindEditorInput = (entry) => {
       if (!entry?.editor || entry.boundEditor === entry.editor) return;
+      unbindEditorInput(entry);
       entry.boundEditor = entry.editor;
-      entry.editor.addEventListener?.('input', () => {
+      entry.onInput = () => {
         if (entry.writing || !entry.lastUndo) return;
         entry.lastUndo = null;
         if (entry.restoreBtn) entry.restoreBtn.hidden = true;
-      });
+      };
+      entry.editor.addEventListener?.('input', entry.onInput);
     };
     const restoreDraft = async (entry) => {
       if (!entry?.lastUndo || !entry.editor || entry.editor.isConnected === false || loading) return;
@@ -519,6 +519,7 @@
     };
     const removeMountedEntry = (entry) => {
       if (!entry) return;
+      unbindEditorInput(entry);
       entry.host?.remove?.();
       if (entry.root && entry.rootPosition !== null && entry.root.style) entry.root.style.position = entry.rootPosition;
       if (entry.root) entries.delete(entry.root);
@@ -664,6 +665,7 @@
       doc.getElementById?.(STYLE_ID)?.remove?.();
     };
     const applyConfig = (next = {}) => {
+      initialized = true;
       const enabled = next && Object.prototype.hasOwnProperty.call(next, 'enabled')
         ? Boolean(next.enabled)
         : next?.promptEnhancer === 'on';
@@ -691,7 +693,7 @@
     };
     if (env.initialConfig && typeof env.initialConfig === 'object') applyConfig(env.initialConfig);
     else void refresh();
-    return { applyConfig, refresh, triggerEnhancement, getDebugState: () => ({ destroyed, active, loading, enabled: config.enabled }), destroy };
+    return { applyConfig, refresh, triggerEnhancement, getDebugState: () => ({ destroyed, active, loading, enabled: config.enabled, initialized }), destroy };
   }
 
   G.__agPrismPromptEnhancerFactory = createRuntime;
