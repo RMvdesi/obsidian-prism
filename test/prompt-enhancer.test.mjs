@@ -1180,3 +1180,150 @@ test('Prompt Enhancer refreshes UI labels on language change and keeps restore s
   assert.equal(restoredBtn.hidden, true);
   runtime.destroy();
 });
+
+test('getClientText is memoized and MutationObserver mount does not cause recursive DOM textContent loops', async () => {
+  const { win, doc, editor, root, runtime } = createUiHarness({ lang: 'zh-CN', loadI18n: true });
+  await until(() => doc.querySelector('[data-testid="prism-prompt-enhancer-trigger"]'));
+
+  // 1. i18n lookup returns stable frozen reference for repeated same-locale calls
+  const t1 = win.__agPrismPromptEnhancerI18n.getClientText('zh-CN');
+  const t2 = win.__agPrismPromptEnhancerI18n.getClientText('zh_cn');
+  assert.equal(t1, t2);
+  assert.equal(Object.isFrozen(t1), true);
+  runtime.destroy();
+
+  // 2. Capture live MutationObserver callback and simulate DOM textContent -> childList mutation firing
+  const observers = [];
+  const doc2 = {
+    documentElement: null,
+    title: 'Antigravity',
+    readyState: 'complete',
+    createElement(tag) { return new FakeNode(tag, doc2); },
+    createElementNS(_ns, tag) { return new FakeNode(tag, doc2); },
+    createTextNode(text) { const n = new FakeNode('#text', doc2); n.textContent = text; return n; },
+    getElementById(id) { return this.querySelector(`#${id}`); },
+    querySelectorAll(sel) {
+      if (sel.includes('conversation-view')) return [this.view];
+      if (sel.includes('data-testid') || sel.includes(',')) return [this.body, this.documentElement].flatMap((r) => r.querySelectorAll(sel));
+      if (sel.startsWith('#')) {
+        const id = sel.slice(1);
+        return [this.head, this.body, this.documentElement].flatMap((r) => [r, ...r.querySelectorAll('*')]).filter((n) => n.id === id);
+      }
+      return [];
+    },
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+    execCommand() { return false; },
+    editors: [],
+  };
+  const win2Listeners = new Map();
+  const win2 = {
+    document: doc2,
+    innerWidth: 1024,
+    Event: win.Event,
+    InputEvent: win.InputEvent,
+    MutationObserver: class {
+      constructor(cb) { this.cb = cb; this.target = null; observers.push(this); }
+      observe(target, opts) { this.target = target; this.opts = opts; }
+      disconnect() { this.disconnected = true; }
+    },
+    addEventListener(type, fn) { const l = win2Listeners.get(type) || []; l.push(fn); win2Listeners.set(type, l); },
+    removeEventListener(type, fn) { const l = win2Listeners.get(type); if (l) win2Listeners.set(type, l.filter((f) => f !== fn)); },
+    dispatchEvent(ev) { for (const fn of [...(win2Listeners.get(ev.type) || [])]) fn(ev); return true; },
+    setTimeout,
+    clearTimeout,
+    queueMicrotask,
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
+    navigator: win.navigator,
+  };
+  win2.window = win2;
+  doc2.defaultView = win2;
+  doc2.documentElement = new FakeNode('html', doc2);
+  doc2.documentElement.setAttribute('data-ag-cs-lang', 'zh-CN');
+  doc2.documentElement.isConnected = true;
+  doc2.head = new FakeNode('head', doc2);
+  doc2.body = new FakeNode('body', doc2);
+  doc2.head.isConnected = true;
+  doc2.body.isConnected = true;
+  doc2.documentElement.append(doc2.head, doc2.body);
+  doc2.view = new FakeNode('section', doc2);
+  doc2.view.setAttribute('data-testid', 'conversation-view');
+  doc2.view.isConnected = true;
+  const root2 = new FakeNode('div', doc2);
+  root2.className = 'surface-composer';
+  root2.isConnected = true;
+  const ed2 = new FakeNode('div', doc2);
+  ed2.setAttribute('contenteditable', 'true');
+  ed2.textContent = '测试草稿';
+  ed2.isConnected = true;
+  ed2.testRoot = root2;
+  root2.appendChild(ed2);
+  doc2.view.appendChild(root2);
+  doc2.body.appendChild(doc2.view);
+  doc2.editor = ed2;
+  doc2.editors.push(ed2);
+  win2.__agPrismPromptEnhancerCall = (raw) => {
+    const req = JSON.parse(raw);
+    if (req.action === 'get-config') queueMicrotask(() => win2.__agPrismPromptEnhancerBridge?.resolve(req.id, { ok: true, config: { enabled: true } }));
+  };
+  vm.runInNewContext(fs.readFileSync(new URL('../vendor/prompt-enhancer/prompt-enhancer-i18n.js', import.meta.url), 'utf8'), win2);
+  vm.runInNewContext(fs.readFileSync(new URL('../vendor/prompt-enhancer/prompt-enhancer-client.js', import.meta.url), 'utf8'), win2);
+  const runtime2 = win2.__agPrismPromptEnhancerFactory({
+    window: win2,
+    document: doc2,
+    initialConfig: { enabled: true, profileId: 'shared', model: 'gpt-mini' },
+  });
+  await until(() => doc2.querySelector('[data-testid="prism-prompt-enhancer-trigger"]'));
+
+  const domObserver = observers.find((o) => o.target === doc2.body && !o.disconnected);
+  assert.ok(domObserver, 'active childList MutationObserver must be registered');
+
+  const trigger2 = doc2.querySelector('[data-testid="prism-prompt-enhancer-trigger"]');
+  const restore2 = doc2.querySelector('[data-testid="prism-prompt-enhancer-restore"]');
+  const label2 = trigger2.__agPrismPromptEnhancerLabel;
+  let textWrites = 0;
+  let attrWrites = 0;
+  const watchNode = (node) => {
+    const origSetAttr = node.setAttribute.bind(node);
+    node.setAttribute = (k, v) => { attrWrites += 1; return origSetAttr(k, v); };
+    let val = node.textContent;
+    Object.defineProperty(node, 'textContent', {
+      configurable: true,
+      get: () => val,
+      set: (next) => {
+        textWrites += 1;
+        val = String(next || '');
+        if (textWrites < 20) {
+          queueMicrotask(() => domObserver.cb([{ type: 'childList', target: node }]));
+        }
+      },
+    });
+  };
+  watchNode(label2);
+  watchNode(restore2);
+  watchNode(trigger2);
+
+  // Simulate non-memoized i18n returning a fresh object for the same language + external DOM mutation
+  const realGetClientText = win2.__agPrismPromptEnhancerI18n.getClientText;
+  win2.__agPrismPromptEnhancerI18n = {
+    resolveLocale: (v) => v,
+    getClientText: (lang) => ({ ...realGetClientText(lang) }),
+  };
+
+  domObserver.cb([{ type: 'childList', target: doc2.view }]);
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(textWrites, 0, 'mount() must not rewrite unchanged label textContent');
+  assert.equal(attrWrites, 0, 'mount() must not rewrite unchanged attributes');
+
+  // Verify self-targeted mutation records inside enhancer host are skipped cleanly
+  let getElementLookups = 0;
+  const hostNode = doc2.querySelector('[data-testid="prism-prompt-enhancer-host"]');
+  label2.closest = (sel) => (sel.includes('prism-prompt-enhancer-host') ? hostNode : null);
+  const origQsa = doc2.querySelectorAll.bind(doc2);
+  doc2.querySelectorAll = (sel) => { if (sel.includes('conversation-view')) getElementLookups += 1; return origQsa(sel); };
+  domObserver.cb([{ type: 'childList', target: label2 }]);
+  assert.equal(getElementLookups, 0, 'observer must ignore mutations inside own enhancer host');
+
+  runtime2.destroy();
+  void editor;
+  void root;
+});

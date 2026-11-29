@@ -22,7 +22,11 @@
     for (const locale of ['en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) if (raw === locale || raw.startsWith(`${locale}-`)) return locale;
     return 'en';
   };
-  const getClientText = (lang) => ({ ...CLIENT_TEXT.en, ...(CLIENT_TEXT[resolveLocale(lang)] || {}) });
+  const CLIENT_TEXT_CACHE = Object.create(null);
+  const getClientText = (lang) => {
+    const loc = resolveLocale(lang);
+    return CLIENT_TEXT_CACHE[loc] || (CLIENT_TEXT_CACHE[loc] = Object.freeze({ ...CLIENT_TEXT.en, ...(CLIENT_TEXT[loc] || {}) }));
+  };
   const api = Object.freeze({ resolveLocale, getClientText });
   G.__agPrismPromptEnhancerI18n = api;
   if (typeof window !== 'undefined' && window) window.__agPrismPromptEnhancerI18n = api;

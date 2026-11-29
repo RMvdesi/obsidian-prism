@@ -40,10 +40,13 @@
     en: { button: 'Enhance Prompt', title: 'Prompt Enhancer', close: 'Close', original: 'Original', result: 'Enhanced', copy: 'Copy', edit: 'Edit result', retry: 'Enhance again', replace: 'Replace input', cancel: 'Cancel request', restore: 'Restore', restored: 'Original draft restored', working: 'Enhancing prompt…', done: 'Review before replacing', copied: 'Copied', copyFailed: 'Copy failed', editHint: 'Edit the enhanced prompt', replaced: 'Prompt replaced automatically', contextAttached: ' (with context)', contextUnavailable: ' (no context)', contextHint: ' (tip: enable context in settings)', replaceFailed: 'Could not replace input; copy manually', replaceUnverified: 'Replacement attempted but unverified; check input before pasting.', replaceConflict: 'Input changed; draft preserved. Review or copy manually.', emptyResult: 'The enhanced result is empty. Nothing replaced.', emptyInput: 'Enter text to enhance.', targetMissing: 'The original input is unavailable. Nothing replaced.', cancelled: 'Request cancelled. Original kept.', failed: 'Enhancement failed. Original kept. Retry: ', tooLong: 'Exceeds 10,000 char limit', tokensChanged: 'Protected code, paths, URLs, or identifiers changed. Original kept.', languagePrefaceIssue: 'Model returned meta note. Original kept.', languageMismatchIssue: 'Output language differs from draft. Original kept.', truncated: 'Truncated by token limit; shorten input.', refused: 'Model refused request.', analysisOutput: 'Model returned analysis tags; switch models.' },
   };
 
+  function currentLang(doc) {
+    return String(doc?.documentElement?.getAttribute?.('data-ag-cs-lang') || doc?.documentElement?.lang || 'en');
+  }
+
   function strings(doc) {
     const i18n = G.__agPrismPromptEnhancerI18n;
-    const lang = String(doc?.documentElement?.getAttribute?.('data-ag-cs-lang') || doc?.documentElement?.lang || 'en');
-    if (typeof i18n?.getClientText === 'function') return i18n.getClientText(lang);
+    if (typeof i18n?.getClientText === 'function') return i18n.getClientText(currentLang(doc));
     return FALLBACK_TEXT.en;
   }
 
@@ -288,7 +291,7 @@
     return rounds.slice(-limit).flatMap((r) => [{ role: 'user', text: trimContext(r.u) }, { role: 'assistant', text: trimContext(r.a) }]);
   }
 
-  const sa = (el, k, v) => el.setAttribute(k, v);
+  const sa = (el, k, v) => { if (el.getAttribute?.(k) !== String(v)) el.setAttribute(k, v); };
   function injectStyle(doc) {
     if (doc.getElementById?.(STYLE_ID)) return;
     const style = doc.createElement('style');
@@ -298,34 +301,18 @@
   }
 
   function createRestoreButton(doc, labels) {
-    const btn = doc.createElement('button');
-    btn.type = 'button';
-    btn.className = 'ag-prism-prompt-enhancer-btn';
-    sa(btn, 'data-testid', RESTORE_TESTID);
-    sa(btn, 'aria-label', labels.restore);
-    btn.textContent = labels.restore;
-    btn.hidden = true;
-    return btn;
+    const b = doc.createElement('button');
+    b.type = 'button'; b.className = 'ag-prism-prompt-enhancer-btn';
+    sa(b, 'data-testid', RESTORE_TESTID); sa(b, 'aria-label', labels.restore);
+    b.textContent = labels.restore; b.hidden = true; return b;
   }
 
   function createButton(doc, labels) {
-    const button = doc.createElement('button');
-    button.type = 'button';
-    button.className = 'ag-prism-prompt-enhancer-btn';
-    sa(button, 'data-testid', BUTTON_TESTID);
-    sa(button, 'aria-label', labels.button);
-    const icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    for (const [k, v] of [['class', 'ag-prism-prompt-enhancer-icon lucide lucide-sparkles'], ['aria-hidden', 'true'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.8'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]) sa(icon, k, v);
-    for (const d of ['m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z', 'm19 14 1.1 3.1L23 18l-2.9 1L19 22l-1-3-3-1 3-1 1-3Z', 'm5 2 .8 2.2L8 5l-2.2.8L5 8l-.8-2.2L2 5l2.2-.8L5 2Z']) {
-      const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-      sa(path, 'd', d);
-      icon.appendChild(path);
-    }
-    const label = doc.createElement('span');
-    label.textContent = labels.button;
-    button.__agPrismPromptEnhancerLabel = label;
-    button.append(icon, label);
-    return button;
+    const b = doc.createElement('button'), ic = doc.createElementNS('http://www.w3.org/2000/svg', 'svg'), lb = doc.createElement('span');
+    b.type = 'button'; b.className = 'ag-prism-prompt-enhancer-btn'; sa(b, 'data-testid', BUTTON_TESTID); sa(b, 'aria-label', labels.button);
+    for (const [k, v] of [['class', 'ag-prism-prompt-enhancer-icon lucide lucide-sparkles'], ['aria-hidden', 'true'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.8'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]) sa(ic, k, v);
+    for (const d of ['m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z', 'm19 14 1.1 3.1L23 18l-2.9 1L19 22l-1-3-3-1 3-1 1-3Z', 'm5 2 .8 2.2L8 5l-2.2.8L5 8l-.8-2.2L2 5l2.2-.8L5 2Z']) { const p = doc.createElementNS('http://www.w3.org/2000/svg', 'path'); sa(p, 'd', d); ic.appendChild(p); }
+    lb.textContent = labels.button; b.__agPrismPromptEnhancerLabel = lb; b.append(ic, lb); return b;
   }
 
   function createPanel(doc, state, labels) {
@@ -390,32 +377,27 @@
     let panelState = null, panelView = null, reqId = '', reqCancel = null, reqBtn = null, msgTimer = null;
     const entries = new Map();
     let undoMap = new WeakMap();
-    let labels = strings(doc);
+    let labelsLang = currentLang(doc), labels = strings(doc), mounting = false;
     const getUndo = (ed) => {
       const u = ed && undoMap.get(ed);
       return u && sameEditorText(readEditor(ed), u.enhanced) ? u : null;
     };
     const updateButton = (busy, activeBtn = null) => {
-      for (const entry of entries.values()) {
-        const btn = entry.button;
-        if (!btn) continue;
-        const isActive = Boolean(busy && activeBtn && btn === activeBtn);
-        btn.disabled = Boolean(busy && !isActive);
-        sa(btn, 'aria-busy', isActive ? 'true' : 'false');
-        sa(btn, 'aria-label', isActive ? labels.cancel : labels.button);
-        if (isActive) sa(btn, 'title', labels.cancel);
-        else btn.removeAttribute?.('title');
-        if (btn.__agPrismPromptEnhancerLabel) btn.__agPrismPromptEnhancerLabel.textContent = isActive ? labels.cancel : labels.button;
-        if (entry.restoreBtn) entry.restoreBtn.disabled = Boolean(busy);
+      for (const e of entries.values()) {
+        const b = e.button;
+        if (!b) continue;
+        const act = Boolean(busy && activeBtn && b === activeBtn), txt = act ? labels.cancel : labels.button;
+        b.disabled = Boolean(busy && !act); sa(b, 'aria-busy', act ? 'true' : 'false'); sa(b, 'aria-label', txt);
+        if (act) sa(b, 'title', labels.cancel); else b.removeAttribute?.('title');
+        if (b.__agPrismPromptEnhancerLabel && b.__agPrismPromptEnhancerLabel.textContent !== txt) b.__agPrismPromptEnhancerLabel.textContent = txt;
+        if (e.restoreBtn) e.restoreBtn.disabled = Boolean(busy);
       }
     };
     const syncLabels = () => {
-      const next = strings(doc);
-      if (next === labels) return;
-      labels = next;
-      for (const e of entries.values()) {
-        if (e.restoreBtn) { sa(e.restoreBtn, 'aria-label', next.restore); e.restoreBtn.textContent = next.restore; }
-      }
+      const lk = currentLang(doc), nx = strings(doc);
+      if (nx === labels || (lk === labelsLang && nx.button === labels.button && nx.restore === labels.restore && nx.cancel === labels.cancel)) { labelsLang = lk; labels = nx; return; }
+      labelsLang = lk; labels = nx;
+      for (const e of entries.values()) if (e.restoreBtn) { sa(e.restoreBtn, 'aria-label', nx.restore); if (e.restoreBtn.textContent !== nx.restore) e.restoreBtn.textContent = nx.restore; }
       updateButton(loading, reqBtn);
     };
     const showButtonMessage = (message, target = null) => {
@@ -507,8 +489,7 @@
         if (!node.closest?.(`[data-testid="${BUTTON_HOST_TESTID}"]`)) node.remove?.();
       });
     };
-    const mount = () => {
-      if (destroyed || !config.enabled) return;
+    const mountInner = () => {
       syncLabels();
       const candidates = getComposerCandidates(doc);
       if (candidates.length === 0) { removeMountedButton(); return; }
@@ -526,17 +507,13 @@
             const pos = doc.defaultView?.getComputedStyle?.(c.root)?.position;
             if (!pos || pos === 'static') c.root.style.position = 'relative';
           }
-          const host = doc.createElement('div');
-          host.className = 'ag-prism-prompt-enhancer-host';
-          sa(host, 'data-testid', BUTTON_HOST_TESTID);
+          const host = doc.createElement('div'), button = createButton(doc, labels), restoreBtn = createRestoreButton(doc, labels);
+          host.className = 'ag-prism-prompt-enhancer-host'; sa(host, 'data-testid', BUTTON_HOST_TESTID);
           if (!footer) sa(host, 'data-fallback', '1');
-          const button = createButton(doc, labels), restoreBtn = createRestoreButton(doc, labels);
           entry = { ...c, footer, parent, host, button, restoreBtn, rootPosition, writing: false, boundEditor: null };
           button.addEventListener('click', () => triggerEnhancement(entry));
           restoreBtn.addEventListener('click', () => restoreDraft(entry));
-          host.append(button, restoreBtn);
-          parent.appendChild(host);
-          entries.set(c.root, entry);
+          host.append(button, restoreBtn); parent.appendChild(host); entries.set(c.root, entry);
         } else {
           entry.view = c.view; entry.editor = c.editor; entry.cascadeId = c.cascadeId; entry.footer = footer; entry.parent = parent;
           if (footer) entry.host.removeAttribute?.('data-fallback');
@@ -546,6 +523,11 @@
         if (entry.restoreBtn) entry.restoreBtn.hidden = !getUndo(entry.editor);
         if (footer && entry.host.parentNode !== footer) footer.prepend?.(entry.host);
       }
+    };
+    const mount = () => {
+      if (destroyed || !config.enabled || mounting) return;
+      mounting = true;
+      try { mountInner(); } finally { mounting = false; }
     };
     const triggerEnhancement = async (target = null) => {
       if (destroyed || !config.enabled) return;
@@ -630,7 +612,10 @@
       mount();
       win.addEventListener?.('resize', mount, { passive: true });
       win.addEventListener?.('scroll', mount, { passive: true, capture: true });
-      observer = typeof win.MutationObserver === 'function' ? new win.MutationObserver(() => mount()) : null;
+      observer = typeof win.MutationObserver === 'function' ? new win.MutationObserver((records) => {
+        if (Array.isArray(records) && records.length > 0 && records.every((r) => r?.target?.closest?.(`[data-testid="${BUTTON_HOST_TESTID}"], [data-testid="${PANEL_TESTID}"]`))) return;
+        mount();
+      }) : null;
       observer?.observe?.(doc.body || doc.documentElement, { childList: true, subtree: true });
       langObserver = typeof win.MutationObserver === 'function' ? new win.MutationObserver(() => syncLabels()) : null;
       if (doc.documentElement) langObserver?.observe?.(doc.documentElement, { attributes: true, attributeFilter: ['data-ag-cs-lang', 'lang'] });
