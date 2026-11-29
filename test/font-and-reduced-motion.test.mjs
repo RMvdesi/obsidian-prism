@@ -273,6 +273,110 @@ test('Issue #98 scoped <style id="ag-prism-custom-fonts-style"> isolates body vs
   assert.equal(html.hasAttribute('data-ag-cs-chat-font'), false);
 });
 
+test('xterm.js native options.fontFamily sync supports fallback chains, idempotency, resize nudge, and clean restore', () => {
+  const rafQueue = [];
+  const win = {
+    requestAnimationFrame: (fn) => {
+      rafQueue.push(fn);
+      return rafQueue.length;
+    },
+  };
+  const xtermHost = { style: { width: '' }, parentElement: null };
+  const xtermEl = {
+    classList: { contains: (c) => c === 'xterm' },
+    parentElement: xtermHost,
+  };
+  const fontSets = [];
+  let curFont = 'monospace';
+  const fakeTerm = {
+    element: xtermEl,
+    rows: 24,
+    resize: () => {},
+    refresh: () => {},
+    options: {
+      get fontFamily() { return curFont; },
+      set fontFamily(v) { curFont = v; fontSets.push(v); },
+    },
+  };
+  const terminalActive = {
+    parentElement: null,
+    __reactFiber$test: {
+      return: {
+        memoizedState: {
+          memoizedState: fakeTerm,
+          next: null,
+        },
+        return: null,
+      },
+    },
+  };
+  xtermHost.parentElement = terminalActive;
+
+  const { doc } = createFakeDom({ 'data-ag-cs-style': '1' });
+  doc.defaultView = win;
+  doc.querySelectorAll = (sel) => (sel === '.xterm' ? [xtermEl] : []);
+
+  // 1) Custom fallback chain -> updates term.options.fontFamily natively (still zero .xterm CSS override)
+  const res = fontCustomizer.applyCustomFonts(
+    {
+      chatFont: 'default',
+      chatFontCustom: '',
+      codeFont: 'custom',
+      codeFontCustom: 'Symbols Nerd Font Mono, Iosevka Custom, Sarasa Mono TC',
+    },
+    doc
+  );
+  assert.equal(res.active, true);
+  assert.equal(res.css.includes('.xterm'), false, 'CSS must still never override .xterm');
+  assert.ok(
+    fakeTerm.options.fontFamily.startsWith('"Symbols Nerd Font Mono", "Iosevka Custom", "Sarasa Mono TC", '),
+    'xterm.options.fontFamily should receive full sanitized fallback chain'
+  );
+  assert.equal(fontSets.length, 1);
+
+  // Flush rAF resize nudge: shrinks by 1px then restores exact original width
+  assert.equal(rafQueue.length, 1);
+  rafQueue.shift()();
+  assert.equal(xtermHost.style.width, 'calc(100% - 1px)');
+  assert.equal(rafQueue.length, 1);
+  rafQueue.shift()();
+  assert.equal(xtermHost.style.width, '');
+
+  // 2) Re-applying identical config is idempotent (no redundant write or nudge)
+  fontCustomizer.applyCustomFonts(
+    {
+      chatFont: 'default',
+      chatFontCustom: '',
+      codeFont: 'custom',
+      codeFontCustom: 'Symbols Nerd Font Mono, Iosevka Custom, Sarasa Mono TC',
+    },
+    doc
+  );
+  assert.equal(fontSets.length, 1);
+  assert.equal(rafQueue.length, 0);
+
+  // 3) Preset codeFont (e.g. jetbrains) also syncs to xterm
+  fontCustomizer.applyCustomFonts({ chatFont: 'default', chatFontCustom: '', codeFont: 'jetbrains', codeFontCustom: '' }, doc);
+  assert.ok(fakeTerm.options.fontFamily.includes('JetBrains Mono'));
+  assert.equal(fontSets.length, 2);
+  while (rafQueue.length) rafQueue.shift()();
+
+  // 4) Resetting to default restores original 'monospace'
+  fontCustomizer.applyCustomFonts({ chatFont: 'default', chatFontCustom: '', codeFont: 'default', codeFontCustom: '' }, doc);
+  assert.equal(fakeTerm.options.fontFamily, 'monospace');
+  assert.equal(fontSets.length, 3);
+  while (rafQueue.length) rafQueue.shift()();
+
+  // 5) dispose() also restores modified terminal font
+  fontCustomizer.applyCustomFonts(
+    { codeFont: 'custom', codeFontCustom: 'Iosevka Custom, Sarasa Mono TC' },
+    doc
+  );
+  assert.ok(fakeTerm.options.fontFamily.startsWith('"Iosevka Custom", "Sarasa Mono TC"'));
+  fontCustomizer.dispose(doc);
+  assert.equal(fakeTerm.options.fontFamily, 'monospace');
+});
+
 test('Issue #98 listLocalFontFamilies is strictly opt-in, deduplicates/sorts, and degrades silently on unsupported or denied', async () => {
   // Unsupported host
   const resNoApi = await fontCustomizer.listLocalFontFamilies({});
