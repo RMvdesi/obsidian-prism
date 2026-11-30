@@ -93,6 +93,7 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agCsCleanups;
   try { (window.__agPrismDomBus || globalThis.__agPrismDomBus)?.dispose?.(document, window); } catch (e) {}
   try { (window.__agPrismFontCustomizer || globalThis.__agPrismFontCustomizer)?.dispose?.(document); } catch (e) {}
+  try { (window.__agPrismTitleBarOverlay || globalThis.__agPrismTitleBarOverlay)?.dispose?.(document, window); } catch (e) {}
   try { (window.__agPrismReducedMotionGuard || globalThis.__agPrismReducedMotionGuard)?.dispose?.(document); } catch (e) {}
   try { (window.__agPrismSettingsExtBeta4 || globalThis.__agPrismSettingsExtBeta4)?.dispose?.(document); } catch (e) {}
   try { (window.__agPrismRippleWorker || globalThis.__agPrismRippleWorker)?.disposeAll?.(); } catch (e) {}
@@ -270,7 +271,7 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agCsRippleCore;
   delete globalThis.__agCsUsageCore;
   delete globalThis.__agCsI18nCore;
-  for (const k of ['__agPrismDomBus', '__agPrismPerfCaps', '__agPrismReducedMotion', '__agPrismApplyIgnoreReducedMotion', '__agPrismReducedMotionGuard', '__agPrismFontCustomizer', '__agPrismI18nExtBeta4', '__agPrismSettingsExtBeta4', '__agPrismRippleWorker']) {
+  for (const k of ['__agPrismDomBus', '__agPrismPerfCaps', '__agPrismReducedMotion', '__agPrismApplyIgnoreReducedMotion', '__agPrismReducedMotionGuard', '__agPrismFontCustomizer', '__agPrismTitleBarOverlay', '__agPrismI18nExtBeta4', '__agPrismSettingsExtBeta4', '__agPrismRippleWorker']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }
@@ -547,6 +548,52 @@ const REMOVE_EXPRESSION = `(() => {
     ', #ag-prism-host-alert-css, #ag-prism-mascot-hop-style, .ag-prism-mascot-hop-layer, #ag-prism-custom-fonts-style, #ag-prism-settings-ext-beta4-css, #ag-prism-local-fonts-list, #ag-prism-settings-v101-css, #ag-prism-studio-v101-css, #ag-prism-omni-css, #ag-prism-sidebar-studio-css, #ag-prism-periodic-stub-css, #ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap, #ag-prism-project-partitions-css, #ag-prism-part-hide-css, .ag-prism-partitions-root, .ag-prism-part-add-btn, .ag-prism-part-menu-item, .ag-prism-part-menu-sep, .ag-prism-part-popup, .ag-prism-part-dialog-backdrop, #ag-prism-inline-diff-css, #ag-prism-wallpaper-root, #ag-prism-wallpaper-css, #ag-prism-suggester-css, #ag-prism-model-dd-css, [data-testid="prism-suggest-trigger"], [data-testid="prism-ghost-overlay"], #ag-prism-storage-guard, #ag-prism-storage-guard-css, #ag-cs-settings-sec, [data-testid="prism-thought-ai-config"], [data-testid="prism-thought-general-config"], .ag-omni-dock, .ag-omni-menu, .ag-prism-omni-menu, .ag-prism-omni-pane, [data-ag-prism-omni-owned="1"], [data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal, .ag-cs-home-panel, .ag-cs-home-panel-seat, .ag-cs-ripple-layer, .ag-cs-ripple-host, .ag-cs-conv-aura-host, .ag-cs-crab, .ag-cs-dual-stage, .ag-cs-crab-stage, .ag-cs-mascot-stage, .ag-cs-mascot, .ag-v2-mascot-stage, .ag-v2-habitat-prop, .ag-cs-crystal-bar, [data-testid="orchestrator-effort-bar"], .ag-cs-prism-rim-cv, .ag-cs-code-fold-btn, .ag-cs-nav-outline-popover, .ag-cs-nav-outline-trigger, .ag-cs-smooth-caret, .ag-cs-perf-backdrop, .ag-cs-ctx-menu, .ag-cs-ctx-toast'
   );
   nodes.forEach((n) => n.remove());
+  try {
+    const en = window.electronNative;
+    if ((_hadStyleOrRt || nodes.length) && en && typeof en.setTitleBarOverlay === 'function' && en.customWindowControls !== true) {
+      let dk = true;
+      for (const el of [document.body, document.documentElement]) {
+        const cl = el && el.classList;
+        if (!cl) continue;
+        if (cl.contains('theme-light') || cl.contains('light-theme') || cl.contains('light')) { dk = false; break; }
+        if (cl.contains('theme-dark') || cl.contains('dark') || cl.contains('dark-theme')) { dk = true; break; }
+      }
+      const hex2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+      const toHex = (c) => '#' + hex2(c[0]) + hex2(c[1]) + hex2(c[2]);
+      const parseRgb = (raw, bg) => {
+        const s = String(raw || '').trim();
+        if (!s || s.toLowerCase() === 'transparent') return null;
+        if (s[0] === '#') {
+          const h = s.slice(1);
+          if (/^[0-9a-f]{3,4}$/i.test(h)) return [parseInt(h[0] + h[0], 16), parseInt(h[1] + h[1], 16), parseInt(h[2] + h[2], 16)];
+          if (/^[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(h)) return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+          return null;
+        }
+        const m = /^rgba?\(([^)]+)\)$/i.exec(s) || /^color\(\s*srgb\s+([^)]+)\)$/i.exec(s);
+        if (!m) return null;
+        const sc = s[0] === 'c' || s[0] === 'C' ? 255 : 1;
+        const sl = m[1].split('/');
+        const p = sl[0].trim().split(/[\s,]+/).filter(Boolean);
+        if (p.length < 3) return null;
+        const ch = (t) => { const f = String(t).endsWith('%'); const v = parseFloat(f ? t.slice(0, -1) : t); return Number.isFinite(v) ? (f ? v * 2.55 : v * sc) : NaN; };
+        const r = ch(p[0]), g = ch(p[1]), b = ch(p[2]);
+        const ar = sl.length > 1 ? sl[1] : p[3];
+        const a = ar === undefined ? 1 : (String(ar).trim().endsWith('%') ? parseFloat(ar) / 100 : parseFloat(ar));
+        if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b) || !(a > 0)) return null;
+        if (a < 1) return bg ? [r * a + bg[0] * (1 - a), g * a + bg[1] * (1 - a), b * a + bg[2] * (1 - a)] : null;
+        return [r, g, b];
+      };
+      const htmlEl = document.documentElement;
+      const cs = htmlEl && typeof window.getComputedStyle === 'function' ? window.getComputedStyle(htmlEl) : null;
+      const rv = (k) => String((cs && cs.getPropertyValue(k)) || htmlEl?.style?.getPropertyValue?.(k) || '').trim();
+      const baseBg = parseRgb(rv('--background'), null) || (dk ? [19, 19, 19] : [255, 255, 255]);
+      const sb = parseRgb(rv('--sidebar'), baseBg);
+      const color = sb ? toHex(sb) : (dk ? '#131313' : '#ffffff');
+      const sym = parseRgb(rv('--secondary-foreground'), sb || parseRgb(color, null));
+      const symbolColor = sym ? toHex(sym) : (dk ? '#fafafa' : '#000000');
+      en.setTitleBarOverlay({ color, symbolColor });
+    }
+  } catch (e) {}
   return { removed: nodes.length || (_hadStyleOrRt ? 1 : 0) };
 })()`;
 
