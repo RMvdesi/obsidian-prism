@@ -74,24 +74,23 @@
 
   function extractProjectCallbacksFromRow(rowEl) {
     let f = findFiber(rowEl?.querySelector?.('button[aria-haspopup="menu"]'));
+    const keys = ['onCopyClick', 'onSettingsClick', 'onRevealClick', 'onDeleteClick'];
     for (let d = 0; d < 22 && f; d++, f = f.return) {
       const mp = f.memoizedProps;
-      if (mp && ('onSettingsClick' in mp || 'onRevealClick' in mp || 'onDeleteClick' in mp || 'onCopyClick' in mp)) {
-        return {
-          onCopyClick: typeof mp.onCopyClick === 'function' ? mp.onCopyClick : null,
-          onSettingsClick: typeof mp.onSettingsClick === 'function' ? mp.onSettingsClick : null,
-          onRevealClick: typeof mp.onRevealClick === 'function' ? mp.onRevealClick : null,
-          onDeleteClick: typeof mp.onDeleteClick === 'function' ? mp.onDeleteClick : null,
-        };
+      if (mp && keys.some((k) => k in mp)) {
+        const out = {};
+        for (const k of keys) out[k] = typeof mp[k] === 'function' ? mp[k] : null;
+        return out;
       }
     }
     return null;
   }
 
-  function createHostBridge({ win, doc, hostStore = null, hostServices = null, hostRouter = null, onHostChange = null }) {
+  function createHostBridge({ win, doc, hostStore = null, hostServices = null, hostRouter = null, hostClient = null, onHostChange = null }) {
     let store = hostStore;
     let services = hostServices;
     let router = hostRouter;
+    let client = hostClient;
     let storeUnsub = null;
     let pmsUnsub = null;
     let disposed = false;
@@ -103,6 +102,8 @@
     let changePending = false;
     let lastNotifyAt = 0;
     const nativeCallbacksByProject = new Map();
+    let cachedBulkArchive = null;
+    let cachedAddNotif = null;
 
     function readSnapshotRefs() {
       const st = safe(() => store?.getState?.());
@@ -173,7 +174,7 @@
     }
 
     function probe() {
-      if (store && services && router) {
+      if (store && services && router && client) {
         bindSubscriptions();
         return true;
       }
@@ -195,7 +196,8 @@
         if (!services && mp?.value?.core?.projectManagementService) services = mp.value;
         if (!router && mp?.value?.navigate && mp?.value?.state?.location) router = mp.value;
         if (!router && mp?.router?.navigate) router = mp.router;
-        if (store && services && router) break;
+        if (!client && typeof mp?.value?.updateConversationAnnotations === 'function' && typeof mp?.value?.deleteCascadeTrajectory === 'function') client = mp.value;
+        if (store && services && router && client) break;
         if (f.child) q.push(f.child);
         if (f.sibling) q.push(f.sibling);
       }
@@ -290,6 +292,8 @@
           title: String(s.annotations?.title || s.summary || s.title || '').trim() || untitledLabel,
           updatedAt: parseTsMs(s.lastModifiedTime) || parseTsMs(s.updatedAt) || parseTsMs(s.createdTime) || 0,
           pinned: Boolean(s.annotations?.pinned),
+          unread: Boolean(s.annotations?.markedAsUnread),
+          conversationGroupId: String(s.annotations?.conversationGroupId || ''),
           running: isRunningConversation(s),
         };
         for (const pid of matched) map.get(pid).push(item);
@@ -326,20 +330,158 @@
       return cbs;
     }
 
+    function captureNativeArchiveHooks() {
+      if (cachedBulkArchive && cachedAddNotif) return;
+      for (const row of doc?.querySelectorAll?.('[data-testid="conversation-row-sidebar"]') || []) {
+        for (let f = findFiber(row), d = 0; d < 12 && f && !(cachedBulkArchive && cachedAddNotif); d++, f = f.return) {
+          if (!f.memoizedProps || !('cascadeId' in f.memoizedProps)) continue;
+          for (let h = f.memoizedState, k = 0; h && k < 220; h = h.next, k++) {
+            const v = h.memoizedState, fn = Array.isArray(v) && typeof v[0] === 'function' ? v[0] : null;
+            if (!fn) continue;
+            const s = safe(() => String(fn)) || '';
+            if (!cachedBulkArchive && s.includes('primaryAction:{label:"Undo"}')) cachedBulkArchive = fn;
+            else if (!cachedAddNotif && s.includes('primaryAction') && s.includes('autoDismissMs')) cachedAddNotif = fn;
+          }
+        }
+        if (cachedBulkArchive && cachedAddNotif) break;
+      }
+    }
+
     function captureAllNativeProjectCallbacks() {
       const list = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
-      if (!list) return;
-      for (const r of list.querySelectorAll('[data-sidebar-section-drop-id]')) {
-        const pid = r.getAttribute('data-sidebar-section-drop-id');
-        if (!pid || pid === 'main-section-header' || pid === 'standalone' || !r.querySelector('[data-testid="project-header"]')) continue;
-        captureCallbacksFromRow(pid, r);
+      if (list) {
+        for (const r of list.querySelectorAll('[data-sidebar-section-drop-id]')) {
+          const pid = r.getAttribute('data-sidebar-section-drop-id');
+          if (!pid || pid === 'main-section-header' || pid === 'standalone' || !r.querySelector('[data-testid="project-header"]')) continue;
+          captureCallbacksFromRow(pid, r);
+        }
       }
+      captureNativeArchiveHooks();
     }
 
     function getNativeProjectCallbacks(projectId) {
       const row = doc?.querySelector?.(`[data-testid="conversation-list-sidebar"] [data-sidebar-section-drop-id="${cssEsc(projectId)}"]`);
       const fresh = row ? captureCallbacksFromRow(projectId, row) : null;
       return fresh || nativeCallbacksByProject.get(projectId) || null;
+    }
+
+    function findNativeConvMenuItem(cid, id, subId) {
+      const row = cid && doc?.querySelector?.(`[data-testid="conversation-row-sidebar"][data-cascade-id="${cssEsc(cid)}"]`);
+      let f = findFiber(row);
+      for (let d = 0; d < 12 && f; d++, f = f.return) {
+        if (typeof f.memoizedProps?.items !== 'function') continue;
+        const items = safe(() => f.memoizedProps.items());
+        const hit = Array.isArray(items) && items.find((it) => it && it.id === id);
+        if (!hit) return null;
+        return subId ? (Array.isArray(hit.items) && hit.items.find((s) => s && s.id === subId)) || null : hit;
+      }
+      return null;
+    }
+
+    function isConversationOpenInPane(cid) {
+      if (!cid) return false;
+      probe();
+      const root = safe(() => store?.getState?.()?.multiConvoLayout?.rootNode);
+      if (root && typeof root === 'object') {
+        const st = [root];
+        while (st.length) {
+          const n = st.pop();
+          if (!n || typeof n !== 'object') continue;
+          if (n.type === 'pane' && n.cascadeId === cid) return true;
+          if (Array.isArray(n.children)) for (let i = 0; i < n.children.length; i++) st.push(n.children[i]);
+          if (n.first) st.push(n.first);
+          if (n.second) st.push(n.second);
+        }
+      }
+      return getActiveCascadeId() === cid;
+    }
+
+    const navHomeIfActive = (cid) => { if (getActiveCascadeId() === cid) navigateViaHost([{ to: '/' }], '/'); };
+
+    async function updateAnnotations(cid, ann) {
+      probe();
+      if (!cid || typeof client?.updateConversationAnnotations !== 'function') return { ok: false };
+      try { await client.updateConversationAnnotations(cid, ann, true); return { ok: true }; }
+      catch (err) { return { ok: false, error: err }; }
+    }
+
+    async function archiveConversation(cid) {
+      if (tryNative(cid, 'archive')) return { ok: true, silent: true };
+      captureNativeArchiveHooks();
+      const n = { tag: `archive-conversation-${cid}`, title: 'Conversation Archived', message: 'View archived in the sidebar (filter menu).' };
+      if (cachedBulkArchive) {
+        try { await cachedBulkArchive([cid], n); return { ok: true, silent: true }; } catch {}
+      }
+      const r = await updateAnnotations(cid, { archived: true });
+      if (r.ok) {
+        navHomeIfActive(cid);
+        if (cachedAddNotif) {
+          safe(() => cachedAddNotif({ ...n, primaryAction: { label: 'Undo' }, actionCallback: () => updateAnnotations(cid, { archived: false }) }));
+          return { ok: true, silent: true };
+        }
+      }
+      return r;
+    }
+
+    const togglePinConversation = (cid, next, gid = '') =>
+      updateAnnotations(cid, next && gid ? { pinned: true, conversationGroupId: '' } : { pinned: Boolean(next) });
+
+    function tryNative(cid, id, subId) {
+      const it = findNativeConvMenuItem(cid, id, subId);
+      return typeof it?.onClick === 'function' && safe(() => (it.onClick(), 1)) !== undefined;
+    }
+
+    function setConversationUnread(cid, unread) {
+      if (!unread && tryNative(cid, 'mark-read')) return Promise.resolve({ ok: true });
+      return updateAnnotations(cid, { markedAsUnread: Boolean(unread) });
+    }
+
+    function renameConversation(cid, raw) {
+      const title = String(raw || '').trim().slice(0, 200);
+      return title ? updateAnnotations(cid, { title }) : Promise.resolve({ ok: false });
+    }
+
+    async function stopConversation(cid) {
+      if (!cid) return { ok: false };
+      if (tryNative(cid, 'stop')) return { ok: true };
+      probe();
+      const fn = client?.cancelCascadeInvocation || client?.forceStopCascadeTree;
+      if (typeof fn !== 'function') return { ok: false };
+      try { await fn.call(client, { conversationId: cid }); return { ok: true }; }
+      catch (err) { return { ok: false, error: err }; }
+    }
+
+    async function deleteConversation(cid) {
+      probe();
+      if (!cid || typeof client?.deleteCascadeTrajectory !== 'function') return { ok: false };
+      try { await client.deleteCascadeTrajectory(cid); navHomeIfActive(cid); return { ok: true }; }
+      catch (err) { return { ok: false, error: err }; }
+    }
+
+    function splitConversation(cid, mode, pid) {
+      if (!cid) return { ok: false };
+      const subId = mode === 'right' ? 'split-0' : mode === 'down' ? 'split-1' : 'split-2';
+      if (tryNative(cid, 'split', subId)) return { ok: true };
+      if (mode === 'replace') {
+        navigateViaHost([{ to: '/', search: pid ? { project: pid } : {} }], pid ? `/?project=${encodeURIComponent(pid)}` : '/');
+        return { ok: true };
+      }
+      probe();
+      const cs = services?.core?.commandsService;
+      if ((mode === 'right' || mode === 'down') && isConversationOpenInPane(cid) && typeof cs?.executeCommand === 'function') {
+        if (safe(() => cs.executeCommand(mode === 'right' ? 'splitConvoHorizontal' : 'splitConvoVertical')) !== undefined) return { ok: true };
+      }
+      return { ok: false, unsupported: true };
+    }
+
+    function copyText(text) {
+      const s = String(text || '');
+      if (!s) return false;
+      probe();
+      const cb = services?.editor?.clipboardService;
+      if (typeof cb?.writeText === 'function') { safe(() => cb.writeText(s)); return true; }
+      if (win?.navigator?.clipboard?.writeText) { win.navigator.clipboard.writeText(s).catch(() => {}); return true; }
+      return false;
     }
 
     function dispose() {
@@ -349,6 +491,8 @@
       if (storeUnsub) { safe(storeUnsub); storeUnsub = null; }
       if (pmsUnsub) { safe(pmsUnsub); pmsUnsub = null; }
       nativeCallbacksByProject.clear();
+      cachedBulkArchive = null;
+      cachedAddNotif = null;
     }
 
     return {
@@ -368,6 +512,15 @@
       captureCallbacksFromRow,
       captureAllNativeProjectCallbacks,
       getNativeProjectCallbacks,
+      isConversationOpenInPane,
+      archiveConversation,
+      togglePinConversation,
+      setConversationUnread,
+      renameConversation,
+      stopConversation,
+      deleteConversation,
+      splitConversation,
+      copyText,
       dispose,
     };
   }
@@ -436,7 +589,7 @@
         parts.push(`N:${convs.length}`);
         for (let i = 0; i < lim; i++) {
           const c = convs[i];
-          parts.push(`C:${c.cascadeId}:${c.title}:${c.pinned ? 1 : 0}:${c.running ? 1 : 0}:${c.running ? '' : formatRelativeTime(c.updatedAt, nowLabel)}`);
+          parts.push(`C:${c.cascadeId}:${c.title}:${c.pinned ? 1 : 0}:${c.unread ? 1 : 0}:${c.running ? 1 : 0}:${c.running ? '' : formatRelativeTime(c.updatedAt, nowLabel)}`);
         }
       }
     }

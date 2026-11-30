@@ -13,6 +13,10 @@
     G.__agPrismProjectPartitionsHost ||
     (typeof window !== 'undefined' && window.__agPrismProjectPartitionsHost) ||
     (typeof require === 'function' ? require('./partitions-host.js') : null);
+  const CONV_ACTIONS =
+    G.__agPrismProjectPartitionsConvActions ||
+    (typeof window !== 'undefined' && window.__agPrismProjectPartitionsConvActions) ||
+    (typeof require === 'function' ? require('./partitions-conv-actions.js') : null);
   if (!UI || !HOST) return;
 
   const {
@@ -51,23 +55,25 @@
     };
     const showAllConvsFor = new Set();
     const knownProjectIds = new Set();
-    const host = createHostBridge({ win, doc, hostStore: opts.hostStore || null, hostServices: opts.hostServices || null, hostRouter: opts.hostRouter || null, onHostChange: () => scheduleRender() });
+    const host = createHostBridge({ win, doc, hostStore: opts.hostStore || null, hostServices: opts.hostServices || null, hostRouter: opts.hostRouter || null, hostClient: opts.hostClient || null, onHostChange: () => scheduleRender() });
 
     let bodyMo = null, domBusUnsub = null, observedListEl = null, renderRaf = 0, pollTimer = 0, toastEl = null, toastTimer = 0;
-    let lastProjMenuTrigger = null, activeNativeMenu = null, activeSubmenu = null, activeFloatingMenu = null, activeDialog = null, submenuCloseTimer = 0;
+    let lastProjMenuTrigger = null, activeNativeMenu = null, activeSubmenu = null, activeFloatingMenu = null, activeConvWrap = null, activeDialog = null, submenuCloseTimer = 0, editingCid = '';
     let diskLoadTimer = 0, diskLoadAttempts = 0, diskHydrated = false;
     let lastRenderSig = '', lastHideSig = '';
     const cleanups = [];
     const PERSIST_BINDING = opts.persistBinding || '__agPrismPartitionsCall';
     const curLang = () => resolveLang(getLangFn());
     const L = () => I18N[curLang()] || I18N.en;
+    const CL = () => (CONV_ACTIONS?.CONV_I18N?.[curLang()] || CONV_ACTIONS?.CONV_I18N?.en || {});
 
     function ensureStyleSheet() {
       if (!doc || destroyed || !enabled) return;
       const head = doc.head || doc.documentElement;
       if (!head) return;
       if (!doc.getElementById?.(STYLE_ID)) {
-        const s = markOwned(el(doc, 'style', null, PARTITIONS_CSS));
+        const css = PARTITIONS_CSS + (CONV_ACTIONS?.CONV_ACTIONS_CSS ? '\n' + CONV_ACTIONS.CONV_ACTIONS_CSS : '');
+        const s = markOwned(el(doc, 'style', null, css));
         s.id = STYLE_ID;
         head.appendChild(s);
       }
@@ -274,9 +280,14 @@
       cancelCloseSubmenu();
       if (activeSubmenu) { safe(() => activeSubmenu.remove()); activeSubmenu = null; }
       activeNativeMenu?.querySelector?.('.ag-prism-part-menu-item[data-highlighted="1"]')?.removeAttribute?.('data-highlighted');
+      activeFloatingMenu?.querySelector?.('.ag-prism-part-menu-item[data-highlighted="1"]')?.removeAttribute?.('data-highlighted');
     }
     const scheduleCloseSubmenu = () => { cancelCloseSubmenu(); submenuCloseTimer = setTimeout(() => { submenuCloseTimer = 0; closeSubmenu(); }, 170); };
-    const closeFloatingMenu = () => { closeSubmenu(); if (activeFloatingMenu) { safe(() => activeFloatingMenu.remove()); activeFloatingMenu = null; } };
+    const closeFloatingMenu = () => {
+      closeSubmenu();
+      if (activeConvWrap) { activeConvWrap.removeAttribute?.('data-menu-open'); activeConvWrap = null; }
+      if (activeFloatingMenu) { safe(() => activeFloatingMenu.remove()); activeFloatingMenu = null; }
+    };
     const closeDialog = () => { if (activeDialog) { safe(() => activeDialog.remove()); activeDialog = null; } };
     function dismissNativeMenu() {
       closeSubmenu();
@@ -300,11 +311,20 @@
       activeDialog = openNameDialog(doc, { title, initialValue, labels: L(), onSubmit, onClose: closeDialog });
     }
 
-    function openPartitionSubmenu(projectId, anchorEl) {
-      if (!doc?.body || !anchorEl || !projectId) return;
+    function mountSubmenu(anchorEl, items) {
+      if (!doc?.body || !anchorEl) return;
       cancelCloseSubmenu();
       closeSubmenu();
       const anchorRect = anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : { left: 100, right: 260, top: 100, bottom: 130 };
+      const sub = buildPopupMenu(doc, { className: 'ag-prism-part-submenu ag-prism-part-popup', attrs: { 'data-ag-part-submenu': '1' }, items, onPointerEnter: cancelCloseSubmenu, onPointerLeave: scheduleCloseSubmenu });
+      doc.body.appendChild(sub);
+      activeSubmenu = sub;
+      anchorEl.setAttribute('data-highlighted', '1');
+      positionPopup(win, sub, anchorRect, 'beside');
+    }
+
+    function openPartitionSubmenu(projectId, anchorEl) {
+      if (!projectId) return;
       const curPartId = getPartId(projectId);
       const items = state.partitions.length === 0
         ? [{ empty: L().noPartitions }]
@@ -315,26 +335,9 @@
             stopPointerDown: true,
             onClick: () => { assignProjectToPartition(projectId, p.id === curPartId ? null : p.id); closeAllPopups(); },
           }));
-      if (curPartId) {
-        items.push({ sep: true }, { icon: 'undo', label: L().removeFromPartition, stopPointerDown: true, onClick: () => { assignProjectToPartition(projectId, null); closeAllPopups(); } });
-      }
-      items.push({ sep: true }, {
-        icon: 'plus',
-        label: L().newPartition,
-        stopPointerDown: true,
-        onClick: () => { closeAllPopups(); openPartitionNameDialog({ title: L().newPartition, onSubmit: (val) => createPartition(val, projectId) }); },
-      });
-      const sub = buildPopupMenu(doc, {
-        className: 'ag-prism-part-submenu ag-prism-part-popup',
-        attrs: { 'data-ag-part-submenu': '1' },
-        items,
-        onPointerEnter: cancelCloseSubmenu,
-        onPointerLeave: scheduleCloseSubmenu,
-      });
-      doc.body.appendChild(sub);
-      activeSubmenu = sub;
-      anchorEl.setAttribute('data-highlighted', '1');
-      positionPopup(win, sub, anchorRect, 'beside');
+      if (curPartId) items.push({ sep: true }, { icon: 'undo', label: L().removeFromPartition, stopPointerDown: true, onClick: () => { assignProjectToPartition(projectId, null); closeAllPopups(); } });
+      items.push({ sep: true }, { icon: 'plus', label: L().newPartition, stopPointerDown: true, onClick: () => { closeAllPopups(); openPartitionNameDialog({ title: L().newPartition, onSubmit: (val) => createPartition(val, projectId) }); } });
+      mountSubmenu(anchorEl, items);
     }
 
     function createPartitionMenuTriggerRow(projectId, nativeStyle) {
@@ -460,8 +463,16 @@
       }
     }
 
+    const convApi = CONV_ACTIONS?.createConvHandlers?.({
+      doc, win, UI, host, getBaseLabels: L, getConvLabels: CL, showToast, scheduleRender,
+      setEditingCid: (cid) => { editingCid = cid; },
+      setPopup: (m, w) => { activeFloatingMenu = m; activeConvWrap = w; },
+      setDialog: (mk) => { closeDialog(); activeDialog = mk(closeDialog); },
+      closeAll: closeAllPopups, openSub: mountSubmenu, scheduleCloseSub: scheduleCloseSubmenu, closeSub: closeSubmenu,
+    }) || null;
+
     function renderPartitions() {
-      if (destroyed || !doc) return;
+      if (destroyed || !doc || editingCid) return;
       ensureStyleSheet();
       const listEl = doc.querySelector?.('[data-testid="conversation-list-sidebar"]');
       if (!listEl) { lastRenderSig = ''; syncHideStyleSheet(); return; }
@@ -540,6 +551,7 @@
               onNewConv: host.navigateToNewConversation,
               onOpenConv: (cid) => { host.navigateToConversation(cid); setTimeout(() => scheduleRender(false), 60); },
               onToggleShowAll: (pid, cur) => { if (cur) showAllConvsFor.delete(pid); else showAllConvsFor.add(pid); scheduleRender(false); },
+              renderConvRow: convApi ? (c, pr) => convApi.buildRow(c, pr, activeCid) : null,
             }));
           }
         }
