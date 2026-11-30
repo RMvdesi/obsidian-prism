@@ -637,3 +637,20 @@ test('Inline Diff UX 5: window pointerover executes strictly 0 getComputedStyle 
     client.destroy();
   }
 });
+
+test('inline-diff merged chip avoids negative horizontal margin self-clamping and zeroes inner entity-pill border width', () => {
+  const chipLine = inlineDiff.INLINE_DIFF_CSS.split('\n').find((l) => l.includes('[data-ag-diff-chip="1"]{')) || '';
+  assert.ok(chipLine, 'INLINE_DIFF_CSS must define [data-ag-diff-chip="1"]');
+  assert.ok(
+    chipLine.includes('min-width:0 !important;max-width:100% !important;flex:0 1 auto;'),
+    'Merged diff chip must preserve narrow-pane shrinking contract'
+  );
+  assert.ok(
+    chipLine.includes('margin:0 !important;') && !/margin\s*:\s*0\s+-/.test(chipLine),
+    'Merged diff chip must not combine negative horizontal margin with max-width:100% (prevents 4px right-edge filename clipping inside shrink-to-fit wrappers)'
+  );
+  assert.ok(
+    chipLine.includes('[data-ag-diff-chip-file="1"] :is([data-testid="entity-pill"],.inline-pill){background:transparent !important;border-color:transparent !important;border-width:0 !important;'),
+    'Merged diff chip file pill must zero inherited 1px entity-pill border width alongside transparent border-color'
+  );
+});
