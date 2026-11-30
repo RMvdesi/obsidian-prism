@@ -943,4 +943,15 @@ test('composer horizontal inset and narrow footer 28px rail alignment contracts'
       css.includes('&>svg{flex-shrink:0!important}'),
     'narrow data-t~="2" model trigger must keep SVG icons unshrunk and hide trailing chevron so quota gauge does not clip during running tasks'
   );
+  const modelTrigBase = css.split('\n').find((l) => l.startsWith('& [data-testid="model-selector-trigger"]{')) || '';
+  assert.ok(
+    modelTrigBase.includes('display:flex!important;') && modelTrigBase.includes('min-width:28px!important;'),
+    'model-selector-trigger must use display:flex (avoid block wrapper baseline offset) and min-width:28px'
+  );
+  assert.ok(
+    css.includes(
+      '&[data-t~="2"] [data-testid="model-selector-trigger"]{min-width:28px!important;padding:0 4px!important;justify-content:center!important;&>span:not(.ag-cs-model-glyph):not(.ag-pp-mini-keycap){display:none!important;margin:0!important}&>.ag-pp-mini-keycap{margin-right:0!important}}'
+    ),
+    'narrow data-t~="2" model trigger must remove zero-width text span & keycap right margin and center icon symmetrically'
+  );
 });
