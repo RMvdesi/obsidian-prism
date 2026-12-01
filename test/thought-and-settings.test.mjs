@@ -369,7 +369,7 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     assert.equal(sec.getAttribute('data-agy-no-translate'), 'true');
     assert.equal(sec.getAttribute('data-antigravity-zh-skip'), '1');
     const allRows = sec.querySelectorAll('[data-ag-cs-row]');
-    assert.equal(allRows.length, 38, 'Must render all 38 setting rows');
+    assert.equal(allRows.length, 39, 'Must render all 39 setting rows');
     const interactionGrp = sec.querySelector('[data-ag-cs-group="interaction"]');
     const interactionRowKeys = interactionGrp.querySelectorAll('[data-ag-cs-row]').map((r) => r.getAttribute('data-ag-cs-row'));
     assert.ok(interactionRowKeys.includes('sidebarNavFold'), 'interaction group must include sidebarNavFold');
@@ -440,7 +440,7 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(clipboardWrites.length, 1);
     const exportedObj = JSON.parse(clipboardWrites[0]);
-    assert.equal(Object.keys(exportedObj.settings).length, 47);
+    assert.equal(Object.keys(exportedObj.settings).length, 48);
     assert.equal(exportedObj.settings.homeGlow, true);
     assert.equal(exportedObj.settings.darkAura, 'balanced');
     assert.equal(exportedObj.settings.darkAuraStyle, 'prism');
@@ -700,7 +700,7 @@ test('settings-panel lazy foldBody deferral on collapsed mount, memoized syncRoo
     foldHead.click();
     assert.equal(sec.getAttribute('data-open'), '1');
     assert.equal(sec.getAttribute('data-body-built'), '1');
-    assert.equal(sec.querySelectorAll('[data-ag-cs-row]').length, 38);
+    assert.equal(sec.querySelectorAll('[data-ag-cs-row]').length, 39);
     assert.equal(sec.querySelectorAll('.ag-cs-settings-group').length, 6);
     assert.equal(sec.querySelector('button[data-ag-cs-repo-sync]')?.getAttribute('data-tone'), 'secondary');
     assert.equal(sec.querySelector('button[data-ag-cs-update-check]')?.getAttribute('data-tone'), null);
@@ -995,7 +995,7 @@ test('settings-panel export/import/reset regression for ext-beta4 settings and p
 
   // 1. getDefaultSettingsPatch includes all 47 keys (ext-beta4 + periodicModelPicker 3-state) with exact defaults
   const defaults = getDefaultSettingsPatch();
-  assert.equal(Object.keys(defaults).length, 47);
+  assert.equal(Object.keys(defaults).length, 48);
   assert.equal(defaults.telemetryQuotaMode, 'compact');
   assert.equal(defaults.projectPartitions, 'off');
   assert.equal(defaults.performanceMode, 'balanced');

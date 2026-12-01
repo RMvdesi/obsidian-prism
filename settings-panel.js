@@ -144,6 +144,7 @@
     palette: mkSp(['obsidian', 'host', 'warm'], null, { claude: 'warm' }),
     lightPreset: mkSp(['crystal', 'alabaster']),
     darkAuraStyle: mkSp(['prism', 'neon'], 'prism'),
+    userBubbleStyle: mkSp(['classic', 'prism', 'aura'], 'prism'),
     accentTone: mkSp(['follow', 'cobalt', 'iris', 'amber', 'mono']),
     cornerStyle: mkSp(['sharp', 'balanced', 'soft'], 'balanced'),
     ambientIntensity: mkSp(['0', '35', '70', '100'], '100'),
@@ -2481,6 +2482,11 @@
               ['prism', U('optDarkAuraPrism', 'Polar Silk')],
               ['neon', U('optDarkAuraNeon', 'Abyssal Glow')],
             ]),
+            R('userBubbleStyle', 'setUserBubbleLabel', 'setUserBubbleDesc', [
+              ['classic', U('optBubbleClassic', 'Classic')],
+              ['prism', U('optBubblePrism', 'Prism Rim')],
+              ['aura', U('optBubbleAura', 'Aura Tint')],
+            ]),
             R('darkAura', 'setDarkAuraLabel', 'setDarkAuraDesc', [
               ['subtle', U('optDarkAuraSubtle', 'Subtle')],
               ['balanced', U('optDarkAuraBalanced', 'Balanced')],
@@ -2489,7 +2495,7 @@
           ]) rowDefs[r.key] = r;
 
           const groups = [
-            { id: 'appearance', title: U('grpAppearance'), keys: ['palette', 'lightPreset', 'darkAuraStyle', 'accentTone', 'cornerStyle', 'ambientIntensity', 'darkAura', 'motionLevel', 'targetFps', 'homeLayout', 'homeRipple', 'convRipple', 'logoInk', 'language', 'hostLocalization'] },
+            { id: 'appearance', title: U('grpAppearance'), keys: ['palette', 'lightPreset', 'darkAuraStyle', 'userBubbleStyle', 'accentTone', 'cornerStyle', 'ambientIntensity', 'darkAura', 'motionLevel', 'targetFps', 'homeLayout', 'homeRipple', 'convRipple', 'logoInk', 'language', 'hostLocalization'] },
             { id: 'interaction', title: U('grpInteraction'), keys: ['composerRestyle', 'placeholderStyle', 'smoothCaret', 'scrollBottomMotion', 'contextMenu', 'codeFont', 'codeLigatures', 'mascot', 'sidebarRestyle', 'sidebarCompact', 'sidebarNavFold'] },
             { id: 'thought', title: U('grpThought'), keys: ['thoughtTranslate', 'thoughtTrigger', 'thoughtView'] },
             { id: 'modules', title: U('groupModules'), keys: ['telemetryModule', 'effortSliderModule', 'effortMemory', 'periodicModelPicker', 'omniModule', 'linkTarget'] },

@@ -4,6 +4,7 @@
   "palette": "obsidian",
   "lightPreset": "crystal",
   "darkAuraStyle": "prism",
+  "userBubbleStyle": "prism",
   "motionLevel": "ultra",
   "performanceMode": "balanced",
   "ignoreReducedMotion": false,

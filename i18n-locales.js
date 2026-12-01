@@ -1559,7 +1559,7 @@
     optAmb35: ['微光 (35%)', '微光 (35%)', '35%', '控えめ (35%)', '은은함 (35%)', '35%', '35 %', '35 %'],
     optAmb70: ['柔和 (70%)', '柔和 (70%)', '70%', '標準 (70%)', '부드러움 (70%)', '70%', '70 %', '70 %'],
     optAmb100: ['标准 (100%)', '標準 (100%)', '100%', 'フル (100%)', '표준 (100%)', '100%', '100 %', '100 %'],
-    setDarkAuraStyleLabel: ['深色表面材质', '深色表面材質', 'Dark Surface Material', 'ダーク表面質感', '다크 표면 질감', 'Material de superficie oscuro', 'Matériau en mode sombre', 'Dunkelmodus-Material'],
+    setDarkAuraStyleLabel: ['深色表面质感', '深色表面質感', 'Dark Surface Material', 'ダーク表面質感', '다크 표면 질감', 'Material de superficie oscuro', 'Matériau en mode sombre', 'Dunkelmodus-Material'],
     setDarkAuraStyleDesc: [
       '选择深色模式下对话页底部极光的光谱折射风格。',
       '選擇深色模式下對話頁底部極光的光譜折射風格。',

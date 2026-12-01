@@ -39,6 +39,7 @@ const RUNTIME_PARTS = [
   'src/runtime/dom-bus.js',
   'src/runtime/reduced-motion-guard.js',
   'src/runtime/font-customizer.js',
+  'src/runtime/user-bubble-style.js',
   'src/runtime/titlebar-overlay.js',
   'src/runtime/ripple-worker.js',
   'i18n-core.js',

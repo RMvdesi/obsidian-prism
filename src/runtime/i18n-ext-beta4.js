@@ -413,6 +413,21 @@
       '3D-Tastatur (hohe Last)',
       '3D Klavye (Yüksek Yük)',
     ],
+    setUserBubbleLabel: ['历史气泡材质', '歷史氣泡材質', 'User Bubble Style', 'ユーザー吹き出し', '사용자 말풍선', 'Estilo de burbuja', 'Style de bulle', 'Nachrichtenblase', 'Mesaj balonu stili'],
+    setUserBubbleDesc: [
+      '设置历史用户气泡材质，自动适配深浅主题。',
+      '設定歷史用戶氣泡材質，自動適配深淺主題。',
+      'Optical style for user bubbles (adapts to theme).',
+      'ユーザー吹き出し材質（テーマ自動適応）。',
+      '사용자 말풍선 스타일(테마 자동 맞춤).',
+      'Estilo óptico de burbujas (se adapta al tema).',
+      'Style optique des bulles (adapté au thème).',
+      'Optischer Blasenstil (passt sich dem Thema an).',
+      'Kullanıcı balonu stili (temaya otomatik uyar).',
+    ],
+    optBubbleClassic: ['经典', '經典', 'Classic', 'クラシック', '클래식', 'Clásico', 'Classique', 'Klassisch', 'Klasik'],
+    optBubblePrism: ['棱镜微边', '稜鏡微邊', 'Prism Rim', 'プリズム縁', '프리즘 테두리', 'Borde Prisma', 'Bord Prisme', 'Prismarand', 'Prizma kenar'],
+    optBubbleAura: ['虹彩底光', '虹彩底光', 'Aura Tint', 'オーラ彩', '오로라 틴트', 'Tinte Aurora', 'Teinte Aurore', 'Auraton', 'Aurora tonu'],
   });
 
   function normalizeLocale(lang) {
