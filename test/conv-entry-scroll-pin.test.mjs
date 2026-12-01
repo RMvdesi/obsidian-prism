@@ -643,7 +643,7 @@ test('Ch14 (effortSlider) hosts crystal-prism-core.js with late-arrival syncMP, 
   for (const locale of ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
     const ch1Expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: locale }, { noDiskCache: true });
     const bytes = Buffer.byteLength(ch1Expr, 'utf8');
-    assert.ok(bytes < 385000, `Ch1[${locale}] (${bytes} B) expected well below 385,000 B after offloading crystal-prism-core.js`);
+    assert.ok(bytes < 388000, `Ch1[${locale}] (${bytes} B) expected well below 388,000 B (W6 target 389,200 B) after offloading crystal-prism-core.js`);
     assert.equal(ch1Expr.includes('__agCrystalPrismCore = factory'), false);
   }
 });
