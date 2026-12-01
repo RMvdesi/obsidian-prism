@@ -207,7 +207,7 @@
     setAttrIfChanged,
     runGuardedMut,
   }) {
-    let convAura = null, preferredView = null, overrideAmbient = null, overrideSpectrum = null;
+    let convAura = null, preferredView = null, overrideAmbient = null, overrideSpectrum = null, pendingLiftAt = 0;
     let externalAwaiting = null, externalErrorPending = false, wb = false;
     const WB = 'data-ag-cs-win-blur', PM_A = 'data-ag-cs-perf-mode';
     const PP_OPEN = 'data-ag-pp-open';
@@ -439,7 +439,7 @@
       const state = {
         seatParent, convView, host, canvas: glowCanvas,
         width: -1, height: -1, dpr: 0, phase: initPhase, phaseAt: initNow,
-        runStartedAt: initRunning ? initNow : 0, liftoffAt: 0,
+        runStartedAt: initRunning ? initNow : 0, liftoffAt: pendingLiftAt,
         sleeping: false, sleepReason: '', backingReleased: false,
         decisionHolding: false, unfocusedHold: false, pendingErrorClear: false,
         onUserReturn: null, drawCount: 0, lastOptics: null, wasRunning: initRunning,
@@ -614,7 +614,7 @@
         }
 
         const flow = isMotionStandardOrUltra() && !isP();
-        const lEl = state.liftoffAt > 0 ? now - state.liftoffAt : -1, inLift = flow && lEl >= 0 && lEl < 520;
+        const lEl = state.liftoffAt > 0 ? now - state.liftoffAt : -1, inLift = flow && lEl >= 0 && lEl < 720;
         if (state.liftoffAt > 0 && !inLift) state.liftoffAt = 0;
         const pBefore = state.phase, sc0 = state.convView || getD(), rRec = sc0 && runCache.get(sc0), dRec = sc0 && decCache.get(sc0);
         const hitT = (r) => !!(r && r.ep === cacheEpoch && r.at >= 0 && M.abs(now - r.at) < 200);
@@ -623,8 +623,9 @@
         const dark = isDarkTheme(), spectrum = resolveSpectrum(), da = getHtml()?.getAttribute?.('data-ag-cs-dark-aura') || 'balanced';
         let opt = computeConvAuraOptics(phase, state.phaseAt, now, dark, state.wasRunning, OPTICS_BUF, da);
         if (inLift) {
-          const p = M.max(0, M.min(1, lEl / 520)), ease = 1 - M.pow(1 - p, 2.25), dt = gDa(dark, da) || (dark ? DA_FD : DA_FL);
-          opt = fillOptics(OPTICS_BUF, 0.92 + (dt[1] - 0.92) * ease, scaleConvReach(0.31 + (dt[6] - 0.31) * ease), 0.78 + (dt[4] - 0.78) * ease, 0.38 * (1 - ease), 1.65 + (1.45 - 1.65) * ease, 'none', 16);
+          const p = M.max(0, M.min(1, lEl / 720)), ease = 1 - M.pow(1 - p, 2.25), dt = gDa(dark, da) || (dark ? DA_FD : DA_FL);
+          const s0 = dark ? 0.78 : 0.92, pVal = dark ? dt[4] * p * p * p : 0.78 + (dt[4] - 0.78) * ease;
+          opt = fillOptics(OPTICS_BUF, s0 + (dt[1] - s0) * ease, scaleConvReach(0.31 + (dt[6] - 0.31) * ease), pVal, 0.38 * (1 - ease), 1.65 + (1.45 - 1.65) * ease, 'none', 16);
         }
         const isGpu = !!(state.glow && (state.glow.mode === 'webgl2' || state.glow.mode === 'worker-webgl2'));
         const sGpu = isGpu && isF(getMinFrameGapMs), rawPG = rw()?.getPerfMinGapMs?.(getD() || docRef) || 0;
@@ -679,7 +680,7 @@
         if (host.hasAttribute('data-aura-sleep')) host.removeAttribute('data-aura-sleep');
         const PD = { start: START_MS, complete: COMP_MS, 'awaiting-decision': DEC_MS, 'error-halted': ERR_MS, 'long-task-complete': LONG_C_MS, idle: IDLE_MS };
         let nextD = burst ? bGap : sMs;
-        if (inLift) nextD = M.min(nextD, M.max(8, 520 - lEl + 4));
+        if (inLift) nextD = M.min(nextD, M.max(8, 720 - lEl + 4));
         else if (PD[phase]) nextD = M.min(nextD, M.max(phase === 'idle' ? 20 : 16, PD[phase] - pEl + 4));
         clearTimeout(state.timer);
         if (sAct) { wake(false); return; }
@@ -814,8 +815,10 @@
     }
 
     function triggerLiftoffEbb(now = readNowMs(), target = null) {
+      pendingLiftAt = now;
       if (target) { const cv = resolveConvViewTarget(target); if (cv) preferredView = cv; }
       if (!convAura || (preferredView && convAura.convView !== preferredView)) sync();
+      pendingLiftAt = 0;
       if (convAura) { convAura.liftoffAt = now; convAura.sleepReason = ''; convAura.wake(true); }
     }
 

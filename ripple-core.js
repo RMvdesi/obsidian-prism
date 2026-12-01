@@ -1500,19 +1500,16 @@ color = vec4(rgb * a, a);
     return 0;
   }
 
-  const HORIZON_PRISM_STOPS = [[66, 133, 244], [155, 114, 203], [234, 67, 53], [251, 188, 4], [92, 198, 252]];
+  const HORIZON_PRISM_STOPS = [[66, 133, 244], [155, 114, 203], [235, 69, 61], [245, 173, 15], [54, 173, 84]];
   const HORIZON_NEON_STOPS = [[86, 196, 248], [142, 108, 235], [220, 92, 224], [67, 130, 246]];
   const HORIZON_DAYLIGHT_STOPS = [[37, 99, 235], [124, 58, 237], [234, 67, 53], [217, 119, 6], [2, 132, 199]];
-  const _HP_IDX = [0, 1, 2, 3, 2, 1, 4];
   function horizonPrismRgb(t, out, dark = true) {
     const stops = dark === 2 ? HORIZON_NEON_STOPS : dark === false ? HORIZON_DAYLIGHT_STOPS : HORIZON_PRISM_STOPS;
-    const idx = dark && dark !== 2 ? _HP_IDX : 0;
-    const n = idx ? 7 : stops.length;
+    const n = stops.length;
     let f = (t - M.floor(t)) * n;
     const i = M.min(n - 1, M.floor(f));
     f = smooth(f - i);
-    const a = stops[idx ? idx[i] : i];
-    const b = stops[idx ? idx[(i + 1) % n] : (i + 1) % n];
+    const a = stops[i], b = stops[(i + 1) % n];
     for (let k = 0; k < 3; k++) out[k] = a[k] + (b[k] - a[k]) * f;
     return out;
   }
@@ -1611,9 +1608,10 @@ highp vec3 i=lmix(DEEP_SPACE_BLUE,ZENITH_BLUE,.84),c=lmix(SKY_BLUE,HAZE_BLUE,.35
 return t<1.?lmix(ZENITH_BLUE,i,f):t<2.?lmix(i,SKY_BLUE,f):t<3.?lmix(SKY_BLUE,c,f):lmix(c,ZENITH_BLUE,f);
 }
 highp vec3 prismLoop(highp float x){
-highp float t=fract(x)*7.,f=sf(t);
-highp vec3 cr=vec3(.94,.4,.48),am=vec3(.95,.64,.32);
-return t<1.?lmix(PRISM_COBALT,PRISM_IRIS,f):t<2.?lmix(PRISM_IRIS,cr,f):t<3.?lmix(cr,am,f):t<4.?lmix(am,cr,f):t<5.?lmix(cr,PRISM_IRIS,f):t<6.?lmix(PRISM_IRIS,SKY_BLUE,f):lmix(SKY_BLUE,PRISM_COBALT,f);
+highp float a=fract(x)*6.2831853,ca=cos(a),sa=sin(a);
+highp vec4 u=max(.5+.5*vec4(ca,sa,-ca,-sa),vec4(0.)),w=u*u*u;
+highp vec3 c0=PRISM_COBALT,c1=vec3(.92,.27,.24),c2=vec3(.96,.68,.06),c3=vec3(.21,.68,.33);
+return sqrt(max((c0*c0*w.x+c1*c1*w.y+c2*c2*w.z+c3*c3*w.w)/max(w.x+w.y+w.z+w.w,.0001),vec3(0.)));
 }
 highp vec3 neonLoop(highp float x){
 highp float t=fract(x)*4.,f=sf(t);
@@ -1666,7 +1664,10 @@ highp vec3 base=sm(evalBaseDark(basePhase),basePhase);
 highp float n=fbm(q*3.+t*.16),field=(1.-exp(-1.8*glow*(.75+.45*n)))*INV_FIELD_NORM;
 float effPrism = uPre1.z;
 float pPhase = 0.0;
-if (uDark <= 0.5 || effPrism > 0.0001 || abs(uSurge) > 0.0001) {
+if (uDark > 0.5 && effPrism > 0.0001 && abs(uSpecModes.y - 1.0) > 0.5) {
+highp float xEq = uv.x - 0.03 * sin(uv.x * 6.2831853);
+pPhase = xEq * 1.45 - t * 0.12 + 0.09 * fbm3(q * 1.6 + vec2(0.0, t * 0.1)) + 0.06 * y;
+} else if (uDark <= 0.5 || effPrism > 0.0001 || abs(uSurge) > 0.0001) {
 pPhase = uv.x * 1.18 - t * 0.18 + 0.28 * fbm3(q * 2.1 + vec2(0.0, t * 0.12)) + 0.14 * y;
 }
 vec3 dotPrismTint = vec3(0.0);
@@ -1674,8 +1675,12 @@ float dotPrismMix = 0.0, dotBoost = 0.0, surgeArc = 0.0, surgeDy = 0.0, chimeWav
 if (effPrism > 0.0001 || abs(uSurge) > 0.0001) {
 vec3 pCol = sm(evalPrismDark(pPhase), pPhase);
 if (effPrism > 0.0001) {
+if (uDark > 0.5 && abs(uSpecModes.y - 1.0) > 0.5) {
+highp float sg = exp(-y * y * 3.6) * (.94 + .06 * curtain) * xEdge;
+field = mix(field, (1. - exp(-1.8 * sg * (.88 + .18 * n))) * INV_FIELD_NORM, 0.78);
+}
 float wing=smoothstep(.04,.34,field)*(1.-.18*smoothstep(.76,.99,field)),caustics=.62+.38*smoothstep(-.24,.26,jut);
-base = mix(base, pCol, clamp(effPrism * 1.45, 0.0, 1.0)) * (0.86 + 0.28 * wing * caustics);
+base = lmix(base, pCol, smoothstep(0.0, 0.14, effPrism)) * (uDark > 0.5 && abs(uSpecModes.y - 1.0) > 0.5 ? 0.94 + 0.12 * wing * caustics : 0.86 + 0.28 * wing * caustics);
 dotPrismTint=pCol;dotPrismMix=clamp(effPrism*1.25*(.45+.55*caustics),0.,.78);
 }
 if (uSurge > 0.0001) {
@@ -1704,6 +1709,8 @@ float grain=hash(px+fract(t*7.)*91.)-.5;
 vec3 c,dc;float a,da;
 if(uDark>.5){
 vec3 fill=base*(1.+.28*hot)*mix(.92,1.24,uIntensity);
+float wm=clamp((fill.r-fill.b)*1.4,0.,1.)*(1.-smoothstep(.05,.45,field));
+fill*=vec3(1.,1.-.24*wm,1.-.45*wm);
 c=fill+grain*.024;dc=min(fill*1.6,1.);
 if(dotPrismMix>.0001)dc=mix(dc,min(dotPrismTint*1.22+.08,1.),dotPrismMix);
 float breathMod=mix(.68,1.24,clamp(uIntensity,0.,1.));
@@ -1883,7 +1890,8 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
             const gVal = exp(-hJut * hJut * 4) * (0.76 + 0.42 * curtain) * edgeFade;
             let field = dark ? min(1, gVal * 1.12 * darkBreathMod * presence) : min(1, gVal * 1.12);
             if (!hasSurge && (dark ? field < 0.008 : field * effPresL < 0.008)) continue;
-            const mixSky = 0.5 + 0.5 * sin(uvX * 3.2 + timeSec * 0.48), pPhase = uvX * 1.18 - timeSec * 0.18 + 0.28 * valueNoise(uvX * 3.1 + 1.7, yNorm * 1.6 - timeSec * 0.12) + 0.14 * yNorm;
+            const xEq = uvX - 0.03 * sin(uvX * 6.2831853);
+            const mixSky = 0.5 + 0.5 * sin(uvX * 3.2 + timeSec * 0.48), pPhase = dark && (!customMode || spectrumCode === 6) ? xEq * 1.45 - timeSec * 0.12 + 0.09 * valueNoise(uvX * 2.4 + 1.7, yNorm * 1.4 - timeSec * 0.1) + 0.06 * yNorm : uvX * 1.18 - timeSec * 0.18 + 0.28 * valueNoise(uvX * 3.1 + 1.7, yNorm * 1.6 - timeSec * 0.12) + 0.14 * yNorm;
             let baseR, baseG, baseB, dotR = 0, dotG = 0, dotB = 0;
             if (dark) {
               if (customMode) { sTone(true, uvX * 0.8 + timeSec * 0.12, toneRgb); baseR = toneRgb[0]; baseG = toneRgb[1]; baseB = toneRgb[2]; }
@@ -1902,7 +1910,7 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
             if (hasPrism || hasSurge) {
               if (dark && hasPrism) {
                 sTone(true, pPhase + 0.18, prismRgb);
-                const wP = min(0.92, (0.35 + 0.65 * effPrism) * smooth((field - 0.04) / 0.32) * (1 - 0.18 * smooth((field - 0.72) / 0.27)) * (0.62 + 0.38 * smooth((jut + 0.24) / 0.5)));
+                const wP = smooth(effPrism / 0.14);
                 baseR += (prismRgb[0] - baseR) * wP; baseG += (prismRgb[1] - baseG) * wP; baseB += (prismRgb[2] - baseB) * wP;
               }
               if (sp0) {
@@ -1933,6 +1941,8 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
             const band = min(1, smooth((field - 0.25) / 0.25) * (1 - smooth((field - 0.72) / 0.26)) + dotBoost);
             let fillA, dotA, R, G, B;
             if (dark) {
+              const wm = cl01((baseR - baseB) / 180) * (1 - smooth((field - 0.05) / 0.4));
+              baseG *= 1 - 0.24 * wm; baseB *= 1 - 0.45 * wm;
               dotA = dist < 0.26 ? (1 - smooth((dist - 0.12) / 0.14)) * band * 0.65 : 0; fillA = field * 0.48;
               const dL = spectrumCode === 5 ? 36 : 56;
               R = cl255(baseR + dotA * (spectrumCode === 5 ? 36 : 72)); G = cl255(baseG + dotA * dL); B = cl255(baseB + dotA * (spectrumCode === 5 ? 38 : 24));

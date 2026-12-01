@@ -2528,9 +2528,12 @@ test('conv-aura darkAura tiers (subtle / balanced / vivid) scale dark chat optic
 
 test('HORIZON_FRAGMENT_SHADER eliminates direct AMBER->SKY_BLUE mixing, decouples blueLoop/prismLoop cross-mix, and supports neonLoop', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'ripple-core.js'), 'utf8');
-  assert.equal(src.includes('mix(PRISM_AMBER, SKY_BLUE'), false, 'prismLoop must fold through coral/iris instead of mixing amber directly into sky blue');
+  assert.equal(src.includes('mix(PRISM_AMBER, SKY_BLUE'), false, 'prismLoop must step through emerald instead of mixing amber directly into sky blue');
+  assert.ok(src.includes('highp vec4 u=max(.5+.5*vec4(ca,sa,-ca,-sa),vec4(0.)),w=u*u*u;') && src.includes('c3=vec3(.21,.68,.33)'), 'prismLoop must use equal-weight 4-color cubic cosine-lobe mixing');
+  assert.ok(src.includes('highp float xEq = uv.x - 0.03 * sin(uv.x * 6.2831853);') && src.includes('xEq * 1.45'), 'dark Polar Silk must apply equal-area arch mapping');
   assert.ok(src.includes('vec3 neonLoop('), 'shader must define neonLoop for Abyssal Glow style');
-  assert.ok(src.includes('base = mix(base, pCol, clamp(effPrism * 1.45'), 'shader must decouple hue purity from caustic luminance');
+  assert.ok(src.includes('base = lmix(base, pCol, smoothstep(0.0, 0.14, effPrism))'), 'shader must eliminate blueLoop cross-mix bleed across all dark chat tiers');
+  assert.ok(src.includes('float wm=clamp((fill.r-fill.b)*1.4,0.,1.)*(1.-smoothstep(.05,.45,field));'), 'shader must apply tightened dark-edge warm hue shift toward bronze/caramel');
   assert.equal(rippleCore.resolveHorizonSpectrumCode(6), 6);
   assert.equal(rippleCore.resolveHorizonSpectrumCode('neon'), 6);
 });
@@ -2663,7 +2666,7 @@ test('PR #167 A-only shader anti-banding: HORIZON_FRAGMENT_SHADER uses linear-li
   ]) {
     assert.ok(frag.includes(fnSig), `must upgrade ${fnSig} to highp`);
   }
-  assert.ok(frag.includes('lmix(ZENITH_BLUE,i,f)') && frag.includes('lmix(PRISM_COBALT,PRISM_IRIS,f)') && frag.includes('lmix(SKY_BLUE,PRISM_IRIS,f)'), 'palette loops must interpolate in linear light via lmix()');
+  assert.ok(frag.includes('lmix(ZENITH_BLUE,i,f)') && frag.includes('sqrt(max((c0*c0*w.x+c1*c1*w.y+c2*c2*w.z+c3*c3*w.w)') && frag.includes('lmix(SKY_BLUE,PRISM_IRIS,f)'), 'palette loops must interpolate in linear light');
 
   // 2) highp gradient chain & preserved PR #103 early-out / halftone guards
   assert.ok(frag.includes('highp float y=uv.y/reach,yCut=y-.25*stretch;'), 'vertical gradient coords must use highp');
