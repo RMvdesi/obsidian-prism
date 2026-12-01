@@ -28,6 +28,7 @@
     }, 180);
   };
   function unbindWin() {
+    unwatch();
     if (rzTimer && typeof boundWin?.clearTimeout === 'function') {
       try { boundWin.clearTimeout(rzTimer); } catch {}
     }
@@ -127,6 +128,66 @@
     ];
   }
 
+  function parseRgba(raw) {
+    const m = /^(rgba?|oklab)\(([^)]+)\)$/i.exec(raw);
+    const sl = m && m[2].split('/');
+    const ch = m && sl[0].trim().split(/[\s,]+/);
+    if (!ch || ch.length < 3) return null;
+    const a = parseAlpha(sl[1] || ch[3]);
+    let o = ch.slice(0, 3).map((t) => parseChan(t));
+    if (m[1].length > 4) {
+      const L = parseFloat(ch[0]) / (ch[0].endsWith('%') ? 100 : 1);
+      const x = L * L * L;
+      o = parseFloat(ch[1]) || parseFloat(ch[2]) ? [NaN] : Array(3).fill(255 * Math.max(0, Math.min(1, x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)));
+    }
+    return o.every(Number.isFinite) && a > 0 ? o.concat(a) : null;
+  }
+  const compositeLayers = (base, layers) =>
+    layers.reduceRight((o, l) => o.map((v, i) => l[i] * l[3] + v * (1 - l[3])), base).map(Math.round);
+  function sample(win, doc) {
+    const out = [];
+    try {
+      let r = win.navigator?.windowControlsOverlay?.getTitlebarAreaRect?.();
+      r = r?.width ? r : doc.querySelector('[data-testid="title-menu-bar"]')?.getBoundingClientRect();
+      for (const el of r?.width ? doc.elementsFromPoint(r.right - 3, r.top + r.height / 2) : []) {
+        const st = win.getComputedStyle(el);
+        const c = parseRgba(st.backgroundColor);
+        if (!c) continue;
+        if (c[3] > 0.99) break;
+        c[3] *= Math.min(1, st.opacity) || 0;
+        out.push(c);
+      }
+    } catch {}
+    return out;
+  }
+
+  let watch = null;
+  function unwatch() {
+    try {
+      watch.mo?.disconnect();
+      watch.doc.removeEventListener('transitionend', watch.fire, true);
+      watch.win.clearTimeout(watch.timer);
+    } catch {}
+    watch = null;
+  }
+  function bindWatch(win, doc) {
+    if (watch?.doc === doc) return;
+    unwatch();
+    const w = (watch = { win, doc, timer: 0 });
+    w.fire = () => {
+      w.timer ||= win.setTimeout(() => {
+        w.timer = 0;
+        if (savedOpts) syncTitleBarOverlay({ ...savedOpts, dedupe: true });
+      }, 60);
+    };
+    try {
+      w.mo = new win.MutationObserver(w.fire);
+      w.mo.observe(doc.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+      w.mo.observe(doc.body, { childList: true });
+      doc.addEventListener('transitionend', w.fire, true);
+    } catch {}
+  }
+
   function detectDarkTheme(doc) {
     for (const el of [doc?.body, doc?.documentElement]) {
       const cl = el && el.classList;
@@ -163,6 +224,7 @@
         }
       }
       savedOpts = { win, doc, palette: pal, lightPreset: lp, styleId };
+      bindWatch(win, doc);
     }
 
     const [fbBg, fbSym] =
@@ -185,11 +247,14 @@
     const readVar = (k) => String(cs?.getPropertyValue?.(k) || html?.style?.getPropertyValue?.(k) || '').trim();
     const baseBg = (canReadCss && parseOverlayRgb(readVar('--background'), null, doc)) || (dk ? [19, 19, 19] : [255, 255, 255]);
     const sbRgb = canReadCss ? parseOverlayRgb(readVar('--sidebar'), baseBg, doc) : null;
-    const color = sbRgb ? rgbToHex(sbRgb) : fbBg;
-    const fgBase = sbRgb || parseOverlayRgb(color, null, doc);
+    const baseColor = sbRgb ? rgbToHex(sbRgb) : fbBg;
+    const scrim = teardown ? [] : sample(win, doc);
+    const fgBase = sbRgb || parseOverlayRgb(baseColor, null, doc);
+    const color = scrim.length ? rgbToHex(compositeLayers(fgBase || [0, 0, 0], scrim)) : baseColor;
     const symRgb = canReadCss ? parseOverlayRgb(readVar('--secondary-foreground'), fgBase, doc) : null;
     const symbolColor = symRgb ? rgbToHex(symRgb) : fbSym;
 
+    if (opts.dedupe === true && lastOverlay && lastOverlay.color === color && lastOverlay.symbolColor === symbolColor) return { ...lastOverlay };
     lastOverlay = teardown ? null : { color, symbolColor };
     try {
       en.setTitleBarOverlay({ color, symbolColor });
@@ -200,6 +265,8 @@
   return {
     parseOverlayRgb,
     rgbToHex,
+    parseRgba,
+    compositeLayers,
     syncTitleBarOverlay,
     getLastOverlay: () => (lastOverlay ? { ...lastOverlay } : null),
     dispose: (doc, win) => {
