@@ -510,7 +510,7 @@
         const partProjects = projectsByPart.get(part.id) || [];
         const collapsed = Boolean(part.collapsed);
         const sec = el(doc, 'div', 'ag-prism-part-section', null, { 'data-part-id': part.id, 'data-collapsed': collapsed ? 'true' : 'false' });
-        const headRow = el(doc, 'div', 'ag-prism-part-sec-head', null, { 'data-ag-part-header': '1' });
+        const headRow = el(doc, 'div', 'ag-prism-part-sec-head bg-sidebar', null, { 'data-ag-part-header': '1' });
         const toggleBtn = el(doc, 'button', 'ag-prism-part-sec-toggle', null, { 'aria-expanded': collapsed ? 'false' : 'true' });
         toggleBtn.appendChild(el(doc, 'span', 'ag-prism-part-sec-title', part.name));
         const chev = el(doc, 'span', 'ag-prism-part-sec-chev');

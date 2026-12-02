@@ -1160,6 +1160,9 @@ test('virtualizer scrollMargin sync: tracks partition height via ResizeObserver,
     assert.equal(created.ok, true);
     const partRoot = dom.sidebar.querySelector('.ag-prism-partitions-root');
     assert.ok(partRoot);
+    const secHead = partRoot.querySelector('.ag-prism-part-sec-head');
+    assert.ok(secHead && secHead.classList.contains('bg-sidebar'), 'partition header must carry bg-sidebar for sticky backdrop parity');
+    assert.match(partitionsFactory.PARTITIONS_CSS, /\.ag-prism-part-sec-head\{[^}]*position:sticky;top:0;z-index:5;[^}]*background-color:var\(--sidebar,/, 'partition header CSS must be sticky at top:0 with sidebar background');
     Object.defineProperty(partRoot, 'offsetTop', { configurable: true, get: () => 0 });
     Object.defineProperty(partRoot, 'offsetHeight', { configurable: true, get: () => partHeight });
 
