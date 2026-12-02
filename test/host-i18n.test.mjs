@@ -399,14 +399,14 @@ function createTestEnv(initialTime = 1000) {
   };
 }
 
-test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4804 exact + 466 patterns, zero private terms, compact JSON, and safe regexes', () => {
+test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4808 exact + 466 patterns, zero private terms, compact JSON, and safe regexes', () => {
   const dictPath = path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json');
   const raw = fs.readFileSync(dictPath, 'utf8');
   assert.equal(raw.includes('\n  '), false, 'zh-CN.json must be compact JSON without pretty-print indentation');
 
   const dict = JSON.parse(raw);
   const exactKeys = Object.keys(dict.exact || {});
-  assert.equal(exactKeys.length, 4804);
+  assert.equal(exactKeys.length, 4808);
   assert.equal((dict.patterns || []).length, 466);
   assert.equal(dict.exact['Unlock the power of agent swarms.'], '解锁智能体 Swarm 协作的强大能力。');
   assert.ok(
@@ -4630,6 +4630,74 @@ test('host-i18n exempts [data-testid="commentable-content"] right-side file view
     env.flushObservers();
     env.advanceTime(80);
     assert.equal(dynLine.textContent, 'Settings');
+  } finally {
+    inst.destroy();
+  }
+});
+
+test('side-question header promote & stop tooltips and aria-labels translate in zh-CN & tr and restore losslessly', () => {
+  const zhDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const trDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'tr.json'), 'utf8'));
+  const expectedPairs = [
+    ['Continue as a New Conversation', '作为新会话继续', 'Yeni sohbet olarak devam et'],
+    ['Continue as a new conversation', '作为新会话继续', 'Yeni sohbet olarak devam et'],
+    ['Stop Side Question', '停止旁路提问', 'Yan soruyu durdur'],
+    ['Stop side question', '停止旁路提问', 'Yan soruyu durdur'],
+  ];
+  const cjkRe = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+  for (const [enText, zhText, trText] of expectedPairs) {
+    assert.equal(zhDict.exact[enText], zhText);
+    assert.equal(trDict.exact[enText], trText);
+    assert.equal(cjkRe.test(trText), false);
+  }
+
+  const env = createTestEnv(1000);
+  const promoteWrap = env.makeEl('span', { attrs: { 'data-tooltip-id': 'side-question-tab-promote-tooltip' } });
+  const promoteBtn = env.makeEl('button', {
+    attrs: { 'data-testid': 'side-question-tab-promote', 'aria-label': 'Continue as a new conversation' },
+  });
+  promoteWrap.append(promoteBtn);
+  const stopBtn = env.makeEl('button', {
+    attrs: { 'data-testid': 'side-question-tab-stop', 'aria-label': 'Stop side question' },
+  });
+  env.doc.body.append(promoteWrap, stopBtn);
+
+  const inst = runtime.mountHostI18n({
+    root: env.win,
+    doc: env.doc,
+    dict: zhDict,
+    mode: 'on',
+    nowFn: env.nowFn,
+    setTimeoutFn: env.setTimeoutFn,
+    clearTimeoutFn: env.clearTimeoutFn,
+    rafFn: env.rafFn,
+    cancelRafFn: env.cancelRafFn,
+  });
+
+  try {
+    assert.equal(promoteBtn.getAttribute('aria-label'), '作为新会话继续');
+    assert.equal(stopBtn.getAttribute('aria-label'), '停止旁路提问');
+
+    const promoteTooltip = env.makeEl('div', {
+      text: 'Continue as a New Conversation',
+      attrs: { id: 'side-question-tab-promote-tooltip', role: 'tooltip' },
+    });
+    const stopTooltip = env.makeEl('div', {
+      text: 'Stop Side Question',
+      attrs: { id: 'side-question-tab-stop-tooltip', role: 'tooltip' },
+    });
+    env.doc.body.append(promoteTooltip, stopTooltip);
+    env.flushObservers();
+    env.advanceTime(80);
+
+    assert.equal(promoteTooltip.textContent, '作为新会话继续');
+    assert.equal(stopTooltip.textContent, '停止旁路提问');
+
+    inst.destroy();
+    assert.equal(promoteBtn.getAttribute('aria-label'), 'Continue as a new conversation');
+    assert.equal(stopBtn.getAttribute('aria-label'), 'Stop side question');
+    assert.equal(promoteTooltip.textContent, 'Continue as a New Conversation');
+    assert.equal(stopTooltip.textContent, 'Stop Side Question');
   } finally {
     inst.destroy();
   }
