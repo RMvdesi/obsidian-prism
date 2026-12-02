@@ -88,6 +88,46 @@
     return null;
   }
 
+  function findSidebarVirtualizer(listEl) {
+    let f = findFiber(listEl);
+    for (let d = 0; d < 12 && f; d++, f = f.return) {
+      const mp = f.memoizedProps;
+      if (!mp || !Array.isArray(mp.items) || (!('onToggleCollapseSection' in mp) && !('scrollMargin' in mp))) continue;
+      let h = f.memoizedState;
+      for (let hi = 0; hi < 64 && h; hi++, h = h.next) {
+        const raw = h.memoizedState;
+        const cand = raw && typeof raw === 'object' && raw.current && typeof raw.current === 'object' ? raw.current : raw;
+        if (
+          cand &&
+          typeof cand === 'object' &&
+          typeof cand.setOptions === 'function' &&
+          typeof cand.getMeasurements === 'function' &&
+          typeof cand.maybeNotify === 'function' &&
+          cand.options &&
+          typeof cand.options === 'object' &&
+          'scrollMargin' in cand.options
+        ) {
+          return cand;
+        }
+      }
+    }
+    return null;
+  }
+
+  function measurePartitionMarginOffset(listEl, rootEl) {
+    if (!listEl || !rootEl || rootEl.isConnected === false) return 0;
+    const boxH = typeof rootEl.offsetHeight === 'number'
+      ? rootEl.offsetHeight
+      : (Number(rootEl.getBoundingClientRect?.().height) || 0);
+    if (!(boxH > 0)) return 0;
+    let canvas = rootEl.nextElementSibling || null;
+    while (canvas && canvas.getAttribute?.('data-ag-owned') === '1') canvas = canvas.nextElementSibling || null;
+    if (canvas && typeof canvas.offsetTop === 'number' && typeof rootEl.offsetTop === 'number' && canvas.offsetTop > rootEl.offsetTop) {
+      return Math.round(canvas.offsetTop - rootEl.offsetTop);
+    }
+    return Math.round(boxH);
+  }
+
   function createHostBridge({ win, doc, hostStore = null, hostServices = null, hostRouter = null, onHostChange = null }) {
     let store = hostStore;
     let services = hostServices;
@@ -102,6 +142,13 @@
     let changeTimer = 0;
     let changePending = false;
     let lastNotifyAt = 0;
+    let patchedVirt = null;
+    let origVirtSetOptions = null;
+    let virtBaseMargin = 0;
+    let activeScrollMargin = 0;
+    let observedMarginRoot = null;
+    let observedMarginList = null;
+    let marginResizeObs = null;
     const nativeCallbacksByProject = new Map();
 
     function readSnapshotRefs() {
@@ -342,8 +389,109 @@
       return fresh || nativeCallbacksByProject.get(projectId) || null;
     }
 
+    function restoreVirtualizerMargin() {
+      if (marginResizeObs) { safe(() => marginResizeObs.disconnect()); marginResizeObs = null; }
+      observedMarginRoot = null;
+      observedMarginList = null;
+      const virt = patchedVirt;
+      const origSet = origVirtSetOptions;
+      const base = virtBaseMargin;
+      const hadOffset = activeScrollMargin !== 0;
+      patchedVirt = null;
+      origVirtSetOptions = null;
+      virtBaseMargin = 0;
+      activeScrollMargin = 0;
+      if (virt && origSet) {
+        if (virt.setOptions && virt.setOptions._agPrismScrollMarginPatch) {
+          virt.setOptions = origSet;
+        }
+        if (hadOffset && virt.options && typeof virt.options === 'object') {
+          safe(() => {
+            origSet.call(virt, Object.assign({}, virt.options, { scrollMargin: base }));
+            virt.getMeasurements?.();
+            virt.maybeNotify?.();
+          });
+        }
+      }
+    }
+
+    function applyVirtualizerScrollMargin(listEl, rootEl) {
+      if (disposed) return 0;
+      if (!listEl || !rootEl || rootEl.isConnected === false) {
+        restoreVirtualizerMargin();
+        return 0;
+      }
+      const nextMargin = measurePartitionMarginOffset(listEl, rootEl);
+      const virt = findSidebarVirtualizer(listEl);
+      if (!virt) {
+        if (patchedVirt) restoreVirtualizerMargin();
+        return nextMargin;
+      }
+      if (patchedVirt && patchedVirt !== virt) {
+        restoreVirtualizerMargin();
+      }
+      let newlyPatched = false;
+      if (!patchedVirt) {
+        const existingOrig = virt.setOptions?._agPrismOrigSetOptions;
+        origVirtSetOptions = typeof existingOrig === 'function' ? existingOrig : virt.setOptions;
+        virtBaseMargin = typeof virt.setOptions?._agPrismGetBaseMargin === 'function'
+          ? virt.setOptions._agPrismGetBaseMargin()
+          : (Number(virt.options?.scrollMargin) || 0);
+        const wrappedSetOptions = function (nextOpts) {
+          const base = Number(nextOpts?.scrollMargin) || 0;
+          virtBaseMargin = base;
+          const merged = nextOpts && typeof nextOpts === 'object'
+            ? Object.assign({}, nextOpts, { scrollMargin: base + activeScrollMargin })
+            : nextOpts;
+          return origVirtSetOptions.call(this, merged);
+        };
+        wrappedSetOptions._agPrismScrollMarginPatch = true;
+        wrappedSetOptions._agPrismOrigSetOptions = origVirtSetOptions;
+        wrappedSetOptions._agPrismGetBaseMargin = () => virtBaseMargin;
+        virt.setOptions = wrappedSetOptions;
+        patchedVirt = virt;
+        newlyPatched = true;
+      }
+      if (newlyPatched || nextMargin !== activeScrollMargin || (Number(virt.options?.scrollMargin) || 0) !== virtBaseMargin + nextMargin) {
+        activeScrollMargin = nextMargin;
+        safe(() => {
+          origVirtSetOptions.call(virt, Object.assign({}, virt.options, { scrollMargin: virtBaseMargin + activeScrollMargin }));
+          virt.getMeasurements?.();
+          virt.maybeNotify?.();
+        });
+      }
+      return activeScrollMargin;
+    }
+
+    function syncScrollMargin(listEl, rootEl) {
+      if (disposed) return 0;
+      if (!listEl || !rootEl || rootEl.isConnected === false) {
+        restoreVirtualizerMargin();
+        return 0;
+      }
+      const RO = win?.ResizeObserver || G.ResizeObserver;
+      if (typeof RO === 'function') {
+        if (!marginResizeObs) {
+          marginResizeObs = new RO(() => {
+            if (disposed) return;
+            applyVirtualizerScrollMargin(observedMarginList, observedMarginRoot);
+          });
+        }
+        if (observedMarginRoot !== rootEl) {
+          if (observedMarginRoot) safe(() => marginResizeObs.unobserve(observedMarginRoot));
+          observedMarginRoot = rootEl;
+          safe(() => marginResizeObs.observe(rootEl));
+        }
+      } else {
+        observedMarginRoot = rootEl;
+      }
+      observedMarginList = listEl;
+      return applyVirtualizerScrollMargin(listEl, rootEl);
+    }
+
     function dispose() {
       disposed = true;
+      restoreVirtualizerMargin();
       if (changeTimer) { clearTimeout(changeTimer); changeTimer = 0; }
       changePending = false;
       if (storeUnsub) { safe(storeUnsub); storeUnsub = null; }
@@ -368,6 +516,7 @@
       captureCallbacksFromRow,
       captureAllNativeProjectCallbacks,
       getNativeProjectCallbacks,
+      syncScrollMargin,
       dispose,
     };
   }
@@ -451,6 +600,8 @@
     isVisibleConversation,
     isRunningConversation,
     extractProjectCallbacksFromRow,
+    findSidebarVirtualizer,
+    measurePartitionMarginOffset,
     normalizePartitionsState,
     buildPartitionsRenderSig,
     createHostBridge,

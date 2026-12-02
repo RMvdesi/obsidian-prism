@@ -464,7 +464,7 @@
       if (destroyed || !doc) return;
       ensureStyleSheet();
       const listEl = doc.querySelector?.('[data-testid="conversation-list-sidebar"]');
-      if (!listEl) { lastRenderSig = ''; syncHideStyleSheet(); return; }
+      if (!listEl) { lastRenderSig = ''; host.syncScrollMargin(null, null); syncHideStyleSheet(); return; }
       const listChanged = observedListEl !== listEl;
       observedListEl = listEl;
       ensureProjectsHeaderAddPartitionBtn(listEl);
@@ -473,6 +473,7 @@
       if (!enabled || state.partitions.length === 0) {
         lastRenderSig = '';
         if (existingRoot) safe(() => existingRoot.remove());
+        host.syncScrollMargin(null, null);
         syncHideStyleSheet();
         return;
       }
@@ -499,6 +500,7 @@
         convsByProject, showAllConvsFor, maxVisibleConvs: MAX_VISIBLE_CONVS, formatRelativeTime,
       });
       if (existingRoot && existingRoot.isConnected && renderSig === lastRenderSig) {
+        host.syncScrollMargin(listEl, existingRoot);
         syncHideStyleSheet();
         return;
       }
@@ -558,6 +560,7 @@
         else listEl.appendChild(rootEl);
       }
       lastRenderSig = renderSig;
+      host.syncScrollMargin(listEl, rootEl);
       syncHideStyleSheet();
     }
 
