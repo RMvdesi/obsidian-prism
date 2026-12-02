@@ -15,6 +15,12 @@ import {
   transitionEntryState,
 } from './session-fsm.mjs';
 import { evalFireAndForgetSafe } from './channel-sync-engine.mjs';
+import { isAutomatedTestRuntime } from './pid-lock.mjs';
+import {
+  DEFAULT_COMPILE_CACHE_CLEANUP_DELAY_MS,
+  resolveDefaultCompileCacheDir,
+  scheduleCompileCacheMaintenance,
+} from './compile-cache-guard.mjs';
 
 const require = createRequire(import.meta.url);
 const runInBgRecovery = require('../platform/run-in-bg-recovery.cjs');
@@ -71,6 +77,10 @@ export class DaemonLoop {
     invokeApplyToEntry = null,
     invokeVerifyAndHealEntry = null,
     invokeLog = null,
+    enableCompileCacheGuard = !isAutomatedTestRuntime(),
+    compileCacheDir = '',
+    compileCacheAllowedBaseDir = '',
+    compileCacheCleanupDelayMs = DEFAULT_COMPILE_CACHE_CLEANUP_DELAY_MS,
   } = {}) {
     this.pollIntervalMs = Math.max(200, Number(pollIntervalMs) || 3000);
     this.enabledCheck = enabledCheck;
@@ -107,6 +117,14 @@ export class DaemonLoop {
     this._portRetryTimers = new Set();
     this._reloadTimer = null;
     this._pendingTick = false;
+    this._enableCompileCacheGuard = Boolean(enableCompileCacheGuard);
+    this._compileCacheDir = typeof compileCacheDir === 'string' && compileCacheDir.trim() ? compileCacheDir.trim() : '';
+    this._compileCacheAllowedBaseDir =
+      typeof compileCacheAllowedBaseDir === 'string' && compileCacheAllowedBaseDir.trim()
+        ? compileCacheAllowedBaseDir.trim()
+        : '';
+    this._compileCacheCleanupDelayMs = Math.max(0, Number(compileCacheCleanupDelayMs) || 0);
+    this._compileCacheMaint = null;
   }
 
   log(msg) {
@@ -363,6 +381,7 @@ export class DaemonLoop {
       if (canSkipListPoll) {
         rg._noPortSinceMs = 0;
         rg._hasActiveCdpPort = true;
+        rg._hostDetectCache = null;
         rg.maybeSyncShortcuts(false, { hasActivePort: true });
 
         const liveEntries = [];
@@ -385,6 +404,9 @@ export class DaemonLoop {
           }
           reg._prevAttachedCount = reg.sessions.size;
           tel.releaseIdle(Boolean(tel.isDisabled()));
+          try {
+            upd.checkDiskCoreDriftAndRestart?.({ force: false, reason: 'core-runtime-upgrade' });
+          } catch {}
           return {
             attached: reg.sessions.size,
             port,
@@ -435,8 +457,14 @@ export class DaemonLoop {
           forcedShortcutSyncThisTick = true;
           rg.maybeSyncShortcuts(true, { hasActivePort: true });
         }
+        try {
+          upd.checkDiskCoreDriftAndRestart?.({ force: true, reason: 'port-changed-core-drift' });
+        } catch {}
       } else if (this.timer) {
         rg.maybeSyncShortcuts(false, { hasActivePort: true });
+        try {
+          upd.checkDiskCoreDriftAndRestart?.({ force: false, reason: 'core-runtime-upgrade' });
+        } catch {}
       }
 
       if (this.timer) {
@@ -615,6 +643,18 @@ export class DaemonLoop {
     this._scheduleNextPollTimer();
     void this._tick();
     upd.startTimers();
+    if (this._enableCompileCacheGuard) {
+      const ccDir = this._compileCacheDir || resolveDefaultCompileCacheDir();
+      const ccAllowedBase = this._compileCacheAllowedBaseDir || path.dirname(path.resolve(ccDir));
+      this._compileCacheMaint?.cancel?.();
+      this._compileCacheMaint = scheduleCompileCacheMaintenance({
+        dirPath: ccDir,
+        allowedBaseDir: ccAllowedBase,
+        delayMs: this._compileCacheCleanupDelayMs,
+        isRunning: () => this.running,
+        log: (m) => this.log(m),
+      });
+    }
   }
 
   async stop(cleanPageDom = false, _testOverrides = null) {
@@ -629,6 +669,8 @@ export class DaemonLoop {
 
     ch.services.markStopping();
     this.running = false;
+    this._compileCacheMaint?.cancel?.();
+    this._compileCacheMaint = null;
     upd.stopTimers();
     if (this.timer) {
       clearTimeout(this.timer);

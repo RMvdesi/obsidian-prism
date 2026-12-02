@@ -2471,9 +2471,29 @@ test('Adversarial follow-up fixes: langProbe auto/html[lang] precedence, collaps
         arch.writeActiveArchiveTask(fakeArchive, { action: 'auto-exit-archive', pid: process.pid });
         assert.equal(runHasLock(), 'TRUE', 'C# Watcher must yield while detached archive task PID is alive');
 
-        // Active detached auto-exit-archive with DEAD pid (killed with host Job Object) -> FALSE (Watcher takes over!)
+        // Active detached auto-exit-archive with DEAD pid (killed with host Job Object) -> FALSE (Watcher takes over and cleans stale lock!)
         arch.writeActiveArchiveTask(fakeArchive, { action: 'auto-exit-archive', pid: 99999999 });
         assert.equal(runHasLock(), 'FALSE', 'C# Watcher must take over fallback if detached auto-exit-archive PID died');
+        assert.equal(fs.existsSync(path.join(fakeArchive, '.archive-task-active.json')), false, 'C# Watcher must unlink dead .archive-task-active.json');
+
+        // Active task with Windows PID reused by unrelated process (e.g. svchost/explorer/NVIDIA Overlay) -> FALSE and auto-cleaned!
+        const taskCsv = execFileSync('tasklist.exe', ['/NH', '/FO', 'CSV'], { encoding: 'utf8', windowsHide: true });
+        let nonWorkerPid = 0;
+        for (const line of taskCsv.split(/\r?\n/)) {
+          const m = /^\s*"([^"]+)"\s*,\s*"(\d+)",/.exec(line.trim());
+          if (!m) continue;
+          const img = m[1].toLowerCase();
+          const p = Number(m[2]);
+          if (p > 4 && !/^(?:node|nodejs|antigravity|agy)(?:\.exe)?$/i.test(img)) {
+            nonWorkerPid = p;
+            break;
+          }
+        }
+        if (nonWorkerPid > 0) {
+          arch.writeActiveArchiveTask(fakeArchive, { action: 'auto-exit-archive', pid: nonWorkerPid });
+          assert.equal(runHasLock(), 'FALSE', 'C# Watcher must reject reused PID belonging to unrelated Windows process');
+          assert.equal(fs.existsSync(path.join(fakeArchive, '.archive-task-active.json')), false, 'C# Watcher must clean up reused-PID .archive-task-active.json');
+        }
 
         // Active restore-and-restart within 30s -> TRUE (conservative protection even during handoff)
         arch.writeActiveArchiveTask(fakeArchive, { action: 'restore-and-restart', pid: 99999999 });
@@ -3297,6 +3317,56 @@ test('Wave 5 P0: Watcher handoff (.archive-task-pending.json) escapes Job Object
     if (dummyWatcherProc && !dummyWatcherProc.killed) {
       try { dummyWatcherProc.kill(); } catch {}
     }
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('checkStorageGuardAndNotify suppresses banner when 0 archivable subagents and LS memory is below threshold', async () => {
+  const tmpRoot = mkTmp('prism-sg-nothing-archivable-');
+  const convDir = path.join(tmpRoot, 'conversations');
+  const archiveDir = path.join(tmpRoot, 'conversations_archive');
+  const statePath = path.join(tmpRoot, 'storage-guard-state.json');
+  fs.mkdirSync(convDir, { recursive: true });
+  fs.mkdirSync(archiveDir, { recursive: true });
+
+  const daemon = new PrismDaemon({
+    rootDir: ROOT,
+    enableStorageGuardTimer: false,
+    storageGuardStatePath: statePath,
+  });
+  try {
+    let bannerEvalCount = 0;
+    daemon.sessions.set('ws://local-sg-test', {
+      scopeKey: 'local',
+      session: {
+        closed: false,
+        evaluate: async (expr) => {
+          if (String(expr || '').includes(STORAGE_GUARD_ROOT_ID)) bannerEvalCount += 1;
+          return { shown: true };
+        },
+      },
+    });
+    const now = Date.now();
+    // Simulate >1.5GB of preserved main chats (warn=true via totalMb) with 0 archivable subagents and normal LS RAM (933MB)
+    const mainId = makeGuid(701);
+    const mainDbPath = path.join(convDir, `${mainId}.db`);
+    fs.writeFileSync(mainDbPath, Buffer.alloc(0));
+    fs.truncateSync(mainDbPath, 1600 * 1024 * 1024);
+    const res = await daemon._checkStorageGuardAndNotify({
+      convDir,
+      archiveDir,
+      lsMemoryMb: 933,
+      summaries: new Map([[mainId, { title: 'Main Chat', status: 'IDLE', lastModifiedMs: now - 3600000 }]]),
+      checkIdle: async () => ({ idle: true }),
+      now,
+    });
+    assert.equal(res.shown, false);
+    assert.equal(res.reason, 'nothing-archivable');
+    assert.equal(res.health?.warn, true);
+    assert.equal(res.health?.archivableSubagentCount, 0);
+    assert.equal(bannerEvalCount, 0);
+  } finally {
+    await daemon.stop(false, { skipAutoArchive: true });
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });

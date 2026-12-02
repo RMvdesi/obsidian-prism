@@ -1,4 +1,4 @@
-// Obsidian Prism 通道编排子系统（ChannelOrchestrator：唯一消费 CHANNEL_REGISTRY，封装 16 通道编译态、盘缓存、配置广播、自愈与后端服务）
+// Obsidian Prism 通道编排子系统（ChannelOrchestrator：唯一消费 CHANNEL_REGISTRY，封装 17 通道编译态、盘缓存、配置广播、自愈与后端服务）
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -57,6 +57,7 @@ export class ChannelOrchestrator {
     this._cdpFileSig = readCdpTreeSig(this._rootDir);
     this._bundleCacheFlushTimer = null;
     this._safeSidebarFileCache = null;
+    this._clientFileExistsCache = new Map();
 
     this._configFingerprintTracker = new ConfigFingerprintTracker();
     this._configSeq = 0;
@@ -127,6 +128,7 @@ export class ChannelOrchestrator {
     this._rootDir = dir;
     this.services.setRootDir(dir);
     this._safeSidebarFileCache = null;
+    this._clientFileExistsCache?.clear?.();
   }
 
   getRegisteredChannel(id) {
@@ -151,13 +153,13 @@ export class ChannelOrchestrator {
     const next = typeof expr === 'string' ? expr : expr === null || expr === undefined ? '' : expr;
     if (id === 'swarmI18n') {
       this.swarmManager.swarmI18nExpr = next;
-      return next;
+    } else {
+      const spec = this.getRegisteredChannel(id);
+      const slot = this._getSlot(id);
+      slot.expr = next;
+      slot.hashSrc = typeof next === 'string' ? next : '';
+      slot.hash = typeof next === 'string' && next ? computeChannelHash(spec, next) : '';
     }
-    const spec = this.getRegisteredChannel(id);
-    const slot = this._getSlot(id);
-    slot.expr = next;
-    slot.hashSrc = typeof next === 'string' ? next : '';
-    slot.hash = typeof next === 'string' && next ? computeChannelHash(spec, next) : '';
     return next;
   }
 
@@ -340,7 +342,7 @@ export class ChannelOrchestrator {
     }
   }
 
-  hasChannelFile(specOrId) {
+  hasChannelFile(specOrId, { bypassCache = false } = {}) {
     const id = typeof specOrId === 'string' ? specOrId : specOrId?.id || '';
     if (this._fileCheckOverrides.has(id)) return Boolean(this._fileCheckOverrides.get(id)());
     const cap = id ? id[0].toUpperCase() + id.slice(1) : '';
@@ -350,7 +352,14 @@ export class ChannelOrchestrator {
       this._deps.getMethodOverride?.(`_has${cap}File`);
     if (ov) return Boolean(ov());
     if (id === 'sidebar') return this.hasSafeV2SidebarClientFile();
-    return hasChannelAssetFile(this._rootDir, this.getCdp(), id);
+    if (!bypassCache && this._clientFileExistsCache instanceof Map && this._clientFileExistsCache.has(id)) {
+      return this._clientFileExistsCache.get(id);
+    }
+    const exists = hasChannelAssetFile(this._rootDir, this.getCdp(), id);
+    if (this._clientFileExistsCache instanceof Map) {
+      this._clientFileExistsCache.set(id, exists);
+    }
+    return exists;
   }
 
   isChannelEnabled(specOrId, cfgOverride = null) {
@@ -367,7 +376,7 @@ export class ChannelOrchestrator {
     return isSpecEnabledForConfig(cdp, spec, cfg);
   }
 
-  buildSidebarExprForCurrentClient(cacheOpts = undefined) {
+  buildSidebarExprForCurrentClient(cacheOpts = undefined, cfgOverride = null) {
     const cdp = this.getCdp();
     if (typeof cdp?.buildSidebarStudioExpression !== 'function') return '';
     const meta = this.services.getSidebarServerMeta();
@@ -375,7 +384,10 @@ export class ChannelOrchestrator {
       return cdp.buildSidebarStudioExpression(meta, '');
     }
     const opts = cacheOpts !== undefined ? cacheOpts : this.getChannelCacheOpts(true);
-    const expr = opts ? cdp.buildSidebarStudioExpression(meta, null, opts) : cdp.buildSidebarStudioExpression(meta);
+    const buildOpts = cfgOverride && typeof cfgOverride === 'object'
+      ? { ...(opts && typeof opts === 'object' ? opts : {}), config: cfgOverride }
+      : opts;
+    const expr = buildOpts ? cdp.buildSidebarStudioExpression(meta, null, buildOpts) : cdp.buildSidebarStudioExpression(meta);
     if (cacheOpts === undefined && opts && this.isRunning()) this.scheduleBundleCacheFlush();
     return expr;
   }
@@ -407,7 +419,7 @@ export class ChannelOrchestrator {
       const shouldBuild =
         typeof cdp?.buildSidebarStudioExpression === 'function' &&
         ((allowSidebarWithoutReadConfig && !hasReadConfig) || this.isChannelEnabled(spec, cfg));
-      return this.setChannelExpr('sidebar', shouldBuild ? this.buildSidebarExprForCurrentClient(cacheOpts) : '');
+      return this.setChannelExpr('sidebar', shouldBuild ? this.buildSidebarExprForCurrentClient(cacheOpts, cfg) : '');
     }
 
     if (id === 'hostI18n') {
@@ -423,8 +435,9 @@ export class ChannelOrchestrator {
     if (typeof cdpBuildFn !== 'function') {
       return this.setChannelExpr(id, '');
     }
-    const needFileGuard = !spec.tracksSkippedNonHost && id !== 'thought';
-    if ((!spec.tracksSkippedNonHost && !this.isChannelEnabled(spec, cfg)) || (needFileGuard && !this.hasChannelFile(spec))) {
+    const isAlwaysOnTrackable = Boolean(spec.tracksSkippedNonHost && !spec.fields?.cdpShouldFn);
+    const needFileGuard = !isAlwaysOnTrackable && id !== 'thought';
+    if ((!isAlwaysOnTrackable && !this.isChannelEnabled(spec, cfg)) || (needFileGuard && !this.hasChannelFile(spec))) {
       return this.setChannelExpr(id, '');
     }
 
@@ -458,6 +471,7 @@ export class ChannelOrchestrator {
   }
 
   rebuildBundle({ forceReloadCdp = false, deferDiskCacheWrite = false } = {}) {
+    this._clientFileExistsCache?.clear?.();
     const cdpPath = path.join(this._rootDir, 'cdp.js');
     const nextSig = this.readCdpFileSig();
     if (forceReloadCdp || !this.getCdp() || (nextSig && nextSig !== this._cdpFileSig)) {
@@ -468,6 +482,9 @@ export class ChannelOrchestrator {
       const freshCdp = require(cdpPath);
       this._deps.setCdp?.(freshCdp);
       this._cdpFileSig = nextSig;
+      try {
+        this._deps.onCdpReloaded?.(freshCdp);
+      } catch {}
     }
 
     const cdp = this.getCdp();

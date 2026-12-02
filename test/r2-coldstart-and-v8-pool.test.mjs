@@ -101,9 +101,11 @@ test('R2 Task 2: Ch8 periodicPicker <2KB stub prewarms/intercepts, upgrades via 
   assert.equal(cdp.buildPeriodicPickerStubExpression({ ...cdp.DEFAULT_CONFIG, periodicModelPicker: false }), '');
 
   const stubExpr = cdp.buildPeriodicPickerStubExpression(cdp.DEFAULT_CONFIG, { noDiskCache: true });
-  const fullExpr = cdp.buildPeriodicPickerExpression(cdp.DEFAULT_CONFIG, { noDiskCache: true });
+  const full2dExpr = cdp.buildPeriodicPickerExpression(cdp.DEFAULT_CONFIG, { noDiskCache: true });
+  const full3dExpr = cdp.buildPeriodicPickerExpression({ ...cdp.DEFAULT_CONFIG, periodicModelPicker: 'keyboard3d' }, { noDiskCache: true });
   assert.ok(stubExpr.length > 0 && stubExpr.length < 10000, `Stub wrapper expr should be lightweight (got ${stubExpr.length})`);
-  assert.ok(fullExpr.length > stubExpr.length * 50, 'Full Ch8 bundle must remain offloaded from boot stub');
+  assert.ok(full2dExpr.length > stubExpr.length * 10 && full2dExpr.length < full3dExpr.length / 3, 'Standard 2D bundle must be offloaded from boot stub yet dramatically lighter than 3D');
+  assert.ok(full3dExpr.length > stubExpr.length * 50, 'Full 3D Ch8 bundle must remain offloaded from boot stub');
 
   // VM 沙盒验证：mouseenter 预热 -> pointerdown 记录 pendingOpen 并发 RPC -> 完整 Ch8 自动接管与自清理
   const listeners = new Map();
@@ -165,14 +167,26 @@ test('R2 Task 2: Ch8 periodicPicker <2KB stub prewarms/intercepts, upgrades via 
   assert.equal(probeStub.hasPeriodicPicker, true);
   assert.equal(probeStub.periodicPickerCodeHash, stubMountRes.codeHash);
 
-  // 触发 mouseenter（预热）与 pointerdown（拦截并记录 __agPeriodicPendingOpen）
+  // 悬停路过（mouseenter）严禁激进预热（0 监听器、0 RPC），仅在真实交互意图（pointerdown / click / keydown）触发按需加载
+  assert.equal(listeners.get('mouseenter:true')?.size || 0, 0, 'Stub must NOT attach capture mouseenter prewarm listener');
   for (const fn of listeners.get('mouseenter:true') || []) fn({ target: triggerBtn });
-  assert.equal(sentBindingPayloads.length, 1);
-  assert.deepEqual(sentBindingPayloads[0], { action: 'request-periodic-picker', reason: 'prewarm' });
+  assert.equal(sentBindingPayloads.length, 0, 'Hovering model trigger must emit 0 RPCs');
 
+  // 无关按键（非 Enter/Space/ArrowDown）不触发按需注入
+  for (const fn of listeners.get('keydown:true') || []) fn({ target: triggerBtn, key: 'Escape' });
+  assert.equal(sentBindingPayloads.length, 0, 'Non-activation key must emit 0 RPCs');
+
+  // 真实键盘意图（Enter）触发一次按需加载
+  for (const fn of listeners.get('keydown:true') || []) fn({ target: triggerBtn, key: 'Enter' });
+  assert.equal(sentBindingPayloads.length, 1);
+  assert.deepEqual(sentBindingPayloads[0], { action: 'request-periodic-picker', reason: 'keydown' });
+
+  // pointerdown 立即触发按需加载并记录 __agPeriodicPendingOpen（紧随其后的 click 去重不重发）
   for (const fn of listeners.get('pointerdown:true') || []) fn({ target: triggerBtn, button: 0 });
   assert.equal(sentBindingPayloads.length, 2);
   assert.deepEqual(sentBindingPayloads[1], { action: 'request-periodic-picker', reason: 'pointerdown' });
+  for (const fn of listeners.get('click:true') || []) fn({ target: triggerBtn, button: 0 });
+  assert.equal(sentBindingPayloads.length, 2, 'Trailing click within throttle window after pointerdown must not emit duplicate RPC');
   assert.equal(win.__agPeriodicPendingOpen?.trigger, triggerBtn);
   assert.equal(win.__agPeriodicPendingOpen?.autoOpen, true);
   assert.ok(Number.isFinite(win.__agPeriodicPendingOpen?.pointerDownAt));
@@ -227,7 +241,14 @@ test('R2 Task 2: Ch8 periodicPicker <2KB stub prewarms/intercepts, upgrades via 
   assert.equal(fakeEntry.periodicPickerFullDelivered, true);
   assert.equal(win.__agPeriodicFullLoaded, true);
   assert.equal(win.__agPrismPeriodicStub, undefined, 'Stub must be destroyed and removed after upgrade');
-  assert.equal((listeners.get('mouseenter:true')?.size || 0) + (listeners.get('pointerdown:true')?.size || 0), 0, 'Stub listeners must be cleaned');
+  assert.equal(
+    (listeners.get('mouseenter:true')?.size || 0) +
+      (listeners.get('pointerdown:true')?.size || 0) +
+      (listeners.get('click:true')?.size || 0) +
+      (listeners.get('keydown:true')?.size || 0),
+    0,
+    'Stub listeners must be cleaned'
+  );
   assert.deepEqual(openedTriggers, [triggerBtn], 'Pending open must auto-open on trigger after upgrade');
 
   // 升级后探针仍上报 stubHash，防 session-heal 误判 hashMismatch 回退覆盖为 stub
@@ -282,21 +303,33 @@ test('R2 Task 3: compile cache hook, sharded .bundle-cache/ + legacy cleanup, fa
     assert.equal(fs.existsSync(legacyFile), false, 'Writing sharded cache must clean up legacy .bundle-cache.json');
     assert.equal(fs.existsSync(path.join(shardDir, 'ch-periodicPicker.json')), false, 'Full Ch8 must not be precompiled on boot');
 
-    // 模拟冷启热命中：连续 3 次刷新 require.cache 冷模块加载，验证 fast stat 通道命中且中位数 < 15ms
+    // 模拟冷启热命中：连续 3 次刷新 require.cache 冷模块加载，验证 fast stat 通道命中、0 次子进程派生且中位数 < 15ms
+    const cpMod = require('child_process');
+    const origExecFileSync = cpMod.execFileSync;
+    let warmSpawnCount = 0;
+    cpMod.execFileSync = (...a) => {
+      warmSpawnCount += 1;
+      return origExecFileSync.apply(cpMod, a);
+    };
     const hitSamples = [];
     let lastHitExpr = '';
     let lastSt = null;
-    for (let i = 0; i < 3; i++) {
-      const cdpFresh = loadFreshCdp(path.join(pluginDir, 'cdp.js'));
-      const t0 = performance.now();
-      lastHitExpr = cdpFresh.buildInjectExpression(cdpFresh.DEFAULT_CONFIG, { cachePath: shardDir });
-      hitSamples.push(performance.now() - t0);
-      lastSt = cdpFresh.getBundleCacheStats();
-      assert.equal(lastHitExpr, coldExpr);
-      assert.equal(lastSt.diskHits, 1);
-      assert.equal(lastSt.diskFastStatHits, 1, 'Ch1 warm hit must use fast stat verification path');
-      assert.equal(lastSt.compileUnifiedRuns, 0);
+    try {
+      for (let i = 0; i < 3; i++) {
+        const cdpFresh = loadFreshCdp(path.join(pluginDir, 'cdp.js'));
+        const t0 = performance.now();
+        lastHitExpr = cdpFresh.buildInjectExpression(cdpFresh.DEFAULT_CONFIG, { cachePath: shardDir });
+        hitSamples.push(performance.now() - t0);
+        lastSt = cdpFresh.getBundleCacheStats();
+        assert.equal(lastHitExpr, coldExpr);
+        assert.equal(lastSt.diskHits, 1);
+        assert.equal(lastSt.diskFastStatHits, 1, 'Ch1 warm hit must use fast stat verification path');
+        assert.equal(lastSt.compileUnifiedRuns, 0);
+      }
+    } finally {
+      cpMod.execFileSync = origExecFileSync;
     }
+    assert.equal(warmSpawnCount, 0, 'Warm fast-stat Ch1 cache hit across module reloads must spawn 0 child processes');
     const maxMedianHitMs = process.env.CI ? 150 : 15;
     const medianHitMs = hitSamples.slice().sort((a, b) => a - b)[1];
     assert.ok(
@@ -520,6 +553,15 @@ test('R2 Task 5: 24h zero-footprint residency (telemetry dirty-diff, poll backof
     const stat2 = fs.statSync(usageFile);
     assert.equal(stat2.mtimeMs, stat1.mtimeMs);
 
+    // 写盘失败时 _usageCacheDirty 必须保持 true 以便重试
+    const badFile = path.join(tmpDir, 'as-dir-conflict');
+    fs.mkdirSync(badFile, { recursive: true });
+    const telFail = { _usageCacheFile: badFile, _usageCacheDirty: false, _usageCacheTimer: null, _usageDiskCache: null };
+    putUsageDiskCache(telFail, guid, 11, 1700000100, rec, 'local');
+    assert.equal(telFail._usageCacheDirty, true);
+    flushUsageDiskCache(telFail);
+    assert.equal(telFail._usageCacheDirty, true, 'Failed flush must retain _usageCacheDirty=true for retry');
+
     // 2) daemon-loop 24h 退避（MISSING_CDP -> 20s, 全窗 HEALTHY_BACKOFF -> 25s）+ listPages 60s 默认兜底
     const daemon = new PrismDaemon({
       rootDir: ROOT,
@@ -625,4 +667,159 @@ test('R2 Task 6: C#/Swift Watchers lazy-load fallback scripts, wait 1.5s when sp
   assert.ok(swiftSrc.includes('ensureFallbackScriptsLoaded'), 'main.swift must expose ensureFallbackScriptsLoaded helper');
   assert.ok(swiftSrc.includes('.milliseconds(150)'), 'main.swift must provide 1.5s yield window when spawning native daemon');
   assert.ok(swiftSrc.includes('if dirSource == nil && fallbackScriptsLoaded'), 'main.swift must not run unconditional 2s directory scan when DispatchSource is active');
+});
+
+test('Wave P3-D: compile-cache governance gates short-lived CLI/tests, prunes oldest files by mtime safely, blocks symlink escape & cancels on stop()', async () => {
+  const {
+    shouldEnableDaemonCompileCache,
+    validateCompileCacheDir,
+    cleanupCompileCacheAsync,
+  } = await import('../src/daemon/compile-cache-guard.mjs');
+
+  // 1) Process gate: only long-lived daemon main process enables compile-cache
+  assert.equal(shouldEnableDaemonCompileCache({ argv: ['node', 'sidecars/daemon/main.mjs'], execArgv: [], env: {}, isMain: true }), true);
+  assert.equal(shouldEnableDaemonCompileCache({ argv: ['node', 'sidecars/daemon/main.mjs', '--once'], execArgv: [], env: {}, isMain: true }), false);
+  assert.equal(shouldEnableDaemonCompileCache({ argv: ['node', 'sidecars/daemon/main.mjs', '--help'], execArgv: [], env: {}, isMain: true }), false);
+  assert.equal(shouldEnableDaemonCompileCache({ argv: ['node', 'sidecars/daemon/main.mjs'], execArgv: [], env: {}, isMain: false }), false);
+  assert.equal(shouldEnableDaemonCompileCache({ argv: ['node', 'sidecars/daemon/main.mjs'], execArgv: ['--test'], env: {}, isMain: true }), false);
+  assert.equal(shouldEnableDaemonCompileCache({ argv: ['node', 'sidecars/daemon/main.mjs'], execArgv: [], env: { NODE_TEST_CONTEXT: 'child' }, isMain: true }), false);
+  assert.equal(shouldEnableDaemonCompileCache({ argv: ['node', 'sidecars/daemon/main.mjs'], execArgv: [], env: { CI: 'true' }, isMain: true }), false);
+  assert.equal(shouldEnableDaemonCompileCache({ argv: ['node', 'sidecars/daemon/main.mjs'], execArgv: [], env: { AG_PRISM_DISABLE_COMPILE_CACHE: '1' }, isMain: true }), false);
+
+  // 2) Path boundary & symlink guard + bounded mtime eviction
+  const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-cc-guard-'));
+  try {
+    const allowedParent = path.join(tmpBase, 'sidecar_data', 'obsidian-prism');
+    const cacheDir = path.join(allowedParent, 'compile-cache');
+    const nestedDir = path.join(cacheDir, 'v24-old');
+    const externalDir = path.join(tmpBase, 'external-user-config');
+    const externalFile = path.join(externalDir, 'keep-me.json');
+    fs.mkdirSync(nestedDir, { recursive: true });
+    fs.mkdirSync(externalDir, { recursive: true });
+    fs.writeFileSync(externalFile, '{"secret":"must-stay"}', 'utf8');
+
+    // Reject non-compile-cache dir name, outside-base path, and realDir parent !== obsidian-prism
+    assert.equal((await validateCompileCacheDir(externalDir, { allowedBaseDir: allowedParent })).ok, false);
+    assert.equal((await validateCompileCacheDir(path.join(tmpBase, 'other', 'compile-cache'), { allowedBaseDir: allowedParent })).ok, false);
+    const wrongParent = path.join(tmpBase, 'not-obsidian-prism');
+    const wrongParentCache = path.join(wrongParent, 'compile-cache');
+    fs.mkdirSync(wrongParentCache, { recursive: true });
+    const wrongParentRes = await validateCompileCacheDir(wrongParentCache, { allowedBaseDir: wrongParent });
+    assert.equal(wrongParentRes.ok, false, 'validateCompileCacheDir must reject realDir whose parent is not obsidian-prism even when inside allowedBaseDir');
+    assert.equal(wrongParentRes.reason, 'realpath-invalid-parent');
+
+    // Best-effort symlinked obsidian-prism parent escaping to a non-obsidian-prism realDir parent
+    const linkParent = path.join(tmpBase, 'link-box', 'obsidian-prism');
+    fs.mkdirSync(path.dirname(linkParent), { recursive: true });
+    let parentLinkCreated = false;
+    try {
+      fs.symlinkSync(wrongParent, linkParent, process.platform === 'win32' ? 'junction' : 'dir');
+      parentLinkCreated = true;
+    } catch {}
+    if (parentLinkCreated) {
+      const escapedRes = await validateCompileCacheDir(path.join(linkParent, 'compile-cache'), { allowedBaseDir: linkParent });
+      assert.equal(escapedRes.ok, false, 'symlinked obsidian-prism parent resolving to non-obsidian-prism must fail-closed');
+      assert.equal(escapedRes.reason, 'realpath-invalid-parent');
+    }
+
+    // P2-3 hardening: symlinked parent pointing to an EXTERNAL directory ALSO named "obsidian-prism" must still be rejected via lstatSync
+    const extSameNameParent = path.join(tmpBase, 'external-vault', 'obsidian-prism');
+    fs.mkdirSync(path.join(extSameNameParent, 'compile-cache'), { recursive: true });
+    const symlinkSameNameParent = path.join(tmpBase, 'link-same-name', 'obsidian-prism');
+    fs.mkdirSync(path.dirname(symlinkSameNameParent), { recursive: true });
+    let sameNameLinkCreated = false;
+    try {
+      fs.symlinkSync(extSameNameParent, symlinkSameNameParent, process.platform === 'win32' ? 'junction' : 'dir');
+      sameNameLinkCreated = true;
+    } catch {}
+    if (sameNameLinkCreated) {
+      const sameNameRes = await validateCompileCacheDir(path.join(symlinkSameNameParent, 'compile-cache'), {
+        allowedBaseDir: symlinkSameNameParent,
+      });
+      assert.equal(sameNameRes.ok, false, 'symlinked obsidian-prism parent pointing to external obsidian-prism must fail-closed');
+      assert.equal(sameNameRes.reason, 'symlink-parent');
+    }
+
+    // P2-3 hardening: symlinked allowedBaseDir (ancestor of real parent) must be rejected via lstatSync
+    const symlinkAllowedBase = path.join(tmpBase, 'link-sidecar-base');
+    let baseLinkCreated = false;
+    try {
+      fs.symlinkSync(path.join(tmpBase, 'sidecar_data'), symlinkAllowedBase, process.platform === 'win32' ? 'junction' : 'dir');
+      baseLinkCreated = true;
+    } catch {}
+    if (baseLinkCreated) {
+      const symlinkBaseRes = await validateCompileCacheDir(path.join(symlinkAllowedBase, 'obsidian-prism', 'compile-cache'), {
+        allowedBaseDir: symlinkAllowedBase,
+      });
+      assert.equal(symlinkBaseRes.ok, false, 'symlinked allowedBaseDir must fail-closed');
+      assert.equal(symlinkBaseRes.reason, 'symlink-allowed-base');
+    }
+
+    assert.equal((await validateCompileCacheDir(cacheDir, { allowedBaseDir: allowedParent })).ok, true);
+
+    // Seed 10 cache files with staggered mtimes (0 = oldest, 9 = newest)
+    const now = Date.now();
+    for (let i = 0; i < 10; i++) {
+      const target = i < 4 ? path.join(nestedDir, `f${i}.cache`) : path.join(cacheDir, `f${i}.cache`);
+      fs.writeFileSync(target, 'x'.repeat(2048), 'utf8');
+      const mtime = new Date(now - (10 - i) * 60_000);
+      fs.utimesSync(target, mtime, mtime);
+    }
+
+    // Best-effort symlink escape trap inside compile-cache (skipped gracefully if OS denies symlink privilege)
+    const linkFile = path.join(cacheDir, 'escape-link.cache');
+    let symlinkCreated = false;
+    try {
+      fs.symlinkSync(externalFile, linkFile);
+      symlinkCreated = true;
+    } catch {}
+
+    const res = await cleanupCompileCacheAsync(cacheDir, {
+      allowedBaseDir: allowedParent,
+      maxFiles: 3,
+      maxBytes: 1024 * 1024,
+      minAgeMs: 0,
+      batchSize: 4,
+      batchYieldMs: 0,
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.reason, 'pruned');
+    assert.equal(res.deletedFiles, 7, 'Must evict oldest 7 files to bring 10 down to maxFiles=3');
+    assert.equal(res.scannedFiles - res.deletedFiles, 3);
+    assert.equal(fs.existsSync(nestedDir), false, 'Emptied old cache subdir must be removed');
+    assert.equal(fs.existsSync(path.join(cacheDir, 'f9.cache')), true, 'Newest cache files must be preserved');
+    assert.equal(fs.existsSync(path.join(cacheDir, 'f8.cache')), true);
+    assert.equal(fs.existsSync(path.join(cacheDir, 'f7.cache')), true);
+    assert.equal(fs.readFileSync(externalFile, 'utf8'), '{"secret":"must-stay"}', 'External file must NEVER be touched');
+    if (symlinkCreated) {
+      assert.equal(fs.lstatSync(linkFile).isSymbolicLink(), true, 'Symlink entry inside compile-cache must be skipped without unlinking external target');
+    }
+
+    // 3) DaemonLoop schedules background maintenance and cancels cleanly on stop()
+    const daemon = new PrismDaemon({
+      rootDir: ROOT,
+      bundleCachePath: false,
+      silent: true,
+      enableAutoUpdateTimer: false,
+      enableStorageGuardTimer: false,
+      enableCompileCacheGuard: true,
+      compileCacheDir: cacheDir,
+      compileCacheCleanupDelayMs: 60_000,
+    });
+    const fakeMaint = { cancelled: false, cancel() { this.cancelled = true; } };
+    daemon.daemonLoop._compileCacheMaint = fakeMaint;
+    await daemon.stop(false, { skipAutoArchive: true });
+    assert.equal(fakeMaint.cancelled, true, 'DaemonLoop.stop() must invoke cancel() on compile-cache maintenance handle');
+    assert.equal(daemon.daemonLoop._compileCacheMaint, null, 'DaemonLoop.stop() must clear _compileCacheMaint handle');
+
+    // P2-3: DaemonLoop passes allowedBaseDir to scheduleCompileCacheMaintenance
+    const loopSrc = fs.readFileSync(path.join(ROOT, 'src', 'daemon', 'daemon-loop.mjs'), 'utf8');
+    assert.match(
+      loopSrc,
+      /scheduleCompileCacheMaintenance\(\{[\s\S]*?allowedBaseDir:\s*ccAllowedBase/,
+      'daemon-loop.mjs must pass explicit allowedBaseDir into scheduleCompileCacheMaintenance'
+    );
+  } finally {
+    fs.rmSync(tmpBase, { recursive: true, force: true });
+  }
 });

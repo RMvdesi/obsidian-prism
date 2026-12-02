@@ -6,11 +6,13 @@ import {
   getRendererRpcCandidates,
   createScopedRendererClient,
   resolveActiveRpcScope,
+  evalRendererRpcOnEntry,
   invokeRendererLsRpc,
 } from './telemetry-scope.mjs';
 import {
   isTelemetryDisabled,
   releaseIdleTelemetry,
+  disposeEntryMetrics,
   resolveTelemetryDataDir,
   syncClientCdpPort,
   ensureLazyDesktopUsage,
@@ -21,6 +23,7 @@ import {
   getUsageDiskCacheScope,
   putUsageDiskCache,
   flushUsageDiskCache,
+  flushUsageDiskCacheAsync,
 } from './telemetry-cache.mjs';
 import {
   fetchFullGeneratorMetadata,
@@ -55,6 +58,7 @@ export class TelemetrySubsystem {
     this._getDiscoverLocalHook = getDiscoverLocalHook;
     this._getRendererCandidatesHook = getRendererCandidatesHook;
 
+    this._entryStores = new Map();
     this._lazyStore = null;
     this._lazyUsage = null;
     this._lazyLsClient = null;
@@ -65,6 +69,12 @@ export class TelemetrySubsystem {
     this._usageDiskCache = null;
     this._usageCacheDirty = false;
     this._usageCacheTimer = null;
+    this._usageCacheFlushPromise = null;
+    this._usageCacheFlushEpoch = 0;
+    this._usageCacheFlushGen = 0;
+    this._usageCacheRetiredPromises = new Set();
+    this._scopedTrajCache = new Map();
+    this._scopedTrajInFlight = new Map();
     this._lastTelemetryActivityAt = 0;
     this._telemetryInFlight = 0;
     this._customMetricsProvider = metricsProvider;
@@ -103,7 +113,8 @@ export class TelemetrySubsystem {
   resolveDataDir() { return resolveTelemetryDataDir(this); }
   syncClientCdpPort(clientOrStore) { return syncClientCdpPort(this, clientOrStore); }
   ensureLazyDesktopUsage() { return ensureLazyDesktopUsage(this); }
-  ensureMetricsCollector() { return ensureMetricsCollector(this); }
+  ensureMetricsCollector(entry = null) { return ensureMetricsCollector(this, entry); }
+  disposeEntryMetrics(entry) { return disposeEntryMetrics(this, entry); }
   async ensureLsClient() {
     if (typeof this._getEnsureLsClientHook === 'function') {
       const hook = this._getEnsureLsClientHook();
@@ -118,6 +129,17 @@ export class TelemetrySubsystem {
     return putUsageDiskCache(this, id, stepCount, lastModifiedSec, record, scopeKey, diskMeta);
   }
   flushUsageDiskCache() { return flushUsageDiskCache(this); }
+  flushUsageDiskCacheAsync() { return flushUsageDiskCacheAsync(this); }
+  async waitPendingUsageFlush() {
+    while (this._usageCacheFlushPromise || (this._usageCacheRetiredPromises && this._usageCacheRetiredPromises.size > 0)) {
+      const pending = [];
+      if (this._usageCacheFlushPromise) pending.push(this._usageCacheFlushPromise.catch(() => {}));
+      if (this._usageCacheRetiredPromises && this._usageCacheRetiredPromises.size > 0) {
+        for (const p of this._usageCacheRetiredPromises) pending.push(p.catch(() => {}));
+      }
+      await Promise.all(pending);
+    }
+  }
 
   resolveEntryScopeKey(entry) { return resolveEntryScopeKey(entry); }
   getRendererRpcCandidates(opts = null) {
@@ -129,6 +151,9 @@ export class TelemetrySubsystem {
   }
   createScopedRendererClient(entry, scopeKey, extraOpts = null) { return createScopedRendererClient(this, entry, scopeKey, extraOpts); }
   resolveActiveRpcScope() { return resolveActiveRpcScope(this); }
+  evalRendererRpcOnEntry(entry, method, body = {}, timeoutMs = 12000, opts = undefined) {
+    return evalRendererRpcOnEntry(entry, method, body, timeoutMs, opts);
+  }
   invokeRendererLsRpc(method, body = {}, opts = null) { return invokeRendererLsRpc(this, method, body, opts); }
 
   fetchFullGeneratorMetadata(client, id) { return fetchFullGeneratorMetadata(client, id); }
@@ -152,6 +177,7 @@ export class TelemetrySubsystem {
   fetchUsageRollupBatch(rawItems, opts = {}) { return fetchUsageRollupBatch(this, rawItems, opts); }
 
   async disposeAll() {
+    await Promise.all(Array.from(this._entryStores.keys(), entry => this.disposeEntryMetrics(entry)));
     this.flushUsageDiskCache();
     const standaloneLsClient = this._lazyLsClient && this._lazyLsClient !== this._lazyStore?.client ? this._lazyLsClient : null;
     for (const svc of [this._lazyUsage, this._lazyStore, standaloneLsClient]) {
@@ -167,6 +193,9 @@ export class TelemetrySubsystem {
     this._lazyLsClient = null;
     this._backendSummariesCache = null;
     this._backendSummariesAt = 0;
+    this._scopedTrajCache?.clear?.();
+    this._scopedTrajInFlight?.clear?.();
+    await this.waitPendingUsageFlush();
     this._usageDiskCache = null;
   }
 }

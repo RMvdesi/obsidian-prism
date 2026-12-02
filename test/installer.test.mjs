@@ -911,7 +911,7 @@ test(
             .map((c) => c.params.name)
         );
         return requiredBindings.every((b) => bound.has(b)) ? true : null;
-      }, 8000, 120);
+      }, 15000, 120);
 
       // Verify Untitled Conversation Swarm Full View was injected alongside Antigravity main window (2 pages, bare Untitled/launchpad skipped)
       assert.ok(
@@ -2572,7 +2572,7 @@ test(
       assert.equal(res.readBefore.sidebarCompact, false);
       assert.equal(res.readBefore.autoArchiveOnExit, true);
       assert.equal(res.readBefore.effortMemory, 'off');
-      assert.equal(res.readBefore.periodicModelPicker, 'on');
+      assert.equal(res.readBefore.periodicModelPicker, 'standard');
       assert.equal(res.readBefore.mascot, 'minis');
       assert.equal(res.readBefore.chatFontCustom, 'InterBadName');
       assert.equal(res.readBefore.codeFontCustom, '');

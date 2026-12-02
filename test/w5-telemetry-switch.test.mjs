@@ -619,7 +619,7 @@ test('W5-3 (domBus attribute switch + LRU 32 cap): detects data-cascade-id mutat
 
 test('W5-4 (Issue #110 i18n): periodic-picker 8-locale tierNonPlanner & unrelNonPlanner clearly guide unlocking #0 Orch with 0 CJK leaks in non-CJK locales', () => {
   const pickerSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-picker.js'), 'utf8');
-  const startIdx = pickerSrc.indexOf('var PP_I18N = {');
+  const startIdx = pickerSrc.indexOf('var PP_I18N = ');
   assert.ok(startIdx >= 0, 'PP_I18N dictionary must exist in periodic-picker.js');
   const endIdx = pickerSrc.indexOf('function getPpI18nPack', startIdx);
   assert.ok(endIdx > startIdx);
@@ -671,9 +671,9 @@ test('W6-Footer-UX: decoupled footerTier/barTier 6-tier layout, compact vs both 
     }
   }
 
-  // 2) Decoupled footerTier (>=440 => '0', 360-439 => '1', <360 => '1 2') vs barTier (880/660/530/440/360)
+  // 2) Decoupled footerTier (>=440 => '0', 360-439 => '1', <360 => '1 2') vs calibrated barTier (compact 680/620/530/440/360, both 720/650/560/440/360)
   const env = createSwitchMockEnv({ initialCid: CID_A });
-  let footerW = 900;
+  let footerW = 750;
   env.footer.getBoundingClientRect = () => ({ left: 0, top: 0, width: footerW, height: 32, right: footerW, bottom: 32 });
   env.win.__agPrismMetricsCall = (payloadStr) => {
     const req = JSON.parse(payloadStr);
@@ -698,22 +698,27 @@ test('W6-Footer-UX: decoupled footerTier/barTier 6-tier layout, compact vs both 
       ro.cb([{ borderBoxSize: [{ inlineSize: w }] }]);
     };
 
-    // 900px: full bar, model name intact
+    // 750px (desktop standard composer max width): full bar with tok/s visible, model name intact
     assert.equal(env.footer.getAttribute('data-t'), '0');
-    assert.equal(bar.getAttribute('data-t'), '0');
+    assert.equal(bar.getAttribute('data-t'), '0', '750px standard desktop footer must keep tier 0 so tok/s stays visible');
     assert.equal(bar.getAttribute('data-wide'), null);
 
     // 1120px: ultra-wide allows sub-badge
     resizeTo(1120);
     assert.equal(bar.getAttribute('data-wide'), '1');
 
-    // 720px (primary width 660-879px): outer stays '0' (model name intact!), bar enters tier '1' (hides speed & sub-badge)
+    // 720px (>=680px in compact mode): outer stays '0', bar stays '0' (tok/s still visible, sub-badge hidden)
     resizeTo(720);
     assert.equal(env.footer.getAttribute('data-t'), '0', '720px outer footer must stay data-t="0" so model name never truncates');
-    assert.equal(bar.getAttribute('data-t'), '1', '720px bar must enter tier 1 to hide tok/s and sub-badge');
+    assert.equal(bar.getAttribute('data-t'), '0', '720px compact bar must stay tier 0 to show tok/s');
     assert.equal(bar.getAttribute('data-wide'), null);
 
-    // 600px (530-659px): outer still '0', bar enters '1 2' (also hides cache)
+    // 650px (620-679px): outer stays '0', bar enters tier '1' (hides tok/s first)
+    resizeTo(650);
+    assert.equal(env.footer.getAttribute('data-t'), '0', '650px outer footer must stay data-t="0"');
+    assert.equal(bar.getAttribute('data-t'), '1', '650px compact bar must enter tier 1 to hide tok/s');
+
+    // 600px (530-619px): outer still '0', bar enters '1 2' (also hides cache)
     resizeTo(600);
     assert.equal(env.footer.getAttribute('data-t'), '0');
     assert.equal(bar.getAttribute('data-t'), '1 2');
@@ -822,6 +827,56 @@ test('W6-Footer-UX: decoupled footerTier/barTier 6-tier layout, compact vs both 
     ctrl.destroy();
     await new Promise((r) => setTimeout(r, 230));
     assert.equal(xCard.hidden, true, 'destroy() must cancel pending hover timers cleanly');
+  } finally {
+    ctrl.destroy();
+  }
+});
+
+test('Narrow-pane context-card clamping prevents left-edge sidebar clipping and clears overrides on close', async () => {
+  const env = createSwitchMockEnv({ initialCid: CID_A });
+  env.win.innerWidth = 1440;
+  env.convView.getBoundingClientRect = () => ({ left: 260, top: 80, width: 360, height: 600, right: 620, bottom: 680 });
+  env.footer.getBoundingClientRect = () => ({ left: 272, top: 600, width: 336, height: 32, right: 608, bottom: 632 });
+  env.win.__agPrismMetricsCall = (payloadStr) => {
+    const req = JSON.parse(payloadStr);
+    env.win.__agPrismMetricsResolve?.(req.id, makeSnap({ model: 'Gemini 4 Neon', usedFraction: 0.66, tps: 168.7 }));
+  };
+
+  const ctrl = inlineMod.createTelemetryController({ window: env.win, document: env.doc });
+  try {
+    ctrl.sync({ telemetryModule: 'on', language: 'zh-CN' });
+    await ctrl.refresh();
+
+    const bar = env.doc.getElementById('ag-prism-pulse-bar');
+    const sr = bar.shadowRoot;
+    const xCard = sr.getElementById('context-card');
+    const xChip = sr.querySelector('[data-card="context"]');
+
+    // Host bar sits at [430..520]; a 304px right-aligned card overflows left to 216 (< pane minL 268)
+    bar.getBoundingClientRect = () => ({ left: 430, top: 600, width: 90, height: 24, right: 520, bottom: 624 });
+    xCard.getBoundingClientRect = () => {
+      const mr = parseFloat(xCard.style.getPropertyValue('margin-right')) || 0;
+      const maxW = parseFloat(xCard.style.getPropertyValue('max-width')) || 304;
+      const w = Math.min(304, maxW);
+      const right = 520 - mr;
+      return { left: right - w, top: 300, width: w, height: 280, right, bottom: 580 };
+    };
+
+    xChip.dispatchEvent({ type: 'click' });
+    assert.equal(xCard.hidden, false);
+    assert.equal(xCard.style.getPropertyValue('max-width'), '344px');
+    assert.equal(xCard.style.getPropertyValue('left'), '', 'fitCard must avoid inline left so pulse-vial-bridge uses real rect');
+    assert.equal(xCard.style.getPropertyValue('right'), '', 'fitCard must avoid inline right so pulse-vial-bridge uses real rect');
+
+    const clampedRect = xCard.getBoundingClientRect();
+    assert.ok(clampedRect.left >= 268, `Expected clamped left >= 268, got ${clampedRect.left}`);
+    assert.ok(clampedRect.right <= 612, `Expected clamped right <= 612, got ${clampedRect.right}`);
+
+    // Clicking again closes card and clears inline fit overrides
+    xChip.dispatchEvent({ type: 'click' });
+    assert.equal(xCard.hidden, true);
+    assert.equal(xCard.style.getPropertyValue('margin-right'), '');
+    assert.equal(xCard.style.getPropertyValue('max-width'), '');
   } finally {
     ctrl.destroy();
   }

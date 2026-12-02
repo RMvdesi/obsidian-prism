@@ -22,7 +22,12 @@ import {
   isEligibleTarget,
   isPluginEnabledInHostConfig,
 } from './constants.mjs';
-import { sanitizeGitRemoteUrl, writeFileAtomicSync } from './fs-atomic.mjs';
+import {
+  sanitizeGitRemoteUrl,
+  writeFileAtomicSync,
+  writeFileAtomicAsync,
+  formatJsonArgForEval,
+} from './fs-atomic.mjs';
 import { DaemonLogger, sanitizeSecretText, sanitizeLogLine } from './logger.mjs';
 import {
   PidLockManager,
@@ -44,6 +49,7 @@ import {
   ConfigFingerprintTracker,
   computeConfigFingerprint,
   extractSignificantTargetUrl,
+  isSameSpaDocumentRoute,
   evaluateTargetInfoChange,
 } from './session-fsm.mjs';
 import { isSensitiveInlineDiffPath } from './inline-diff-filter.mjs';
@@ -54,6 +60,7 @@ import {
   extractScopeKeyFromTitle,
   resolveUsageScopeKey,
   hasRealUsageRecord,
+  evalRendererRpcOnEntry,
 } from './telemetry-scope.mjs';
 import { RelaunchGuard } from './relaunch-guard.mjs';
 import { SessionRegistry } from './session-registry.mjs';
@@ -104,6 +111,7 @@ export class PrismDaemon extends PrismDaemonCompatBase {
       listPagesFallbackIntervalMs = 60000,
       _testUpdateService = null,
       _testAddonRegistry = null,
+      _testRestartHooks = null,
       addonsDir = null,
       updateCheckInitialDelayMs = 45000,
       updateCheckIntervalMs = 6 * 60 * 60 * 1000,
@@ -143,6 +151,7 @@ export class PrismDaemon extends PrismDaemonCompatBase {
     });
 
     this.sessionRegistry = new SessionRegistry({
+      onDisposeEntryMetrics: entry => this.telemetrySubsystem.disposeEntryMetrics(entry),
       listPagesFallbackIntervalMs,
       getCdp,
       isRunning: () => this.daemonLoop.running,
@@ -205,6 +214,7 @@ export class PrismDaemon extends PrismDaemonCompatBase {
       onTelemetryDisabled: () => this.telemetrySubsystem.releaseIdle(true),
       onAutoArchiveSettingChanged: () => this.updateStorageSubsystem.invalidateStorageHealthCache(),
       onConfigRefreshed: (cfg) => this.updateStorageSubsystem.syncUpdateServiceChannel(cfg),
+      onCdpReloaded: (freshCdp) => this.updateStorageSubsystem?.handleCdpReloaded?.(freshCdp),
       getMethodOverride: getOwnMethod,
       invokeRebuildBundle: (o) => this.rebuildBundle(o),
       invokeBroadcastConfigRefresh: () => this.broadcastConfigRefresh(),
@@ -219,6 +229,7 @@ export class PrismDaemon extends PrismDaemonCompatBase {
       portFile,
       _testUpdateService,
       _testAddonRegistry,
+      _testRestartHooks,
       addonsDir,
       updateCheckInitialDelayMs,
       updateCheckIntervalMs,
@@ -237,7 +248,7 @@ export class PrismDaemon extends PrismDaemonCompatBase {
       invokeRebuildBundle: (o) => this.rebuildBundle(o),
       invokeApplyToEntry: (e) => this.applyToEntry(e),
       invokeBroadcastConfigRefresh: () => this.broadcastConfigRefresh(),
-      invokeStop: (c) => this.stop(c),
+      invokeStop: (c, o) => this.stop(c, o),
       getCdpPort: () => this.cdpPort || 0,
     });
 
@@ -412,17 +423,19 @@ export class PrismDaemon extends PrismDaemonCompatBase {
   _resolveTelemetryDataDir() { return this._s().telemetrySubsystem.resolveDataDir(); }
   _syncClientCdpPort(c) { return this._s().telemetrySubsystem.syncClientCdpPort(c); }
   ensureLazyDesktopUsage() { return this._s().telemetrySubsystem.ensureLazyDesktopUsage(); }
-  ensureMetricsCollector() { return this._s().telemetrySubsystem.ensureMetricsCollector(); }
+  ensureMetricsCollector(entry = null) { return this._s().telemetrySubsystem.ensureMetricsCollector(entry); }
   ensureLsClient() { return this._s().telemetrySubsystem.ensureLsClient(); }
   _resolveActiveUsageCachePath() { return this._s().telemetrySubsystem.resolveUsageCachePath(); }
   _loadUsageDiskCache() { return this._s().telemetrySubsystem.loadUsageDiskCache(); }
   _getUsageDiskCacheScope(s, c) { return this._s().telemetrySubsystem.getUsageDiskCacheScope(s, c); }
   _putUsageDiskCache(id, sc, lm, rec, sk, dm) { return this._s().telemetrySubsystem.putUsageDiskCache(id, sc, lm, rec, sk, dm); }
   _flushUsageDiskCache() { return this._s().telemetrySubsystem.flushUsageDiskCache(); }
+  _flushUsageDiskCacheAsync() { return this._s().telemetrySubsystem.flushUsageDiskCacheAsync(); }
   _resolveEntryScopeKey(e) { return this._s().telemetrySubsystem.resolveEntryScopeKey(e); }
   _getRendererRpcCandidates(o) { return this._s().telemetrySubsystem.getRendererRpcCandidates(o); }
   _createScopedRendererClient(e, sk, o) { return this._s().telemetrySubsystem.createScopedRendererClient(e, sk, o); }
   _resolveActiveRpcScope() { return this._s().telemetrySubsystem.resolveActiveRpcScope(); }
+  _evalRendererRpcOnEntry(e, m, b, t, o) { return this._s().telemetrySubsystem.evalRendererRpcOnEntry(e, m, b, t, o); }
   _invokeRendererLsRpc(m, b, o) { return this._s().telemetrySubsystem.invokeRendererLsRpc(m, b, o); }
   _fetchFullGeneratorMetadata(c, id) { return this._s().telemetrySubsystem.fetchFullGeneratorMetadata(c, id); }
   _discoverLocalAppConversations() { return this._s().telemetrySubsystem.discoverLocalAppConversations(); }
@@ -442,6 +455,8 @@ export class PrismDaemon extends PrismDaemonCompatBase {
   _buildCombinedUpdateStatus(o) { return this._s().updateStorageSubsystem.buildCombinedUpdateStatus(o); }
   runUpdateCheck(o) { return this._s().updateStorageSubsystem.runUpdateCheck(o); }
   executeRepoAction(r, s) { return this._s().updateStorageSubsystem.executeRepoAction(r, s); }
+  scheduleDaemonRestart(o) { return this._s().updateStorageSubsystem.scheduleDaemonRestart(o); }
+  checkCoreRuntimeDrift(o) { return this._s().updateStorageSubsystem.checkDiskCoreDriftAndRestart(o); }
   _getAutoArchiveOnExitSetting() { return this._s().updateStorageSubsystem.getAutoArchiveOnExitSetting(); }
   _readStorageGuardState() { return this._s().updateStorageSubsystem.readStorageGuardState(); }
   _writeStorageGuardState(p) { return this._s().updateStorageSubsystem.writeStorageGuardState(p); }
@@ -498,13 +513,24 @@ function resolveCliShardedBundleCachePath(rootDir, gitRepoDir) {
   return undefined;
 }
 
+export function readCliPollIntervalMs(rootDir) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(rootDir || DEFAULT_ROOT_DIR, 'config.json'), 'utf8'));
+    const v = raw && typeof raw === 'object' ? raw.pollIntervalMs : undefined;
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 500 && v <= 60000) return v;
+  } catch {}
+  return undefined;
+}
+
 export function runDaemonCli(argv = process.argv) {
   const cli = parseArgs(argv);
   const shardedCachePath = resolveCliShardedBundleCachePath(cli.rootDir, cli.gitRepoDir);
+  const cfgPollMs = readCliPollIntervalMs(cli.rootDir);
   const daemon = new PrismDaemon({
     rootDir: cli.rootDir,
     gitRepoDir: cli.gitRepoDir,
     overridePort: cli.port,
+    ...(cfgPollMs !== undefined ? { pollIntervalMs: cfgPollMs } : {}),
     ...(shardedCachePath ? { bundleCachePath: shardedCachePath } : {}),
   });
 
@@ -572,6 +598,9 @@ export {
   hasRealUsageRecord,
   sanitizeGitRemoteUrl,
   writeFileAtomicSync,
+  writeFileAtomicAsync,
+  formatJsonArgForEval,
+  evalRendererRpcOnEntry,
   isSensitiveInlineDiffPath,
   readSafeInlineDiff,
   resolvePortFileCandidates,
@@ -595,5 +624,6 @@ export {
   ConfigFingerprintTracker,
   computeConfigFingerprint,
   extractSignificantTargetUrl,
+  isSameSpaDocumentRoute,
   evaluateTargetInfoChange,
 };

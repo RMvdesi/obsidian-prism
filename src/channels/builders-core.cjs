@@ -16,10 +16,30 @@ const {
 } = require('../config/schema.cjs');
 const { resolveBundleCachePathOption } = require('../compiler/cache-validate.cjs');
 const { minifySingleSource } = require('../compiler/js-string-pool.cjs');
+const { packTextJsExpr } = require('../compiler/js-serializer.cjs');
 const {
   CHANNEL_OMNI_SIDEBAR_HOST_GUARD,
   CHANNEL_MAIN_FRAME_HOST_GUARD,
 } = require('./host-guard.cjs');
+
+const SIDEBAR_LOCALES_9 = new Set(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']);
+function normalizeSidebarLocale9(raw, detectSystemUiLocale) {
+  let s = String(raw || '').trim();
+  if (!s || s.toLowerCase() === 'auto') {
+    s = typeof detectSystemUiLocale === 'function' ? String(detectSystemUiLocale() || 'en') : 'en';
+  }
+  const lo = s.toLowerCase();
+  if (lo === 'zh-tw' || lo === 'zh-hk' || lo === 'zh-mo' || lo === 'zh-hant' || lo.startsWith('zh-hant')) return 'zh-TW';
+  if (lo === 'yue' || lo.startsWith('yue-') || lo === 'zh-yue' || lo.includes('cantonese') || lo.startsWith('zh')) return 'zh-CN';
+  if (lo.startsWith('ja')) return 'ja';
+  if (lo.startsWith('ko')) return 'ko';
+  if (lo.startsWith('es')) return 'es';
+  if (lo.startsWith('fr')) return 'fr';
+  if (lo.startsWith('de')) return 'de';
+  if (lo.startsWith('tr') || lo === 'turkish' || lo === 'türkçe') return 'tr';
+  if (lo.startsWith('en')) return 'en';
+  return SIDEBAR_LOCALES_9.has(s) ? s : 'en';
+}
 
 function isSafeV2SidebarClientSource(src) {
   if (typeof src !== 'string' || !src.trim()) return false;
@@ -29,7 +49,7 @@ function isSafeV2SidebarClientSource(src) {
   return true;
 }
 
-function createCoreChannelBuilders({ rootDir, pluginVersion, readConfig, bundleCache }) {
+function createCoreChannelBuilders({ rootDir, pluginVersion, readConfig, bundleCache, detectSystemUiLocale }) {
   function readCompiledOmniClient(opts = null) {
     const omniPath = path.join(rootDir, 'vendor', 'omni-viewer', 'omni-client.js');
     if (!fs.existsSync(omniPath)) {
@@ -192,29 +212,54 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
   })()`;
   }
 
-  function readCompiledSidebarClient(opts = null) {
+  function buildSidebarI18nPrefix(i18nPath, targetLang) {
+    if (!fs.existsSync(i18nPath)) return '';
+    try {
+      const dict = JSON.parse(fs.readFileSync(i18nPath, 'utf8'));
+      const enObj = dict && dict.en;
+      if (!enObj) return '';
+      const keys = Object.keys(enObj).sort();
+      const kStr = keys.join(',');
+      const lang = targetLang && dict[targetLang] ? targetLang : 'en';
+      const langVals = keys.map((k) => dict[lang][k]);
+      const packed = packTextJsExpr(JSON.stringify([kStr, langVals]));
+      return `window.__agPrismSidebarI18n=(()=>{const[k,v]=JSON.parse(${packed});return{l:${serializeJsonForEval(lang)},k,v};})();`;
+    } catch {
+      return '';
+    }
+  }
+
+  function readCompiledSidebarClient(opts = null, targetLang = 'en') {
     const sidebarPath = path.join(rootDir, 'vendor', 'sidebar-studio', 'sidebar-client.js');
     if (!fs.existsSync(sidebarPath)) {
       return { minCode: '', codeHash: '' };
     }
-    const sig = getFileSig(sidebarPath);
+    const i18nPath = path.join(rootDir, 'vendor', 'sidebar-studio', 'sidebar-i18n.json');
+    const hasI18n = fs.existsSync(i18nPath);
+    const sig = `${getFileSig(sidebarPath)}|${hasI18n ? getFileSig(i18nPath) : ''}|${targetLang}`;
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('sidebar');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
       return curMem;
     }
+    const fileEntries = [{ rel: 'vendor/sidebar-studio/sidebar-client.js', fullPath: sidebarPath }];
+    if (hasI18n) {
+      fileEntries.push({ rel: 'vendor/sidebar-studio/sidebar-i18n.json', fullPath: i18nPath });
+    }
     return bundleCache.resolveChannelAssetsWithDiskCache({
       channelName: 'sidebar',
       sig,
-      fileEntries: [{ rel: 'vendor/sidebar-studio/sidebar-client.js', fullPath: sidebarPath }],
-      extraTag: 'v2safe',
+      fileEntries,
+      extraTag: `v2safe-${targetLang}`,
       opts,
       compileFn: () => {
         const rawText = fs.readFileSync(sidebarPath, 'utf8');
         if (!isSafeV2SidebarClientSource(rawText)) {
           return { minCode: '', codeHash: '' };
         }
-        const minCode = minifySingleSource(rawText, { allowMemberProps: false });
+        const i18nPrefix = buildSidebarI18nPrefix(i18nPath, targetLang);
+        const minClient = minifySingleSource(rawText, { allowMemberProps: false });
+        const minCode = i18nPrefix ? `${i18nPrefix}${minClient}` : minClient;
         const codeHash = computeHash(minCode);
         return { minCode, codeHash };
       },
@@ -235,6 +280,10 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
   // 第三通道独立注入（Sidebar Studio）：绝不挤占静态主包 670KiB 配额，支持服务端 meta 热同步、codeHash 快速跳过与热启停卸载
   function buildSidebarStudioExpression(serverMeta = null, customClientSource = null, opts = null) {
     const resolvedOpts = opts || (customClientSource && typeof customClientSource === 'object' ? customClientSource : null);
+    const cfg = resolvedOpts && resolvedOpts.config && typeof resolvedOpts.config === 'object'
+      ? reconcileConfigAliases(resolvedOpts.config)
+      : readConfig();
+    const targetLang = normalizeSidebarLocale9(cfg?.language || cfg?.lang || 'auto', detectSystemUiLocale);
     let minCode = '';
     let codeHash = '';
     if (typeof customClientSource === 'string') {
@@ -243,7 +292,7 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
         : '';
       codeHash = minCode ? computeHash(minCode) : '';
     } else {
-      const compiled = readCompiledSidebarClient(resolvedOpts);
+      const compiled = readCompiledSidebarClient(resolvedOpts, targetLang);
       minCode = compiled.minCode;
       codeHash = compiled.codeHash;
     }
@@ -325,6 +374,7 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
     const cleanupSidebarDom = (preserveRuntimeState = false) => {
       try { window.__agPrismSidebar?.destroy?.({ preserveRuntimeState: Boolean(preserveRuntimeState) }); } catch {}
       try { delete window.__agPrismSidebar; } catch {}
+      if (!preserveRuntimeState) { try { delete window.__agPrismSidebarI18n; } catch {} }
       try {
         document.getElementById('ag-prism-sidebar-studio-css')?.remove();
         document.querySelectorAll('[data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal').forEach((n) => n.remove());

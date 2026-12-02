@@ -11,6 +11,7 @@ import { MetricsStore } from '../vendor/pulse-dashboard/sidecars/panel/store.mjs
 import { TrajectoryReader } from '../vendor/pulse-dashboard/sidecars/panel/trajectory-reader.mjs';
 import { trajectoryMetrics } from '../vendor/pulse-dashboard/sidecars/panel/metrics.mjs';
 import { ensureMetricsCollector } from '../src/daemon/telemetry-cache.mjs';
+import { createScopedRendererClient } from '../src/daemon/telemetry-scope.mjs';
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -778,4 +779,414 @@ test('U9 Frontend: burstGen prevents same-session re-arm race (no early-clear or
   } finally {
     ctl.destroy();
   }
+});
+
+test('Scoped renderer trajectory cache keeps the newer refresh after an older response arrives', async () => {
+  const pending = [];
+  const client = createScopedRendererClient({
+    invokeRendererLsRpc: () => new Promise((resolve) => pending.push(resolve)),
+  }, { pageId: 'page-1' }, 'local');
+  const older = client.trajectory(CID_1);
+  const refresh = client.trajectory(CID_1, { force: true });
+  assert.equal(pending.length, 2);
+
+  const newerData = { version: 2, status: 'CASCADE_RUN_STATUS_IDLE' };
+  pending[1](newerData);
+  assert.equal(await refresh, newerData);
+
+  const olderData = { version: 1, status: 'CASCADE_RUN_STATUS_IDLE' };
+  pending[0](olderData);
+  assert.equal(await older, olderData);
+
+  const cached = client.trajectory(CID_1);
+  assert.equal(pending.length, 2);
+  assert.equal(await cached, newerData);
+});
+
+test('Scoped renderer trajectory cache guards freshContext & older-first completion against stale overwrite', async () => {
+  const pending = [];
+  const client = createScopedRendererClient({
+    invokeRendererLsRpc: () => new Promise((resolve) => pending.push(resolve)),
+  }, { pageId: 'page-2' }, 'local');
+
+  // 1) freshContext refresh completes before older read -> late older response must not clobber cache
+  const older1 = client.trajectory(CID_1);
+  const fresh1 = client.trajectory(CID_1, { freshContext: true });
+  assert.equal(pending.length, 2);
+
+  const v2 = { version: 2, status: 'CASCADE_RUN_STATUS_IDLE' };
+  const v1 = { version: 1, status: 'CASCADE_RUN_STATUS_IDLE' };
+  pending[1](v2);
+  assert.equal(await fresh1, v2);
+  pending[0](v1);
+  assert.equal(await older1, v1);
+  assert.equal(await client.trajectory(CID_1), v2);
+  assert.equal(pending.length, 2);
+
+  // 2) older read completes BEFORE superseded force refresh -> must not pre-populate cache with stale data
+  const older2 = client.trajectory(CID_2);
+  const force2 = client.trajectory(CID_2, { force: true });
+  assert.equal(pending.length, 4);
+
+  const stale2 = { version: 10, status: 'CASCADE_RUN_STATUS_IDLE' };
+  const fresh2 = { version: 11, status: 'CASCADE_RUN_STATUS_IDLE' };
+  pending[2](stale2);
+  assert.equal(await older2, stale2);
+  // Concurrent read while force2 is still in-flight must coalesce onto force2 rather than returning stale2
+  const joined = client.trajectory(CID_2);
+  assert.equal(pending.length, 4);
+  pending[3](fresh2);
+  assert.equal(await force2, fresh2);
+  assert.equal(await joined, fresh2);
+  assert.equal(await client.trajectory(CID_2), fresh2);
+});
+
+test('Telemetry footer bar tier cuts (Issue #146): 750px/768px show tok/s in compact & both modes, narrow widths fold cleanly with 0-reflow mode switch', async () => {
+  const env = createCompactMockEnv({ cid: CID_1 });
+  let rectCalls = 0;
+  let curW = 750;
+  const ros = [];
+  env.footer.getBoundingClientRect = () => {
+    rectCalls += 1;
+    return { left: 0, top: 0, width: curW, height: 32, right: curW, bottom: 32 };
+  };
+  env.window.ResizeObserver = class {
+    constructor(cb) { this.cb = cb; ros.push(this); }
+    observe() {}
+    disconnect() {}
+  };
+  env.window.__agPrismMetricsCall = (raw) => {
+    const { id } = JSON.parse(raw);
+    const snap = makeSnap(102400, { sampledAt: '2026-11-27T12:00:00.000Z' });
+    snap.groups[0].windows.weekly = { available: true, remaining: 0.61 };
+    queueMicrotask(() => env.window.__agPrismMetricsResolve(id, snap));
+  };
+
+  const ctl = inlineMod.createTelemetryController({ window: env.window, document: env.document });
+  try {
+    ctl.sync({ telemetryModule: 'on', telemetryQuotaMode: 'compact', language: 'zh-CN' });
+    await sleep(20);
+    const bar = ctl.getPrimaryBar();
+    const ro = ros[0];
+    assert.ok(bar && ro, 'bar and ResizeObserver must be mounted');
+
+    const resizeTo = (w) => {
+      curW = w;
+      ro.cb([{ borderBoxSize: [{ inlineSize: w }] }]);
+    };
+
+    // Standard desktop composer widths (750px footer / 768px composer) must show tok/s (tier 0)
+    assert.equal(env.footer.getAttribute('data-t'), '0');
+    assert.equal(bar.getAttribute('data-t'), '0', '750px desktop footer must render tier 0 (tok/s visible)');
+    assert.equal(bar.shadowRoot.getElementById('tps').textContent, '55.2');
+
+    resizeTo(768);
+    assert.equal(bar.getAttribute('data-t'), '0', '768px desktop width must render tier 0 (tok/s visible)');
+
+    // Compact mode graceful multi-tier collapse: 700 -> 0, 650 -> 1, 600 -> 1 2, 480 -> 1 2 3, 400 -> 1 2 3 4, 340 -> 1 2 3 4 5
+    resizeTo(700);
+    assert.equal(bar.getAttribute('data-t'), '0', '700px compact must keep tok/s visible');
+    resizeTo(650);
+    assert.equal(env.footer.getAttribute('data-t'), '0');
+    assert.equal(bar.getAttribute('data-t'), '1', '650px compact folds tok/s first');
+    resizeTo(600);
+    assert.equal(env.footer.getAttribute('data-t'), '0');
+    assert.equal(bar.getAttribute('data-t'), '1 2', '600px compact folds cache next');
+    resizeTo(480);
+    assert.equal(env.footer.getAttribute('data-t'), '0');
+    assert.equal(bar.getAttribute('data-t'), '1 2 3', '480px compact folds quota while keeping model intact');
+    resizeTo(400);
+    assert.equal(env.footer.getAttribute('data-t'), '1');
+    assert.equal(bar.getAttribute('data-t'), '1 2 3 4');
+    resizeTo(340);
+    assert.equal(env.footer.getAttribute('data-t'), '1 2');
+    assert.equal(bar.getAttribute('data-t'), '1 2 3 4 5');
+
+    // Rebounding from 340px back to 750px must clear +12px hysteresis and restore tok/s
+    resizeTo(750);
+    assert.equal(env.footer.getAttribute('data-t'), '0');
+    assert.equal(bar.getAttribute('data-t'), '0', 'Rebounding from narrow to 750px must restore tier 0 (tok/s)');
+
+    // Both-quota mode: 750px/768px still show tok/s (even after narrow rebound to 744px), while 700px folds tok/s with 0 sync rect reads
+    const readsBeforeModeSwitch = rectCalls;
+    ctl.sync({ telemetryModule: 'on', telemetryQuotaMode: 'both', language: 'zh-CN' });
+    assert.equal(rectCalls, readsBeforeModeSwitch, 'Switching quota mode on observed footer must perform 0 getBoundingClientRect reads');
+    assert.equal(bar.getAttribute('data-t'), '0', '750px both-quota mode must still show tok/s');
+
+    resizeTo(700);
+    assert.equal(bar.getAttribute('data-t'), '1', '700px both-quota mode folds tok/s earlier to protect composer controls');
+    resizeTo(620);
+    assert.equal(bar.getAttribute('data-t'), '1 2');
+    resizeTo(540);
+    assert.equal(bar.getAttribute('data-t'), '1 2 3');
+    resizeTo(340);
+    assert.equal(bar.getAttribute('data-t'), '1 2 3 4 5');
+    resizeTo(744);
+    assert.equal(bar.getAttribute('data-t'), '0', 'Both-quota rebound to 744px standard footer must clear +12px hysteresis and restore tok/s');
+
+    // Live switch back to compact at 700px immediately restores tier 0 without needing another resize
+    resizeTo(700);
+    assert.equal(bar.getAttribute('data-t'), '1');
+    ctl.sync({ telemetryModule: 'on', telemetryQuotaMode: 'compact', language: 'zh-CN' });
+    assert.equal(bar.getAttribute('data-t'), '0', 'Switching both -> compact at 700px must immediately restore tok/s');
+    assert.equal(rectCalls, readsBeforeModeSwitch, 'All RO resizes & mode toggles must trigger 0 sync getBoundingClientRect calls');
+  } finally {
+    ctl.destroy();
+  }
+});
+
+test('Telemetry { unchanged: true } broadcasts shared __agPrismMetricsLast snapshot to sibling instances with 0 extra RPCs (P2-4)', async () => {
+  const env = createCompactMockEnv({ cid: CID_1 });
+
+  // Add a second split-pane composer sharing CID_1, and a third pane on CID_2 (must stay isolated)
+  const addPane = (cid) => {
+    const cv = env.mkEl('div');
+    cv.setAttribute('data-testid', 'conversation-view');
+    cv.setAttribute('data-cascade-id', cid);
+    const box = env.mkEl('div');
+    box.setAttribute('data-testid', 'agent-input-box');
+    const ft = env.mkEl('div');
+    ft.className = 'agy-composer-footer';
+    const send = env.mkEl('button');
+    send.setAttribute('data-testid', 'input-send-button');
+    ft.appendChild(send);
+    box.appendChild(ft);
+    cv.appendChild(box);
+    env.body.appendChild(cv);
+    return { cv, ft };
+  };
+  const pane2 = addPane(CID_1);
+  const pane3 = addPane(CID_2);
+
+  let rpcCalls = 0;
+  let replyUnchanged = false;
+  const snap1 = makeSnap(102400, { sampledAt: '2026-11-27T12:00:00.000Z' });
+  snap1.sig = 'sig-v1-000000001';
+  const snap2 = makeSnap(204800, { sampledAt: '2026-11-27T12:00:05.000Z' });
+  snap2.sig = 'sig-v2-000000002';
+  snap2.speed.tps = 77.7;
+  const snapOther = makeSnap(51200, { sampledAt: '2026-11-27T12:00:00.000Z' });
+  snapOther.sig = 'sig-c2-000000001';
+
+  const renderEvents = [];
+  env.window.__agPulseExternalBridge = (ev) => {
+    if (ev?.event === 'render') renderEvents.push(ev);
+  };
+  env.window.__agPrismMetricsCall = (raw) => {
+    rpcCalls += 1;
+    const { id, input } = JSON.parse(raw);
+    if (replyUnchanged && input.conversationId === CID_1) {
+      queueMicrotask(() => env.window.__agPrismMetricsResolve(id, { unchanged: true, sig: snap2.sig, transport: 'renderer-proxy' }));
+      return;
+    }
+    const payload = input.conversationId === CID_2 ? snapOther : snap1;
+    queueMicrotask(() => env.window.__agPrismMetricsResolve(id, payload));
+  };
+
+  const ctl = inlineMod.createTelemetryController({ window: env.window, document: env.document });
+  try {
+    ctl.sync({ telemetryModule: 'on', language: 'zh-CN' });
+    await sleep(30);
+
+    const bar1 = ctl.getBarForView(env.footer);
+    const bar2 = ctl.getBarForView(pane2.ft);
+    const bar3 = ctl.getBarForView(pane3.ft);
+    assert.ok(bar1 && bar2 && bar3, 'All 3 panes must mount telemetry bars');
+    assert.equal(bar1.shadowRoot.getElementById('context-percent').textContent, '20%');
+    assert.equal(bar2.shadowRoot.getElementById('context-percent').textContent, '20%');
+    assert.equal(bar3.shadowRoot.getElementById('context-percent').textContent, '10%');
+
+    // Simulate shared __agPrismMetricsLast already holding newer snap2 (e.g. written by bridge/sibling),
+    // then next bridge call receives { unchanged: true } -> both CID_1 sibling bars sync to snap2 with 0 extra RPCs!
+    env.window.__agPrismMetricsLast.set(CID_1, { at: Date.now(), snap: snap2, inc: true, sig: snap2.sig, tr: 'renderer-proxy' });
+    replyUnchanged = true;
+    renderEvents.length = 0;
+    const callsBefore = rpcCalls;
+
+    const got = await env.window.__agPrismMetricsBridge.getMetrics({ conversationId: CID_1, includeConversations: true });
+    assert.equal(got, snap2);
+    assert.equal(rpcCalls, callsBefore + 1, 'Unchanged response must issue exactly 1 RPC and 0 follow-up RPCs');
+    assert.equal(bar1.shadowRoot.getElementById('context-percent').textContent, '40%', 'Pane 1 must refresh from shared snapshot on unchanged');
+    assert.equal(bar2.shadowRoot.getElementById('context-percent').textContent, '40%', 'Sibling Pane 2 must refresh from shared snapshot on unchanged');
+    assert.equal(bar2.shadowRoot.getElementById('tps').textContent, '77.7');
+    assert.equal(bar3.shadowRoot.getElementById('context-percent').textContent, '10%', 'Unrelated CID_2 pane must NOT be polluted');
+
+    // Subsequent { unchanged: true } when siblings already hold snap2 must perform 0 redundant DOM renders
+    renderEvents.length = 0;
+    const callsBefore2 = rpcCalls;
+    await env.window.__agPrismMetricsBridge.getMetrics({ conversationId: CID_1, includeConversations: true });
+    assert.equal(rpcCalls, callsBefore2 + 1);
+    assert.equal(renderEvents.length, 0, 'Siblings already rendering snap2 must skip redundant DOM updates');
+  } finally {
+    ctl.destroy();
+  }
+});
+
+test('PR #217 store TTL guard: 0 GetUserStatus RPCs inside 60s TTL; quotaRefresh replaces quota on account switch and keeps replay timestamps', async (t) => {
+  let email = 'first@example.test', remaining = 0.2, userStatusCalls = 0, reads = 0;
+  const fetchedAt = Date.now() - 10_000;
+  const store = new MetricsStore({
+    async discover() { return { pid: 1 }; },
+    async call(method) {
+      if (method === 'GetUserStatus') {
+        userStatusCalls++;
+        return { userStatus: { email } };
+      }
+      assert.equal(method, 'RetrieveUserQuotaSummary');
+      reads++;
+      return { fetchedAt, response: { groups: [{ displayName: 'Gemini', buckets: [
+        { bucketId: 'weekly', window: 'weekly', remainingFraction: remaining },
+      ] }] } };
+    },
+  }, { background: null, transcripts: null });
+  t.after(() => store.dispose());
+  const snapshot = (opts = {}) => store.snapshot({ selectLatest: false, ...opts });
+  const a = await snapshot();
+  assert.equal(userStatusCalls, 1);
+  assert.equal(reads, 1);
+  // Routine snapshot inside 60s TTL must hit TTL guard before GetUserStatus (0 RPCs)
+  assert.equal((await snapshot()).quotaContext, a.quotaContext);
+  assert.equal(userStatusCalls, 1, 'Routine snapshot inside 60s TTL must NOT call GetUserStatus');
+  assert.equal(reads, 1);
+  // Account switch with explicit quotaRefresh replaces quota & updates quotaContext while preserving fetchedAt
+  email = 'second@example.test';
+  remaining = 0.8;
+  const b = await snapshot({ quotaRefresh: true });
+  assert.equal(userStatusCalls, 2);
+  assert.equal(reads, 2);
+  assert.equal(b.groups[0].windows.weekly.remaining, 0.8);
+  assert.notEqual(a.quotaContext, b.quotaContext);
+  assert.match(b.quotaContext, /^[a-f0-9]{64}$/);
+  assert.equal(b.quotaUpdatedAt, new Date(fetchedAt).toISOString());
+});
+
+test('Issue #221: multimodal PDF 512K context calibrates non-compacted usage while preserving post-compaction drop and checkpoint isolation', () => {
+  const t0 = '2026-11-30T10:00:00.000Z';
+  const t1 = '2026-11-30T10:00:10.000Z';
+  const tCp = '2026-11-30T10:01:00.000Z';
+
+  // 1) Branch 3 (default chatStartMetadata): host under-reports 30.6K during 82-page PDF, usage = 3278 + 154065 + 0 + 5657 = 163000
+  const pdfChatGen = (stepIdx, estTokens, usageOverride = {}) => ({
+    stepIndices: [stepIdx],
+    chatModel: {
+      model: 1427,
+      modelDisplayName: 'Gemini 4 Carbon (High)',
+      responseModel: 'gemini-4-carbon',
+      usage: {
+        model: 1427,
+        inputTokens: '3278',
+        cacheReadTokens: '154065',
+        cacheWriteTokens: '0',
+        outputTokens: '6000',
+        responseOutputTokens: '5657',
+        thinkingOutputTokens: '343',
+        apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
+        responseId: `pdf-${stepIdx}`,
+        ...usageOverride,
+      },
+      chatStartMetadata: {
+        createdAt: t0,
+        startStepIndex: Math.max(0, stepIdx - 1),
+        contextWindowMetadata: { estimatedTokensUsed: estTokens, maxContextTokens: 512000 },
+      },
+    },
+  });
+
+  const pdfBranch3 = trajectoryMetrics({
+    status: 'CASCADE_RUN_STATUS_IDLE',
+    numTotalSteps: 2,
+    numTotalGeneratorMetadata: 1,
+    trajectory: {
+      cascadeId: CID_1,
+      steps: [
+        { type: 'CORTEX_STEP_TYPE_USER_INPUT', metadata: { createdAt: t0 } },
+        { type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE', metadata: { createdAt: t1, completedAt: t1 }, plannerResponse: { response: 'summary', toolCalls: [] } },
+      ],
+      generatorMetadata: [pdfChatGen(1, 30600)],
+    },
+  });
+  assert.equal(pdfBranch3.context.usedTokens, 163000);
+  assert.equal(pdfBranch3.context.maxTokens, 512000);
+  assert.ok(Math.abs(pdfBranch3.context.usedFraction - 163000 / 512000) < 1e-6);
+
+  // 2) Branch 1 (non-compacted live cwu newer step): still calibrates upward via Math.max
+  const pdfBranch1 = trajectoryMetrics({
+    status: 'CASCADE_RUN_STATUS_IDLE',
+    numTotalSteps: 3,
+    numTotalGeneratorMetadata: 1,
+    contextWindowUsage: { estimatedTokensUsed: 32000, maxContextTokens: 512000, estimatedAfterCompaction: false, lastStepIndex: 2 },
+    trajectory: {
+      cascadeId: CID_1,
+      steps: [
+        { type: 'CORTEX_STEP_TYPE_USER_INPUT', metadata: { createdAt: t0 } },
+        { type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE', metadata: { createdAt: t1, completedAt: t1 }, plannerResponse: { response: 'summary', toolCalls: [] } },
+        { type: 'CORTEX_STEP_TYPE_READ_FILE', metadata: { createdAt: t1, completedAt: t1 } },
+      ],
+      generatorMetadata: [pdfChatGen(1, 30600)],
+    },
+  });
+  assert.equal(pdfBranch1.context.usedTokens, 163000);
+  assert.equal(pdfBranch1.context.compacted, undefined);
+
+  // 3) Cap at maxContextTokens (512000) if usage total exceeds 512000
+  const capped = trajectoryMetrics({
+    status: 'CASCADE_RUN_STATUS_IDLE',
+    numTotalSteps: 2,
+    numTotalGeneratorMetadata: 1,
+    trajectory: {
+      cascadeId: CID_1,
+      steps: [
+        { type: 'CORTEX_STEP_TYPE_USER_INPUT', metadata: { createdAt: t0 } },
+        { type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE', metadata: { createdAt: t1, completedAt: t1 }, plannerResponse: { response: 'x', toolCalls: [] } },
+      ],
+      generatorMetadata: [pdfChatGen(1, 40000, { inputTokens: '500000', cacheReadTokens: '30000', responseOutputTokens: '5000', outputTokens: '5000' })],
+    },
+  });
+  assert.equal(capped.context.usedTokens, 512000);
+
+  // 4) Post-compaction pass-through: cwuAfterCompact=true keeps low 26K despite prior 163K PDF usage
+  const postCompact = trajectoryMetrics({
+    status: 'CASCADE_RUN_STATUS_IDLE',
+    numTotalSteps: 3,
+    numTotalGeneratorMetadata: 1,
+    contextWindowUsage: { estimatedTokensUsed: 26000, maxContextTokens: 512000, estimatedAfterCompaction: true, lastStepIndex: 2 },
+    trajectory: {
+      cascadeId: CID_1,
+      steps: [
+        { type: 'CORTEX_STEP_TYPE_USER_INPUT', metadata: { createdAt: t0 } },
+        { type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE', metadata: { createdAt: t1, completedAt: t1 }, plannerResponse: { response: 'summary', toolCalls: [] } },
+        { type: 'CORTEX_STEP_TYPE_CHECKPOINT', status: 'CORTEX_STEP_STATUS_DONE', metadata: { createdAt: tCp, completedAt: tCp }, checkpoint: { checkpointIndex: 1, intentOnly: false, summaryTokens: 26000 } },
+      ],
+      generatorMetadata: [pdfChatGen(1, 30600)],
+    },
+  });
+  assert.equal(postCompact.context.usedTokens, 26000);
+  assert.equal(postCompact.context.compacted, true);
+
+  // 5) Non-main CHECKPOINT generator must NOT pollute main PLANNER_RESPONSE usage calibration
+  const intentCpOnly = trajectoryMetrics({
+    status: 'CASCADE_RUN_STATUS_IDLE',
+    numTotalSteps: 3,
+    numTotalGeneratorMetadata: 2,
+    trajectory: {
+      cascadeId: CID_1,
+      steps: [
+        { type: 'CORTEX_STEP_TYPE_USER_INPUT', metadata: { createdAt: t0 } },
+        { type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE', metadata: { createdAt: t1, completedAt: t1 }, plannerResponse: { response: 'summary', toolCalls: [] } },
+        { type: 'CORTEX_STEP_TYPE_CHECKPOINT', status: 'CORTEX_STEP_STATUS_DONE', metadata: { createdAt: tCp, completedAt: tCp }, checkpoint: { checkpointIndex: 1, intentOnly: true } },
+      ],
+      generatorMetadata: [
+        pdfChatGen(1, 30600),
+        {
+          stepIndices: [2],
+          chatModel: {
+            model: 1427,
+            usage: { inputTokens: '900000', cacheReadTokens: '0', cacheWriteTokens: '0', outputTokens: '500', responseOutputTokens: '500', apiProvider: 'API_PROVIDER_GOOGLE_GEMINI', responseId: 'cp-2' },
+            chatStartMetadata: { createdAt: tCp, startStepIndex: 2 },
+          },
+        },
+      ],
+    },
+  });
+  assert.equal(intentCpOnly.context.usedTokens, 163000, 'Checkpoint generator must not override main PLANNER_RESPONSE calibration');
 });

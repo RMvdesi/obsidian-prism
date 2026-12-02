@@ -1,8 +1,8 @@
 # Security Policy / 安全策略
 
-## 12-Channel Defense-in-Depth Security Architecture / 12 通道纵深安全边界
+## 17-Channel Defense-in-Depth Security Architecture / 17 条按需通道纵深安全边界
 
-**Obsidian Prism** is engineered with strict local-first, zero-host-tampering, and fail-closed security boundaries across all 12 on-demand channels and native installers:
+**Obsidian Prism** is engineered with strict local-first, zero-host-tampering, and fail-closed security boundaries across core entry `Ch1`, all 17 on-demand channels (`Ch2`–`Ch17`), and native installers:
 
 1. **Read-Only CDP Domain Permanent Allowlist (只读 CDP 永久白名单)**:
    - All DevTools Protocol traffic is permanently restricted to `Page.*`, `Runtime.*`, `Target.*`, and `Browser.close`.

@@ -10,21 +10,25 @@ import {
   SIDEBAR_BINDING,
   WALLPAPER_BINDING,
   SUGGESTER_BINDING,
+  PARTITIONS_BINDING,
   WALLPAPER_MAX_PAYLOAD_BYTES,
   WALLPAPER_ALLOWED_ACTIONS,
   SUGGESTER_MAX_PAYLOAD_BYTES,
   SUGGESTER_ALLOWED_ACTIONS,
 } from './constants.mjs';
-import { serializeJsonForEval } from './fs-atomic.mjs';
+import { serializeJsonForEval, formatJsonArgForEval } from './fs-atomic.mjs';
 import { isAutomatedTestRuntime } from './pid-lock.mjs';
 import { INLINE_DIFF_MAX_PAYLOAD_BYTES, INLINE_DIFF_MAX_URI_LENGTH } from './inline-diff-filter.mjs';
 import { readSafeInlineDiff } from './inline-diff-service.mjs';
 import { deliverPeriodicPickerFullToEntry } from './channel-sync-engine.mjs';
+import { buildMetricsBindingReply } from './metrics-delta.mjs';
+import { handleProjectPartitionsBinding } from './project-partitions-rpc.mjs';
 
 // 统一 Fire-and-Forget 回调派发：强制 returnByValue:false / awaitPromise:false 且表达式末尾 ;void 0，防 V8 Inspector objectId 泄漏
 function sendFireAndForgetEval(session, expr, executionContextId = null, timeoutMs = 0, { rethrow = false } = {}) {
   if (!session || session.closed || !expr) return Promise.resolve();
-  const trimmed = String(expr).trim().replace(/;+\s*$/, '');
+  let trimmed = String(expr).trim();
+  while (trimmed.endsWith(';')) trimmed = trimmed.slice(0, -1).trimEnd();
   const params = {
     expression: `${trimmed};void 0`,
     returnByValue: false,
@@ -193,12 +197,13 @@ async function handleRepoBinding(rpc, entry, payload, executionContextId) {
   const result = await rpc.invokeExecuteRepoAction({ ...inputPayload, action });
   if (reqId !== null) {
     const safeId = Number(reqId) | 0;
-    const jsonRes = serializeJsonForEval(result);
+    const payloadExpr = formatJsonArgForEval(result);
     const expr = `(() => {
+      const r = ${payloadExpr};
       if (window.__agPrismRepoBridge && typeof window.__agPrismRepoBridge.resolve === 'function') {
-        window.__agPrismRepoBridge.resolve(${safeId}, ${jsonRes});
+        window.__agPrismRepoBridge.resolve(${safeId}, r);
       } else if (typeof window.__agPrismRepoResolve === 'function') {
-        window.__agPrismRepoResolve(${safeId}, ${jsonRes});
+        window.__agPrismRepoResolve(${safeId}, r);
       }
     })()`;
     await sendFireAndForgetEval(entry.session, expr, executionContextId);
@@ -213,6 +218,7 @@ async function handleMetricsBinding(rpc, entry, payload, executionContextId) {
   if (!reqId) return;
 
   const tel = rpc.telemetrySubsystem;
+  const documentGeneration = entry.sidebarDocument;
   let result;
   if (!tel._customMetricsProvider && tel.isDisabled()) {
     tel.releaseIdle(true);
@@ -220,7 +226,7 @@ async function handleMetricsBinding(rpc, entry, payload, executionContextId) {
   } else {
     tel.beginActivity();
     try {
-      const collector = await tel.ensureMetricsCollector();
+      const collector = await tel.ensureMetricsCollector(entry);
       result = await collector(parsed.input || {});
     } catch (err) {
       result = { connection: 'offline', error: sanitizeSecretText(err?.message || 'Metrics unavailable'), speed: null, groups: [] };
@@ -231,8 +237,10 @@ async function handleMetricsBinding(rpc, entry, payload, executionContextId) {
       }
     }
   }
+  if (entry.session.closed || entry.sidebarDocument !== documentGeneration) return;
+  result = buildMetricsBindingReply(result, parsed?.input);
   const safeId = Number(reqId) | 0;
-  const expr = `window.__agPrismMetricsResolve && window.__agPrismMetricsResolve(${safeId}, ${serializeJsonForEval(result)})`;
+  const expr = `window.__agPrismMetricsResolve && window.__agPrismMetricsResolve(${safeId}, ${formatJsonArgForEval(result)})`;
   await sendFireAndForgetEval(entry.session, expr, executionContextId);
 }
 
@@ -274,15 +282,41 @@ async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
     } else if (action === 'diagnose') {
       result = typeof svc.diagnose === 'function' ? await svc.diagnose(input) : { ok: false, error: 'diagnose_not_supported' };
     } else if (action === 'translate-stream') {
+      const THOUGHT_STREAM_FRAME_MS = 56;
       let lastSent = '';
       let pendingPartial = null;
       let sendingPartial = false;
+      let lastFrameAt = 0;
+      let frameTimer = null;
+      let streamDone = false;
+      const clearFrameTimer = () => {
+        if (frameTimer !== null) {
+          rpc._clearTimeout(frameTimer);
+          frameTimer = null;
+        }
+      };
+      const scheduleFlushPartial = () => {
+        if (streamDone || sendingPartial || pendingPartial === null || !entry || entry.session.closed) return;
+        const elapsed = lastFrameAt > 0 ? rpc._now() - lastFrameAt : THOUGHT_STREAM_FRAME_MS;
+        if (elapsed >= THOUGHT_STREAM_FRAME_MS) {
+          clearFrameTimer();
+          void flushPartial();
+          return;
+        }
+        if (frameTimer === null) {
+          frameTimer = rpc._setTimeout(() => {
+            frameTimer = null;
+            if (!streamDone && pendingPartial !== null) void flushPartial();
+          }, THOUGHT_STREAM_FRAME_MS - elapsed);
+          frameTimer?.unref?.();
+        }
+      };
       const flushPartial = async () => {
         if (sendingPartial) return;
         sendingPartial = true;
         try {
           while (pendingPartial !== null) {
-            if (!entry || entry.session.closed) { pendingPartial = null; break; }
+            if (streamDone || !entry || entry.session.closed) { pendingPartial = null; break; }
             const target = pendingPartial;
             pendingPartial = null;
             if (target === lastSent) continue;
@@ -292,28 +326,39 @@ async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
             try {
               await sendFireAndForgetEval(entry.session, chunkExpr, executionContextId, 0, { rethrow: true });
               lastSent = target;
+              lastFrameAt = rpc._now();
             } catch {
               lastSent = '';
+            }
+            if (pendingPartial !== null && !streamDone && rpc._now() - lastFrameAt < THOUGHT_STREAM_FRAME_MS) {
+              break;
             }
           }
         } finally {
           sendingPartial = false;
+          if (!streamDone && pendingPartial !== null) scheduleFlushPartial();
         }
       };
-      result = await svc.translateThought({
-        text: input.text || '',
-        mode: input.mode || 'ai',
-        priority: Number(input.priority || 0),
-        requestId: input.requestId ? String(input.requestId) : '',
-        force: Boolean(input.force),
-        bypassCache: Boolean(input.bypassCache),
-        targetLang: input.targetLang || input.lang || '',
-        onPartial: (partialText) => {
-          if (!entry || entry.session.closed) return;
-          pendingPartial = String(partialText || '');
-          void flushPartial();
-        },
-      });
+      try {
+        result = await svc.translateThought({
+          text: input.text || '',
+          mode: input.mode || 'ai',
+          priority: Number(input.priority || 0),
+          requestId: input.requestId ? String(input.requestId) : '',
+          force: Boolean(input.force),
+          bypassCache: Boolean(input.bypassCache),
+          targetLang: input.targetLang || input.lang || '',
+          onPartial: (partialText) => {
+            if (streamDone || !entry || entry.session.closed) return;
+            pendingPartial = String(partialText || '');
+            scheduleFlushPartial();
+          },
+        });
+      } finally {
+        streamDone = true;
+        pendingPartial = null;
+        clearFrameTimer();
+      }
     } else {
       result = { ok: false, error: `Unknown thought action: ${action}` };
     }
@@ -323,8 +368,7 @@ async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
 
   if (!entry.session.closed) {
     const safeId = Number(reqId) | 0;
-    const safeJson = serializeJsonForEval(result);
-    const payloadExpr = safeJson.length > 4096 ? `JSON.parse(${serializeJsonForEval(safeJson)})` : safeJson;
+    const payloadExpr = formatJsonArgForEval(result);
     const resolveExpr = `window.__agPrismThoughtResolve && window.__agPrismThoughtResolve(${safeId}, ${payloadExpr})`;
     await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
   }
@@ -369,7 +413,7 @@ async function handleUsageBinding(rpc, entry, payload, executionContextId) {
   }
   if (!entry.session.closed) {
     const safeId = Number(reqId) | 0;
-    const resolveExpr = `window.__agPrismUsageResolve && window.__agPrismUsageResolve(${safeId}, ${serializeJsonForEval(result)})`;
+    const resolveExpr = `window.__agPrismUsageResolve && window.__agPrismUsageResolve(${safeId}, ${formatJsonArgForEval(result)})`;
     await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
   }
 }
@@ -411,7 +455,7 @@ async function handleInlineDiffBinding(_rpc, entry, payload, executionContextId)
     resp = { ok: false, error: 'internal_error' };
   }
   if (checkCtx()) {
-    const resolveExpr = `window.__agPrismInlineDiffResolve?.(${reqId}, ${serializeJsonForEval(resp)})`;
+    const resolveExpr = `window.__agPrismInlineDiffResolve?.(${reqId}, ${formatJsonArgForEval(resp)})`;
     await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
   }
   return resp;
@@ -443,7 +487,7 @@ async function handleOmniBinding(rpc, entry, payload, executionContextId) {
   }
   if (!entry.session.closed) {
     const safeId = Number(reqId) | 0;
-    const jsonRes = serializeJsonForEval(result);
+    const jsonRes = formatJsonArgForEval(result);
     const resolveExpr = `(() => { const r = ${jsonRes}; const b = window.__agPrismOmniBridge; if (b && typeof b.resolve === 'function') b.resolve(${safeId}, r); if (typeof window.__agPrismOmniResolve === 'function' && (!b || window.__agPrismOmniResolve !== b.resolve)) window.__agPrismOmniResolve(${safeId}, r); })()`;
     await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
   }
@@ -490,7 +534,7 @@ async function handleSidebarBinding(rpc, entry, payload, executionContextId) {
     }
   } catch {}
   if (checkHost()) {
-    const jsonRes = serializeJsonForEval(result);
+    const jsonRes = formatJsonArgForEval(result);
     const resolveExpr = `(() => { const r = ${jsonRes}; const b = window.__agPrismSidebarBridge; if (b && typeof b.resolve === 'function') b.resolve(${safeId}, r); if (typeof window.__agPrismSidebarResolve === 'function' && (!b || window.__agPrismSidebarResolve !== b.resolve)) window.__agPrismSidebarResolve(${safeId}, r); })()`;
     await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
   }
@@ -544,8 +588,7 @@ async function handleWallpaperBinding(rpc, entry, payload, executionContextId) {
 
   if (checkCtx()) {
     const safeId = Number(reqId) | 0;
-    const safeJson = serializeJsonForEval(result);
-    const payloadExpr = safeJson.length > 4096 ? `JSON.parse(${serializeJsonForEval(safeJson)})` : safeJson;
+    const payloadExpr = formatJsonArgForEval(result);
     const resolveExpr = `(() => { const r = ${payloadExpr}; if (typeof window.__agPrismWallpaperResolve === 'function') window.__agPrismWallpaperResolve(${safeId}, r); else if (window.__agPrismWallpaperBridge && typeof window.__agPrismWallpaperBridge.resolve === 'function') window.__agPrismWallpaperBridge.resolve(${safeId}, r); })()`;
     await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
   }
@@ -614,8 +657,7 @@ async function handleSuggesterBinding(rpc, entry, payload, executionContextId) {
 
   if (checkCtx()) {
     const safeId = Number(reqId) | 0;
-    const safeJson = serializeJsonForEval(result);
-    const payloadExpr = safeJson.length > 4096 ? `JSON.parse(${serializeJsonForEval(safeJson)})` : safeJson;
+    const payloadExpr = formatJsonArgForEval(result);
     const resolveExpr = `(() => { const r = ${payloadExpr}; if (typeof window.__agPrismSuggesterResolve === 'function') window.__agPrismSuggesterResolve(${safeId}, r); else if (window.__agPrismSuggesterBridge && typeof window.__agPrismSuggesterBridge.resolve === 'function') window.__agPrismSuggesterBridge.resolve(${safeId}, r); })()`;
     await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
   }
@@ -661,6 +703,9 @@ async function handleSuggesterBinding(rpc, entry, payload, executionContextId) {
   return result;
 }
 
+const PARTITIONS_RPC_HELPERS = Object.freeze({ isTrustedHostContext, resolveTrustedBroadcastContextId, sendFireAndForgetEval });
+const dispatchProjectPartitionsBinding = (rpc, entry, payload, ctxId) => handleProjectPartitionsBinding(rpc, entry, payload, ctxId, PARTITIONS_RPC_HELPERS);
+
 const STATIC_BINDING_TABLE = Object.freeze({
   [REPO_BINDING]: handleRepoBinding,
   [METRICS_BINDING]: handleMetricsBinding,
@@ -671,6 +716,7 @@ const STATIC_BINDING_TABLE = Object.freeze({
   [SIDEBAR_BINDING]: handleSidebarBinding,
   [WALLPAPER_BINDING]: handleWallpaperBinding,
   [SUGGESTER_BINDING]: handleSuggesterBinding,
+  [PARTITIONS_BINDING]: dispatchProjectPartitionsBinding,
 });
 
 export class RpcDispatcher {
@@ -683,6 +729,7 @@ export class RpcDispatcher {
     invokeExecuteRepoAction = null,
     invokeBroadcastConfigRefresh = null,
     invokeEnsureMainFrameId = null,
+    clock = null,
   } = {}) {
     this._getCdp = getCdp;
     this.sessionRegistry = sessionRegistry;
@@ -692,6 +739,9 @@ export class RpcDispatcher {
     this._invokeExecuteRepoAction = invokeExecuteRepoAction;
     this._invokeBroadcastConfigRefresh = invokeBroadcastConfigRefresh;
     this._invokeEnsureMainFrameId = invokeEnsureMainFrameId;
+    this._now = typeof clock?.now === 'function' ? clock.now : Date.now;
+    this._setTimeout = typeof clock?.setTimeout === 'function' ? clock.setTimeout : setTimeout;
+    this._clearTimeout = typeof clock?.clearTimeout === 'function' ? clock.clearTimeout : clearTimeout;
   }
 
   getCdp() { return this._getCdp(); }
@@ -732,6 +782,9 @@ export class RpcDispatcher {
     const activeSuggesterBinding = cdp?.SUGGESTER_BINDING || SUGGESTER_BINDING;
     if (name === activeSuggesterBinding) {
       return handleSuggesterBinding(this, entry, payload, executionContextId);
+    }
+    if (name === (cdp?.PARTITIONS_BINDING || PARTITIONS_BINDING)) {
+      return dispatchProjectPartitionsBinding(this, entry, payload, executionContextId);
     }
     const handler = STATIC_BINDING_TABLE[name];
     if (typeof handler === 'function') {

@@ -392,6 +392,7 @@ function createPulseMockEnv({ cascadeId = '11111111-2222-4333-8444-555555555555'
     devicePixelRatio: 1,
     __agPulseRuntimeVersion: 'pulse-runtime-v083-intact',
     __agVialCore: vialCore,
+    __agPrismCapsuleSkin: require('../vendor/pulse-dashboard/capsule-skin.js'),
     location: { pathname: `/c/${cascadeId}` },
     setScheme(s) {
       schemeOverride = s;
@@ -2097,4 +2098,140 @@ test('Turkish (tr / tr-TR) 9th locale in pulse-vial-bridge: full 19-row coverage
     bridge.destroy();
     if (prevDoc !== undefined) globalThis.document = prevDoc;
   }
+});
+
+test('BTW focus transfers the live vial and retains the main pane snapshot until teardown', async () => {
+  const { win, doc, cascadeWrap, getPulseHost, buildPulseStatusBar } = createPulseMockEnv();
+  const main = getPulseHost();
+  const panel = doc.createElement('section');
+  panel.setAttribute('data-testid', 'side-question-panel');
+  const editor = doc.createElement('textarea');
+  const side = buildPulseStatusBar();
+  side.removeAttribute('id');
+  side.setAttribute('data-ag-pulse-bar', 'true');
+  panel.appendChild(editor);
+  panel.appendChild(side);
+  cascadeWrap.appendChild(panel);
+  const skin = host => host.shadowRoot.querySelector('style[data-pv-static="1"]');
+  const inst = bridgeMod.mountPulseVialBridge({ win, doc, autoPoll: false });
+  try {
+    await inst.sync();
+    win.__agPulseExternalBridge({ event: 'render', host: main, data: { speed: { context: { usedFraction: .81 } } } });
+    doc.dispatchDocEvent({ type: 'focusin', target: editor });
+    await inst.sync();
+    assert.ok(inst.getActiveHost() === side, 'editor focus must select the BTW host');
+    assert.match(skin(main).textContent, /--capsule-fill:81\.0%/);
+    assert.match(skin(main).textContent, /--capsule-tint:#f59e0b/);
+    assert.ok(!main.shadowRoot.querySelector('canvas'));
+    assert.ok(side.shadowRoot.querySelector('canvas'));
+    assert.ok(!skin(side));
+
+    main.setAttribute('data-pulse-theme', 'light');
+    doc.documentElement.setAttribute('data-ag-cs-accent', 'iris');
+    win.__agPulseExternalBridge({ event: 'render', host: main, data: { speed: { context: { usedFraction: .72 } } } });
+    assert.match(skin(main).textContent, /--capsule-tint:#7c3aed/);
+    assert.match(skin(main).textContent, /--capsule-fill:72\.0%/);
+
+    doc.dispatchDocEvent({ type: 'pointerdown', target: main });
+    await inst.sync();
+    assert.ok(inst.getActiveHost() === main);
+    assert.ok(!skin(main));
+    assert.ok(main.shadowRoot.querySelector('canvas'));
+    assert.ok(skin(side));
+
+    doc.documentElement.setAttribute('data-ag-cs-telemetry', 'off');
+    await inst.sync();
+    assert.ok(!skin(side));
+    assert.ok(!main.shadowRoot.querySelector('canvas'));
+    assert.equal(win.getPendingRafCount(), 0);
+  } finally {
+    inst.destroy();
+  }
+});
+
+test('Vial clears cached quotas when a different account returns an empty snapshot', async () => {
+  const env = createPulseMockEnv();
+  let snap = { quotaContext: 'first', groups: [{ id: 'gemini' }] };
+  env.win.agPulseHost = { getMetrics: async () => ({ groups: [{ id: 'local-account' }] }) };
+  env.win.__agPrismMetricsBridge = { getMetrics: async () => snap };
+  const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+  try {
+    assert.equal((await bridge.sync()).quotaGroups, 1);
+    const cache = env.win.__agPrismMetricsLast;
+    assert.equal(cache.quotaContext, 'first');
+    cache.set('another-conversation', { snap });
+    snap = { quotaContext: 'second', groups: [] };
+    assert.equal((await bridge.sync()).quotaGroups, 0);
+    assert.equal(cache.has('another-conversation'), false);
+    assert.equal(cache.quotaContext, 'second');
+  } finally { bridge.destroy(); }
+});
+
+test('PR #219 hardening: missing __agPrismCapsuleSkin fallback, shadowRoot/querySelector guards, and teardown cleanup', async () => {
+  // 1) pulse-vial-bridge works safely when __agPrismCapsuleSkin is missing or empty
+  const vm = await import('node:vm');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const pvbSrc = fs.readFileSync(path.join(process.cwd(), 'pulse-vial-bridge.js'), 'utf8');
+  const env = createPulseMockEnv();
+  env.win.__agPrismCapsuleSkin = undefined;
+  const ctx = {
+    globalThis: env.win,
+    window: env.win,
+    document: env.doc,
+    setTimeout,
+    clearTimeout,
+    Promise,
+    Date,
+    Math,
+    Number,
+    Map,
+    Proxy,
+    Event: env.win.Event,
+  };
+  ctx.globalThis = ctx;
+  vm.runInNewContext(pvbSrc, ctx);
+  assert.equal(typeof ctx.__agCsPulseVialBridge?.mountPulseVialBridge, 'function');
+  const noSkinBridge = ctx.__agCsPulseVialBridge.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+  try {
+    const dbg = await noSkinBridge.sync();
+    assert.equal(dbg.attached, true);
+  } finally {
+    noSkinBridge.destroy();
+  }
+
+  // 2) capsule-skin guards null shadowRoot and supports querySelector fallback without getElementById
+  const skinMod = require('../vendor/pulse-dashboard/capsule-skin.js');
+  const { doc } = createPulseMockEnv();
+  const skins = skinMod.createStaticSkins(doc, () => 'obsidian', () => 'follow');
+  skins.paint(null, 0.5);
+  skins.paint({ shadowRoot: null }, 0.5);
+  const fakeHost = doc.createElement('div');
+  fakeHost.setAttribute('id', 'ag-pulse-status-bar');
+  const children = [];
+  const pctNode = { textContent: '42%' };
+  fakeHost.shadowRoot = {
+    querySelector: (sel) => (sel === '#context-percent' ? pctNode : null),
+    appendChild: (el) => { children.push(el); return el; },
+  };
+  skins.paint(fakeHost);
+  assert.equal(children.length, 1);
+  assert.equal(children[0].getAttribute('data-pv-static'), '1');
+  assert.match(children[0].textContent, /--capsule-fill:42\.0%/);
+
+  // 3) channel-teardowns TELEMETRY_REMOVE_EXPRESSION removes residual style[data-pv-static="1"] inside shadowRoots
+  const teardowns = require('../src/channels/channel-teardowns.cjs');
+  const tdEnv = createPulseMockEnv();
+  const host = tdEnv.getPulseHost();
+  const residualStyle = tdEnv.doc.createElement('style');
+  residualStyle.setAttribute('data-pv-static', '1');
+  host.shadowRoot.appendChild(residualStyle);
+  const docResidual = tdEnv.doc.createElement('style');
+  docResidual.setAttribute('data-pv-static', '1');
+  tdEnv.doc.body.appendChild(docResidual);
+  assert.ok(host.shadowRoot.querySelector('style[data-pv-static="1"]'));
+  assert.ok(tdEnv.doc.querySelector('style[data-pv-static="1"]'));
+  vm.runInNewContext(teardowns.TELEMETRY_REMOVE_EXPRESSION, { window: tdEnv.win, globalThis: tdEnv.win, document: tdEnv.doc });
+  assert.equal(host.shadowRoot.querySelector('style[data-pv-static="1"]'), null);
+  assert.equal(tdEnv.doc.querySelector('style[data-pv-static="1"]'), null);
 });

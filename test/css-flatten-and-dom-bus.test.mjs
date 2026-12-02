@@ -150,6 +150,13 @@ test('Compile-time css-flatten.cjs: semantic equivalence across @media/@supports
   assert.ok(flatGuarded.includes('html[x] .card [data-x=":is(p,q)&{;}"]{content:"& { ; }";background:url(https://cdn.example/x;y&z.png);}'));
   assert.ok(flatGuarded.includes('html[x] .card :is(.ok,::-moz-bad){opacity:.5;}'), 'forgiving :is() with vendor pseudo must not expand');
 
+  // 6b) computeSelectorSpecificity handles :is([a],[b]) & :where([a]) without double-counting, and foldDescendantList preserves cascade order across interleaved specificities
+  assert.equal(cssFlatten.computeSelectorSpecificity(':is([data-a="1"],[data-b="2"])'), 1000);
+  assert.equal(cssFlatten.computeSelectorSpecificity(':where([data-a="1"],[data-b="2"])'), 0);
+  const cascadeCss = '.box{& .a{color:red}& #mid{color:blue}& .b{color:green}}';
+  const flatCascade = flattenNestedCss(cascadeCss);
+  assert.ok(flatCascade.indexOf('.box .a') < flatCascade.indexOf('.box #mid') && flatCascade.indexOf('.box #mid') < flatCascade.indexOf('.box .b'), 'Interleaved specificities must preserve source cascade order');
+
   // 7) Real repository style.css compile-time flattening via packCssJsExpr: single-block flat CSS, 0 bucket markers, 0 bare &, smaller LZSS than bucketed
   const rawStyleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   const minStyleCss = cssPack.minifyCss(rawStyleCss);
@@ -167,7 +174,7 @@ test('Compile-time css-flatten.cjs: semantic equivalence across @media/@supports
   assert.ok(unpackedCss.includes('html[data-ag-cs-style]'), 'Flattened CSS must retain root scope selectors');
   assert.ok(unpackedCss.includes('div[role="dialog"]') && unpackedCss.includes('#ag-cs-settings-sec'), 'Single-block CSS must always ship nested dialog & settings rules unconditionally');
   assert.ok(unpackedCss.includes('@keyframes ag-cs-orbit-spin'), 'Flattened CSS must preserve @keyframes verbatim');
-  assert.ok(unpackedCss.includes('@property --_fa'), 'Flattened CSS must preserve @property verbatim');
+  assert.ok(unpackedCss.includes('@property --ag-origin-x'), 'Flattened CSS must preserve @property verbatim');
   assert.ok(unpackedCss.includes('data-ag-cs-perf-mode="performance"'), 'Flattened CSS must include performance-mode blur degradation rules');
   assert.equal(unpackedCss.includes('data-ag-perf-busy="1"'), false, 'Flattened CSS must not strip overlay blur on transient data-ag-perf-busy');
 });
@@ -293,18 +300,22 @@ test('dom-bus.js Single Root Observer, streaming low-priority throttling (160-20
     assert.equal(l.opts?.capture, true, `${l.type} listener must be capture: true`);
   }
 
-  // Trigger scroll -> immediate data-ag-perf-busy="1", still busy at 90ms, released after ~200ms
+  // Trigger scroll -> immediate in-memory isBusy()/isPerfBusy() without writing data-ag-perf-busy onto <html>
   win.dispatchEvent({ type: 'scroll' });
-  assert.equal(html.getAttribute('data-ag-perf-busy'), '1');
+  assert.equal(html.hasAttribute('data-ag-perf-busy'), false, 'Scroll busy must remain pure in-memory and never mutate <html> attribute');
   assert.equal(bus.isBusy(), true);
+  assert.equal(bus.isPerfBusy(), true);
   await new Promise((r) => setTimeout(r, 90));
-  assert.equal(html.getAttribute('data-ag-perf-busy'), '1', 'Busy flag must remain held before 200ms idle');
+  assert.equal(bus.isBusy(), true, 'Busy flag must remain held before 200ms idle');
+  assert.equal(html.hasAttribute('data-ag-perf-busy'), false);
   await new Promise((r) => setTimeout(r, 150));
-  assert.equal(html.hasAttribute('data-ag-perf-busy'), false, 'Busy flag must auto-release 200ms after scroll stops');
+  assert.equal(bus.isBusy(), false, 'Busy flag must auto-release 200ms after scroll stops');
+  assert.equal(html.hasAttribute('data-ag-perf-busy'), false);
 
-  // Streaming active -> sets busy, high-priority delivers synchronously, low-priority throttles (~180ms)
+  // Streaming active -> sets in-memory busy, high-priority delivers synchronously, low-priority throttles (~180ms)
   bus.setStreaming(true);
-  assert.equal(html.getAttribute('data-ag-perf-busy'), '1');
+  assert.equal(bus.isBusy(), true);
+  assert.equal(html.hasAttribute('data-ag-perf-busy'), false, 'Streaming busy must not mutate <html> data-ag-perf-busy');
   const rootMo = observers[observers.length - 1];
   rootMo.emit([{ type: 'childList' }]); // first low-priority executes (elapsed > waitMs since 0)
   const lowAfterFirst = lowBatches.length;
@@ -317,7 +328,8 @@ test('dom-bus.js Single Root Observer, streaming low-priority throttling (160-20
   assert.equal(lowBatches[lowBatches.length - 1], 3, 'Coalesced low-priority batch must contain all 3 queued mutations');
 
   bus.setStreaming(false);
-  assert.equal(html.hasAttribute('data-ag-perf-busy'), false, 'Clearing streaming releases data-ag-perf-busy');
+  assert.equal(bus.isBusy(), false, 'Clearing streaming releases in-memory busy state');
+  assert.equal(html.hasAttribute('data-ag-perf-busy'), false);
 
   // Unsubscribing all disconnects root observer
   unsubHigh();
@@ -479,6 +491,32 @@ test('Lossless performanceMode: schema aliases, __agPrismPerfCaps() caps, zero m
     if (prevSet === undefined) delete globalThis.__agPrismSettingsExtBeta4; else globalThis.__agPrismSettingsExtBeta4 = prevSet;
   }
 
+  // 4b) applyPerformanceMode is idempotent and skips redundant attribute/dataset writes when unchanged
+  {
+    let setAttrCalls = 0;
+    let datasetWrites = 0;
+    let curAttr = null;
+    let curDataset = undefined;
+    const mockHtml = {
+      dataset: Object.defineProperty({}, 'agCsPerfMode', {
+        get: () => curDataset,
+        set: (v) => { datasetWrites += 1; curDataset = v; },
+      }),
+      getAttribute: (k) => (k === 'data-ag-cs-perf-mode' ? curAttr : null),
+      setAttribute: (k, v) => { if (k === 'data-ag-cs-perf-mode') { setAttrCalls += 1; curAttr = String(v); curDataset = String(v); } },
+    };
+    const mockDoc = { documentElement: mockHtml, hidden: false };
+    const idempBus = domBusMod.createInstance(mockDoc, {});
+    idempBus.applyPerformanceMode('balanced', mockDoc, {});
+    assert.equal(setAttrCalls, 1);
+    assert.equal(datasetWrites, 0, 'real-DOM dataset already synced by setAttribute must not be redundantly rewritten');
+    idempBus.applyPerformanceMode('balanced', mockDoc, {});
+    idempBus.applyPerformanceMode('balanced', mockDoc, {});
+    assert.equal(setAttrCalls, 1, 'unchanged performanceMode must trigger 0 extra attribute writes');
+    assert.equal(datasetWrites, 0);
+    idempBus.dispose(mockDoc, {});
+  }
+
   // 5) Full REMOVE_EXPRESSION teardown cleans __agPrismDomBus, __agPrismPerfCaps, data-ag-perf-busy, data-ag-cs-perf-mode & data-ag-cs-stream-active
   html.setAttribute('data-ag-perf-busy', '1');
   html.setAttribute('data-ag-cs-perf-mode', 'performance');
@@ -522,9 +560,13 @@ test('Issue #97 flexible model selector width, Blink CSS pruning, scoped motion=
   // Narrow collapse guard still intact so telemetry/right buttons never break
   assert.ok(css.includes('&[data-t~="1"] [data-testid="model-selector-trigger"]>span:not(.ag-cs-model-glyph):not(.ag-pp-mini-keycap)'));
 
-  // Blink content-visibility legacy guards + bleed exemption + non-flickering performance/motion=off blur suppression
+  // Blink content-visibility legacy guards + bleed exemption + sticky-safe pre/turn exclusion (PR #138) + non-flickering performance/motion=off blur suppression
+  const flatCss = cssFlatten.flattenNestedCss(css);
   assert.ok(css.includes('[data-testid="conversation-row-history"]:not([data-ag-cs-bleed="1"]){content-visibility:auto;contain-intrinsic-size:auto 44px;'));
-  assert.ok(/pre:not\(:last-child\):not\(\[data-ag-cs-bleed="1"\]\)\{content-visibility:auto;contain-intrinsic-size:auto 180px;?\}/.test(css));
+  assert.equal(/\[data-markdown-root\]\s*pre[^\n{]*\{[^}]*content-visibility:\s*auto/.test(css), false, 'style.css must not apply content-visibility:auto on markdown pre blocks (preserves sticky headers)');
+  assert.equal(/\[data-markdown-root\]\s*pre[^{]*\{[^}]*content-visibility:\s*auto/.test(flatCss), false, 'flattened CSS must not apply content-visibility:auto on markdown pre blocks');
+  assert.equal(/div\.flex\.items-start[^\n{]*\{[^\n}]*content-visibility:\s*auto/.test(css), false, 'style.css must not apply content-visibility:auto on whole turn items');
+  assert.equal(/div\.flex\.items-start(?::not\([^)]*\))*\{[^}]*content-visibility:\s*auto/.test(flatCss), false, 'flattened CSS must not apply content-visibility:auto directly on whole turn items');
   assert.ok(css.includes(':is([data-ag-cs-perf-mode="performance"],[data-ag-cs-motion="off"])'));
   assert.equal(css.includes('data-ag-perf-busy="1"'), false, 'style.css must not toggle backdrop-filter on transient perf-busy');
   assert.equal(css.includes('data-ag-cs-stream-active="1"'), false, 'style.css must not toggle backdrop-filter on transient stream-active');
@@ -552,4 +594,201 @@ test('Issue #97 flexible model selector width, Blink CSS pruning, scoped motion=
   const refBytes = Buffer.byteLength(cdp.buildConfigRefreshExpression({ performanceMode: 'performance' }), 'utf8');
   assert.ok(ch1Bytes < 390000, `Ch1 auto ${ch1Bytes} B must stay < 390,000 B`);
   assert.ok(refBytes < 4096, `configRefresh ${refBytes} B must stay < 4,096 B`);
+});
+
+test('Conversation viewport stability: bottom-16 content-visibility exemption & crab 75cqh bottom clearance parity', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const flat = cssFlatten.flattenNestedCss(css);
+
+  // 1) Remove sticky-breaking whole-turn & markdown pre content-visibility:auto (PR #138),
+  //    while keeping expanded thinking/tool/step virtualization scoped outside bottom 16 turns (PR #127)
+  //    so dynamic takeover/ask_question viewport height changes never trigger Chromium DisplayLock blanking.
+  const turnCvAnchor =
+    '[data-testid="conversation-view"] [data-testid="autoscroll-viewport"] .relative.flex.flex-col>div.flex.items-start:not(:nth-last-child(-n+16)):not([data-ag-cs-bleed="1"])';
+  assert.equal(
+    flat.includes(`html[data-ag-cs-style] ${turnCvAnchor}{content-visibility:auto`),
+    false,
+    'flattened CSS must not apply content-visibility:auto directly on whole turn rows'
+  );
+  assert.equal(
+    flat.includes('[data-markdown-root] pre:not(:last-child):not([data-ag-cs-bleed="1"]){content-visibility:auto'),
+    false,
+    'flattened CSS must not apply content-visibility:auto on markdown pre blocks'
+  );
+  assert.ok(
+    flat.includes(`html[data-ag-cs-style] ${turnCvAnchor} :is([data-testid="thinking-collapsible-trigger"],[data-testid="tool-group-collapsible"],[data-testid="worked-for-collapsible"])[aria-expanded="true"]+div:not([data-ag-cs-bleed="1"]){content-visibility:auto;contain-intrinsic-size:auto 140px`),
+    'flattened CSS must scope expanded thinking/tool body content-visibility:auto inside >16-from-bottom turns'
+  );
+  assert.ok(
+    flat.includes(`html[data-ag-cs-style] ${turnCvAnchor} :is([data-testid="tool-group-collapsible"],[data-testid="worked-for-collapsible"])[aria-expanded="true"]+div:not([data-ag-cs-bleed="1"]) .flex.flex-col>div.flex.flex-row:not(:last-child):not([data-ag-cs-bleed="1"]){content-visibility:auto;contain-intrinsic-size:auto 26px`),
+    'flattened CSS must scope expanded tool-group step rows content-visibility:auto inside >16-from-bottom turns'
+  );
+
+  // 2) Eliminate double-counted native 48px spacer and recalibrate native 75cqh turn min-height under 76px crab clearance
+  const crabNonChat = 'html[data-ag-cs-style][data-ag-cs-has-crab="1"]:not([data-ag-prism-mode="chat"])';
+  assert.ok(
+    flat.includes(`${crabNonChat} [data-testid="conversation-view"] [data-testid="autoscroll-viewport"] .relative.flex.flex-col+.h-px+div[style*="height"]{height:0 !important`),
+    'flattened CSS must zero out duplicate native 48px bottom spacer when crab clearance is active'
+  );
+  assert.ok(
+    flat.includes(`${crabNonChat} [data-testid="conversation-view"] [data-testid="autoscroll-viewport"] .relative.flex.flex-col>div.flex.items-start[style*="75cqh"]{min-height:max(0px,calc(75cqh - 77px)) !important`),
+    'flattened CSS must recalibrate native 75cqh last-turn min-height to keep total footprint at 75cqh'
+  );
+});
+
+test('Wave P3-B (Refs #151): two-tier top-level :is() expansion eliminates runtime universal-via-:is (230+ -> 0) with 0 static Ch1 bloat', () => {
+  const { flattenNestedCss, expandTopLevelIsCss, classifySelectorSubject } = cssFlatten;
+
+  // 1) classifySelectorSubject准确按 Blink RuleSet 桶归类
+  assert.equal(classifySelectorSubject('html[x] #main'), 'id');
+  assert.equal(classifySelectorSubject('html[x] .card:hover'), 'class');
+  assert.equal(classifySelectorSubject('html[x] [data-testid="a"]::before'), 'attr');
+  assert.equal(classifySelectorSubject('html[x] div:not(.a)'), 'tag');
+  assert.equal(classifySelectorSubject('html[x] :is(.a,.b)'), 'universal-via-:is');
+  assert.equal(classifySelectorSubject('html[x] .divide-y>:not([hidden])'), 'universal-other');
+
+  // 2) css-flatten.cjs 升级能力：根前缀复杂分支、伪元素后置、嵌套 :is()、混合特异性、边界与安全保护
+  assert.equal(
+    flattenNestedCss('html[data-ag-cs-style]{& :is(.a .b,.c>.d){color:red}}', { expandTopLevelIs: true }),
+    'html[data-ag-cs-style] .a .b,html[data-ag-cs-style] .c>.d{color:red;}'
+  );
+  assert.equal(
+    flattenNestedCss('html[x]{& :is(.a,.b)::before{content:""}}', { expandTopLevelIs: true }),
+    'html[x] .a::before,html[x] .b::before{content:"";}'
+  );
+  // 同权重保护（默认 expandMixedSpecificity=false 时不拆混杂权重，显式开启或 expandTopLevelIs:'all' 时展开）
+  assert.equal(
+    flattenNestedCss('html[x]{& :is(.a,div){color:red}}', { expandTopLevelIs: true }),
+    'html[x] :is(.a,div){color:red;}'
+  );
+  assert.equal(
+    flattenNestedCss('html[x]{& :is(.a,div){color:red}}', { expandTopLevelIs: true, expandMixedSpecificity: true }),
+    'html[x] .a,html[x] div{color:red;}'
+  );
+  // 严格保护 :not(:is(...))、:where(...)、vendor 伪元素、祖先语义反转、引号/url/@keyframes 及上限 fail-open
+  const guardedCss =
+    'html[x] :not(:is(.a,.b)){opacity:1}' +
+    'html[x] :where(.a,.b){opacity:1}' +
+    'html[x] :is(.ok,::-moz-bad){opacity:.5}' +
+    '.wrap :is(html[x] .inner,.plain){color:blue}' +
+    'html[x] :is(.a::before,.b) span{display:block}' +
+    'html[x] [data-v=":is(.a,.b)"]{content:":is(.x,.y)";background:url(https://ex.test/:is(a,b).png)}' +
+    '@keyframes k{0%{opacity:0}to{opacity:1}}' +
+    '@media (prefers-reduced-motion:reduce){html[x] :is(.p,.q){animation:none}}';
+  const expandedGuarded = expandTopLevelIsCss(guardedCss);
+  assert.ok(expandedGuarded.includes('html[x] :not(:is(.a,.b)){opacity:1}'), ':not(:is(...)) must stay intact');
+  assert.ok(expandedGuarded.includes('html[x] :where(.a,.b){opacity:1}'), ':where(...) must stay intact');
+  assert.ok(expandedGuarded.includes('html[x] :is(.ok,::-moz-bad){opacity:.5}'), 'vendor forgiving :is() must stay intact');
+  assert.ok(expandedGuarded.includes('.wrap :is(html[x] .inner,.plain){color:blue}'), 'root-prefix ancestor inversion must never expand');
+  assert.ok(expandedGuarded.includes('html[x] :is(.a::before,.b) span{display:block}'), 'pseudo-element followed by descendant must never expand');
+  assert.ok(expandedGuarded.includes('[data-v=":is(.a,.b)"]{content:":is(.x,.y)";background:url(https://ex.test/:is(a,b).png)}'), 'attrs/strings/url must survive verbatim');
+  assert.ok(expandedGuarded.includes('@keyframes k{0%{opacity:0}to{opacity:1}}'), '@keyframes must survive verbatim');
+  assert.ok(expandedGuarded.includes('@media (prefers-reduced-motion:reduce){html[x] .p,html[x] .q{animation:none}}'), '@media nested subject :is() must expand');
+
+  // 上限保护：超过 maxPerRule 安全回退原选择器，且 subjectOnly 下二次展开若已归入 class 桶则自动止步
+  const overLimitRule = 'html[x] :is(.a,.b,.c){color:red}';
+  assert.equal(expandTopLevelIsCss(overLimitRule, { maxPerRule: 2 }), overLimitRule, 'exceeding maxPerRule must fail-open to original prelude');
+  const dualIsRule = 'html[x] :is(.a,.b):is(.c,.d){color:red}';
+  assert.equal(
+    expandTopLevelIsCss(dualIsRule, { maxPerRule: 2 }),
+    'html[x] .a:is(.c,.d),html[x] .b:is(.c,.d){color:red}',
+    'subjectOnly stops once each expanded branch has a class subject key'
+  );
+
+  // 3) 真实 Ch1 VM 沙盒验证：加载期一次性展开进 adoptedStyleSheets，universal-via-:is 降至 0，总 universal 降幅 >= 85%
+  const rawStyleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const flatMin = cssPack.minifyCss(flattenNestedCss(cssPack.minifyCss(rawStyleCss)));
+  const countBuckets = (css) => {
+    const counts = { id: 0, class: 0, attr: 0, tag: 0, 'universal-via-:is': 0, 'universal-other': 0 };
+    const walk = (src) => {
+      for (const r of cssPack.splitTopLevelCssRules(src)) {
+        const bIdx = r.indexOf('{');
+        if (bIdx < 0) continue;
+        const pre = r.slice(0, bIdx).trim();
+        const body = r.slice(bIdx + 1, r.lastIndexOf('}'));
+        if (pre.startsWith('@')) {
+          if (/^@(?:media|supports|container|layer|starting-style|scope)\b/i.test(pre)) walk(body);
+          continue;
+        }
+        let d = 0, q = '', st = 0;
+        for (let i = 0; i <= pre.length; i++) {
+          const c = pre[i] || ',';
+          if (c === '\\') { i++; continue; }
+          if (q) { if (c === q) q = ''; continue; }
+          if (c === '"' || c === "'") { q = c; continue; }
+          if (c === '(' || c === '[') d++;
+          else if ((c === ')' || c === ']') && d) d--;
+          else if (c === ',' && !d) {
+            const sel = pre.slice(st, i).trim();
+            if (sel) counts[classifySelectorSubject(sel)] += 1;
+            st = i + 1;
+          }
+        }
+      }
+    };
+    walk(css);
+    counts.totalUniversal = counts['universal-via-:is'] + counts['universal-other'];
+    return counts;
+  };
+
+  const staticBuckets = countBuckets(flatMin);
+  assert.ok(staticBuckets['universal-via-:is'] >= 150, `Static flatMin keeps compact :is() (${staticBuckets['universal-via-:is']}) for 0 Ch1 bloat`);
+
+  const exprAuto = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'auto' }, { noDiskCache: true });
+  assert.ok(Buffer.byteLength(exprAuto, 'utf8') <= 389200, `Ch1[auto] (${Buffer.byteLength(exprAuto, 'utf8')} B) must stay <= 389,200 B`);
+
+  const sheets = [];
+  class MockCSSStyleSheet { replaceSync(txt) { this.cssText = txt; } }
+  const styleById = new Map();
+  const mkNode = (tag) => {
+    const attrs = new Map();
+    return {
+      tagName: tag.toUpperCase(), textContent: '', parentNode: null, lastElementChild: null,
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      hasAttribute: (k) => attrs.has(k),
+      removeAttribute: (k) => attrs.delete(k),
+      appendChild(ch) { if (ch.id) styleById.set(ch.id, ch); ch.parentNode = this; this.lastElementChild = ch; return ch; },
+      remove() {},
+    };
+  };
+  const html = mkNode('html'), head = mkNode('head'), body = mkNode('body');
+  body.classList = { contains: (c) => c === 'monaco-workbench' };
+  const doc = {
+    documentElement: html, head, body, title: 'Antigravity', readyState: 'complete',
+    adoptedStyleSheets: sheets,
+    createElement: (t) => mkNode(t),
+    getElementById: (id) => styleById.get(id) || null,
+    querySelector: () => null, querySelectorAll: () => [],
+    addEventListener() {}, removeEventListener() {},
+  };
+  const codeHashMatch = exprAuto.match(/codeHash==?"([a-f0-9]+)"/);
+  const sandbox = {
+    document: doc, location: { href: 'vscode-file://vscode-app/workbench.html' },
+    CSSStyleSheet: MockCSSStyleSheet,
+    addEventListener() {}, removeEventListener() {},
+    setTimeout, clearTimeout, performance,
+    __agPrism: {
+      version: cdp.PLUGIN_VERSION,
+      codeHash: codeHashMatch ? codeHashMatch[1] : '',
+      refreshConfig() {},
+      getState: () => ({ cfg: cdp.DEFAULT_CONFIG }),
+    },
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(exprAuto, sandbox);
+
+  assert.equal(doc.adoptedStyleSheets.length, 1, 'Ch1 must mount exactly 1 adoptedStyleSheet');
+  const runtimeCss = doc.adoptedStyleSheets[0].cssText;
+  assert.equal(runtimeCss, expandTopLevelIsCss(flatMin), 'Runtime adopted CSS must match expandTopLevelIsCss(flatMin) byte-for-byte');
+  const runtimeBuckets = countBuckets(runtimeCss);
+  assert.equal(runtimeBuckets['universal-via-:is'], 0, `Runtime universal-via-:is must drop to 0, got ${runtimeBuckets['universal-via-:is']}`);
+  const dropRatio = 1 - runtimeBuckets.totalUniversal / staticBuckets.totalUniversal;
+  assert.ok(
+    dropRatio >= 0.85,
+    `Runtime total universal_rules_ must drop >= 85% (${staticBuckets.totalUniversal} -> ${runtimeBuckets.totalUniversal}, ${(dropRatio * 100).toFixed(2)}%)`
+  );
+  assert.equal(runtimeCss.includes(':has('), false, 'Runtime expanded CSS must contain 0 :has(');
+  assert.equal(runtimeCss.includes('steps('), false, 'Runtime expanded CSS must contain 0 steps(');
 });

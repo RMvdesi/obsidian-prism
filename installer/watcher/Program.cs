@@ -1452,6 +1452,14 @@ namespace AgyClaudeStyle.Watcher
             }
         }
 
+        private static bool IsExpectedArchiveWorkerProcessName(string processName)
+        {
+            if (string.IsNullOrEmpty(processName)) return false;
+            string n = processName.Trim().ToLowerInvariant();
+            if (n.EndsWith(".exe", StringComparison.Ordinal)) n = n.Substring(0, n.Length - 4);
+            return n == "node" || n == "nodejs" || n == "antigravity" || n == "agy";
+        }
+
         private static bool IsProcessIdAlive(int pid)
         {
             if (pid <= 0) return false;
@@ -1459,13 +1467,25 @@ namespace AgyClaudeStyle.Watcher
             {
                 using (Process p = Process.GetProcessById(pid))
                 {
-                    return !p.HasExited;
+                    return !p.HasExited && IsExpectedArchiveWorkerProcessName(p.ProcessName);
                 }
             }
             catch
             {
                 return false;
             }
+        }
+
+        private static void TryDeleteStaleLockFile(string path)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(path) && File.Exists(path) && !CdpHelper.IsUnsafeReparsePoint(path))
+                {
+                    File.Delete(path);
+                }
+            }
+            catch { }
         }
 
         private static bool TryParseIsoUtc(object rawObj, out DateTime utcTime)
@@ -1660,13 +1680,38 @@ namespace AgyClaudeStyle.Watcher
                 if (File.Exists(lockPath))
                 {
                     if (CdpHelper.IsUnsafeReparsePoint(lockPath)) return true;
-                    if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(lockPath)).TotalSeconds < 300.0) return true;
+                    double lockAgeSec = (DateTime.UtcNow - File.GetLastWriteTimeUtc(lockPath)).TotalSeconds;
+                    bool lockAlive = lockAgeSec >= -60.0 && lockAgeSec < 1200.0;
+                    if (lockAlive)
+                    {
+                        try
+                        {
+                            string lockRaw = File.ReadAllText(lockPath, Encoding.UTF8).TrimStart('\uFEFF').Trim();
+                            Dictionary<string, object> lockObj = MiniJson.ParseObject(lockRaw);
+                            if (lockObj != null)
+                            {
+                                int lockPid = ReadPositiveIntField(lockObj, "pid");
+                                DateTime lockStartUtc;
+                                object lockStartObj;
+                                if (lockObj.TryGetValue("startedAt", out lockStartObj) && TryParseIsoUtc(lockStartObj, out lockStartUtc))
+                                {
+                                    double parsedAge = (DateTime.UtcNow - lockStartUtc).TotalSeconds;
+                                    if (parsedAge < -60.0 || parsedAge >= 1200.0) lockAlive = false;
+                                }
+                                if (lockAlive && lockPid > 0 && !IsProcessIdAlive(lockPid)) lockAlive = false;
+                            }
+                        }
+                        catch { }
+                    }
+                    if (lockAlive) return true;
+                    TryDeleteStaleLockFile(lockPath);
                 }
 
                 string activePath = Path.Combine(archiveDir, ".archive-task-active.json");
                 if (File.Exists(activePath))
                 {
                     if (CdpHelper.IsUnsafeReparsePoint(activePath)) return true;
+                    bool activeAlive = false;
                     try
                     {
                         string activeRaw = File.ReadAllText(activePath, Encoding.UTF8).TrimStart('\uFEFF').Trim();
@@ -1677,21 +1722,32 @@ namespace AgyClaudeStyle.Watcher
                             object startObj;
                             if (!activeObj.TryGetValue("startedAt", out startObj) || !TryParseIsoUtc(startObj, out startedUtc)) startedUtc = File.GetLastWriteTimeUtc(activePath);
                             double ageSec = (DateTime.UtcNow - startedUtc).TotalSeconds;
-                            if (ageSec >= -10.0 && ageSec < 180.0)
+                            if (ageSec >= -60.0 && ageSec < 1200.0)
                             {
                                 int taskPid = ReadPositiveIntField(activeObj, "pid");
-                                if (taskPid > 0 && IsProcessIdAlive(taskPid)) return true;
-                                object activeActObj, handoffObj;
-                                string activeAct = activeObj.TryGetValue("action", out activeActObj) ? (activeActObj as string) : null;
-                                bool isHandoff = activeObj.TryGetValue("handoff", out handoffObj) && (handoffObj is bool) && (bool)handoffObj;
-                                if ((isHandoff ||
-                                     string.Equals(activeAct, "restore-and-restart", StringComparison.Ordinal) ||
-                                     string.Equals(activeAct, "restore", StringComparison.Ordinal)) &&
-                                    ageSec < 30.0) return true;
+                                if (taskPid > 0 && IsProcessIdAlive(taskPid))
+                                {
+                                    activeAlive = true;
+                                }
+                                else
+                                {
+                                    object activeActObj, handoffObj;
+                                    string activeAct = activeObj.TryGetValue("action", out activeActObj) ? (activeActObj as string) : null;
+                                    bool isHandoff = activeObj.TryGetValue("handoff", out handoffObj) && (handoffObj is bool) && (bool)handoffObj;
+                                    if ((isHandoff ||
+                                         string.Equals(activeAct, "restore-and-restart", StringComparison.Ordinal) ||
+                                         string.Equals(activeAct, "restore", StringComparison.Ordinal)) &&
+                                        ageSec < 30.0)
+                                    {
+                                        activeAlive = true;
+                                    }
+                                }
                             }
                         }
                     }
                     catch { }
+                    if (activeAlive) return true;
+                    TryDeleteStaleLockFile(activePath);
                 }
 
                 string resPath = Path.Combine(archiveDir, ".last-archive-result.json");

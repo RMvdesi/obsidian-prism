@@ -262,6 +262,7 @@ export class SessionRegistry {
           sidebarVerifiedDocument: -1,
           sidebarHostContextId: null,
           sidebarDocument: 0,
+          _rendererRpcInstalledDocGen: -1,
           lastOmniExpr: '',
           lastVerifyAt: 0,
           healthyStreak: 0,
@@ -281,6 +282,7 @@ export class SessionRegistry {
     this.sessions.set(wsUrl, entry);
 
     session.onClose = () => {
+      this._deps.onDisposeEntryMetrics?.(entry);
       if (entry._healTimer) {
         clearTimeout(entry._healTimer);
         this._managedTimers.delete(entry._healTimer);
@@ -300,9 +302,16 @@ export class SessionRegistry {
         entry.sidebarHostVerified = false;
         entry.sidebarVerifiedDocument = -1;
         entry.sidebarHostContextId = null;
+        this._deps.onDisposeEntryMetrics?.(entry);
+        entry._usageScopeVerified = false;
+        entry.detectedScopeKey = '';
+        entry.quotaAccountHash = null;
         entry.sidebarDocument += 1;
+        entry._rendererRpcInstalledDocGen = -1;
         entry.inlineDiffSkipped = false;
         entry.wallpaperSkipped = false;
+        entry.suggesterSkipped = false;
+        entry.projectPartitionsSkipped = false;
         resetEntryForNewDocument(entry);
       };
 

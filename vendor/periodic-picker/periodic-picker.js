@@ -18,69 +18,47 @@
   function () {
     'use strict';
 
-    /* ── Sibling Module Resolvers (Browser globalThis + Node require fallback) ─ */
+    /* Sibling Module Resolvers */
 
-    function resolveSiblingModule(rt, globalKeys, reqPath) {
-      var hosts = [];
-      if (rt && typeof rt === 'object') hosts.push(rt);
-      if (typeof globalThis === 'object' && globalThis && hosts.indexOf(globalThis) === -1) hosts.push(globalThis);
-      if (typeof window === 'object' && window && hosts.indexOf(window) === -1) hosts.push(window);
-      for (var h = 0; h < hosts.length; h += 1) {
-        var host = hosts[h];
-        for (var k = 0; k < globalKeys.length; k += 1) {
-          var mod = host[globalKeys[k]];
-          if (mod && typeof mod === 'object') return mod;
+    function resolveSiblingModule(rt, ks, rp) {
+      var hs = [];
+      if (rt && typeof rt === 'object') hs.push(rt);
+      if (typeof globalThis === 'object' && globalThis && hs.indexOf(globalThis) === -1) hs.push(globalThis);
+      if (typeof window === 'object' && window && hs.indexOf(window) === -1) hs.push(window);
+      for (var h = 0; h < hs.length; h += 1) {
+        for (var k = 0; k < ks.length; k += 1) {
+          var m = hs[h][ks[k]];
+          if (m && typeof m === 'object') return m;
         }
       }
-      if (typeof require === 'function' && reqPath) {
+      if (typeof require === 'function' && rp) {
         try {
-          var loaded = require(reqPath);
-          if (loaded && typeof loaded === 'object') return loaded;
+          var ld = require(rp);
+          if (ld && typeof ld === 'object') return ld;
         } catch (e) {}
       }
       return null;
     }
 
-    function resolveGrainAssets(rt) {
-      return resolveSiblingModule(rt, ['__agPrismGrainAssets', '__agPeriodicPbrGrainAssets'], './pbr-grain-assets.js');
-    }
-
-    function resolveAudioFxModule(rt) {
-      return resolveSiblingModule(rt, ['__agPeriodicAudioFx'], './audio-fx.js');
-    }
-
-    function resolveModelCatalogModule(rt) {
-      return resolveSiblingModule(rt, ['__agPeriodicModelCatalog'], './model-catalog.js');
-    }
-
-    function resolveHostBridgeModule(rt) {
-      return resolveSiblingModule(rt, ['__agPeriodicHostBridge'], './host-bridge.js');
-    }
-
-    function resolveOledScreenModule(rt) {
-      return resolveSiblingModule(rt, ['__agPrismOledScreen', '__agPeriodicOledScreen'], './oled-cyber-screen.js');
-    }
-
+    function resolveGrainAssets(rt) { return resolveSiblingModule(rt, ['__agPrismGrainAssets', '__agPeriodicPbrGrainAssets'], './pbr-grain-assets.js'); }
+    function resolveAudioFxModule(rt) { return resolveSiblingModule(rt, ['__agPeriodicAudioFx'], './audio-fx.js'); }
+    function resolveModelCatalogModule(rt) { return resolveSiblingModule(rt, ['__agPeriodicModelCatalog'], './model-catalog.js'); }
+    function resolveHostBridgeModule(rt) { return resolveSiblingModule(rt, ['__agPeriodicHostBridge'], './host-bridge.js'); }
+    function resolveOledScreenModule(rt) { return resolveSiblingModule(rt, ['__agPrismOledScreen', '__agPeriodicOledScreen'], './oled-cyber-screen.js'); }
     function resolveKeyboard3DFactory(rt) {
-      var mod = resolveSiblingModule(
-        rt,
-        ['__agPrismKeyboard3D', '__agPrismPeriodicKeyboard3D', '__agPeriodicKeyboard3D'],
-        './keyboard-3d-gl.js'
-      );
-      return mod && typeof mod.createKeyboard3DRenderer === 'function' ? mod : null;
+      var m = resolveSiblingModule(rt, ['__agPrismKeyboard3D', '__agPrismPeriodicKeyboard3D', '__agPeriodicKeyboard3D'], './keyboard-3d-gl.js');
+      return m && typeof m.createKeyboard3DRenderer === 'function' ? m : null;
     }
+    function resolveBentoUiModule(rt) { return resolveSiblingModule(rt, ['__agPeriodicBentoUi'], './bento-ui.js'); }
+    function resolvePeriodicI18n9Loc(rt) { return resolveSiblingModule(rt, ['__agPeriodicI18n9Loc'], './periodic-i18n-9loc.js'); }
 
-    function resolveBentoUiModule(rt) {
-      return resolveSiblingModule(rt, ['__agPeriodicBentoUi'], './bento-ui.js');
-    }
-
-    /* Default module references for top-level re-exports */
     var defaultAudioFx = resolveAudioFxModule(null) || {};
     var defaultCatalog = resolveModelCatalogModule(null) || {};
     var defaultHostBridge = resolveHostBridgeModule(null) || {};
     var defaultBentoUi = resolveBentoUiModule(null) || {};
+    var defaultI18n9 = resolvePeriodicI18n9Loc(null) || null;
 
-    /* ── Interaction & Layout Constants (Preserving Native Tactile Tuning) ─── */
+    /* Interaction & Layout Constants */
 
     var HOLD_RING_DELAY_MS = 110, HOLD_PREWARM_DELAY_MS = 120, HOLD_OPEN_DELAY_MS = 420, HOLD_MAX_DRIFT_PX = 12;
     var SESSION_SYNC_DEBOUNCE_MS = 80, SESSION_SYNC_CLICK_FOLLOWUP_MS = 200, SESSION_SYNC_ROUTE_FOLLOWUP_MS = 220;
@@ -148,17 +126,27 @@
       return out;
     }
 
-    var PP_I18N = {
-  'zh-CN': { tierOrch: '常规步骤卸载至 1H (~168 tok/s)', tierLocked: '暗刻阳极盲键 · 0.00U 锁定态', tierAuxSingle: '0.76U 反重力悬浮 + 自适应推理', tierXHigh: 'Extra · 1.06U 满功率三环全息场', tierHigh: 'High · 0.88U 折光微晶光柱悬浮', tierMed: 'Medium · 0.64U 双磁通环均衡悬浮', tierLow: 'Low · 0.40U 轻盈疾速低延迟微浮', sessPre: '当前会话：', sessSuf: ' · 点选已点亮键帽即可切换', nonPlanner: '编排态不可选', reserved: '预留槽位', clickOrch: '点击锁存双核编排', compare: '悬停对比', active: '当前激活', orchLatched: '编排锁存 · 点 #0 解锁', standby: '待机盲键', effDefault: '默认', notInOrch: '该模型不在编排主核白名单内 · 解锁 #0 Orch 后可单独调用', orch1HTagline: '编排态下 1H 自动作为后台高速执行核 (~168 tok/s)，不可设为主规划核', orchLockedTags: ['编排态锁定', '1H 后台执行', '解锁可直连'], tierNonPlanner: '已启 #0 Orch 规划锁 · 点左下 #0 解除', tierOrchSwitch: '#0 机械自锁开关 · 主核 + 1H 并发', unrelNonPlanner: '已启 #0 Orch 规划锁 · 点左下 #0 解除', unrelAuxBlind: '未开放 · 副盘暗刻盲键', unrelNoModels: '当前宿主未返回可用元素模型', unrelStandby: '未发布 · 待机盲键', thinkDepth: '思考深度', thinkMode: '思考深度', plannerStatus: '编排状态', elemStatus: '元素状态', grpPre: '第 ', grpSuf: ' 族', elemSeriesSuf: 'Google 元素直连模型', blindDescSuf: '尚未开放的化学元素键位', blindSubSuf: '物理待机盲键', synced: '已同步会话', pickerAria: 'Google 元素周期表 3D 模型选择器', hudAria: '三维视角复位与无障碍快切栏', resetTitle: '复位三维视角 (R)', resetLbl: '回正', muteOn: '已静音（点击开启机械轴音效）', muteOff: '切换机械键盘音效', muteInit: '切换机械键盘音效', closeLbl: '确认并关闭', },
-  'zh-TW': { tierOrch: '常規步驟卸載至 1H (~168 tok/s)', tierLocked: '暗刻陽極盲鍵 · 0.00U 鎖定態', tierAuxSingle: '0.76U 反重力懸浮 + 自適應推理', tierXHigh: 'Extra · 1.06U 滿功率三環全像場', tierHigh: 'High · 0.88U 折光微晶光柱懸浮', tierMed: 'Medium · 0.64U 雙磁通環均衡懸浮', tierLow: 'Low · 0.40U 輕盈疾速低延遲微浮', sessPre: '目前工作階段：', sessSuf: ' · 點選已點亮鍵帽即可切換', nonPlanner: '編排態不可選', reserved: '預留槽位', clickOrch: '點擊鎖存雙核編排', compare: '懸停對比', active: '目前啟用', orchLatched: '編排鎖存 · 點 #0 解鎖', standby: '待機盲鍵', effDefault: '預設', notInOrch: '此模型不在編排主核白名單內 · 解鎖 #0 Orch 後可單獨呼叫', orch1HTagline: '編排態下 1H 自動作為背景高速執行核 (~168 tok/s)，不可設為主規劃核', orchLockedTags: ['編排態鎖定', '1H 背景執行', '解鎖可直連'], tierNonPlanner: '已啟 #0 Orch 規劃鎖 · 點左下 #0 解除', tierOrchSwitch: '#0 機械自鎖開關 · 主核 + 1H 並發', unrelNonPlanner: '已啟 #0 Orch 規劃鎖 · 點左下 #0 解除', unrelAuxBlind: '未開放 · 副盤暗刻盲鍵', unrelNoModels: '目前宿主未回傳可用元素模型', unrelStandby: '未發布 · 待機盲鍵', thinkDepth: '思考深度', thinkMode: '思考深度', plannerStatus: '編排狀態', elemStatus: '元素狀態', grpPre: '第 ', grpSuf: ' 族', elemSeriesSuf: 'Google 元素直連模型', blindDescSuf: '尚未開放的化學元素鍵位', blindSubSuf: '實體待機盲鍵', synced: '已同步工作階段', pickerAria: 'Google 元素週期表 3D 模型選擇器', hudAria: '三維視角重設與無障礙快切列', resetTitle: '重設三維視角 (R)', resetLbl: '重設', muteOn: '已靜音（點擊開啟機械軸音效）', muteOff: '切換機械鍵盤音效', muteInit: '切換機械鍵盤音效', closeLbl: '確認並關閉', },
-  en: { tierOrch: 'Routine steps offloaded to 1H (~168 tok/s)', tierLocked: 'Anodized Blind Key · 0.00U Locked', tierAuxSingle: '0.76U Levitation + Adaptive Mode', tierXHigh: 'Extra · 1.06U 3-Ring Holographic Field', tierHigh: 'High · 0.88U Crystal Pillar Lift', tierMed: 'Medium · 0.64U Dual-Flux Balanced Lift', tierLow: 'Low · 0.40U Agile Low-Latency Float', sessPre: 'Current session: ', sessSuf: ' · Click a lit keycap to switch', nonPlanner: 'NON-PLANNER', reserved: 'RESERVED', clickOrch: 'CLICK TO LATCH ORCH', compare: 'COMPARE', active: 'ACTIVE', orchLatched: 'ORCH LATCHED', standby: 'STANDBY', effDefault: 'Default', notInOrch: 'Not in Orchestrator planner allowlist · Unlatch #0 Orch to use standalone', orch1HTagline: 'In Orchestrator mode, 1H runs as fast background runner (~168 tok/s) · Unlatch #0 Orch for standalone use', orchLockedTags: ['Orch Locked', '1H Runner', 'Standalone'], tierNonPlanner: '#0 Orch Latched · Click #0 to Unlock', tierOrchSwitch: '#0 Latching Switch · Planner + 1H', unrelNonPlanner: '#0 Orch Latched · Click #0 to Unlock', unrelAuxBlind: 'Reserved · Blind Macro Key', unrelNoModels: 'No live element models detected', unrelStandby: 'Standby · Matte PBT Keycap', thinkDepth: 'Thinking Level', thinkMode: 'Thinking Mode', plannerStatus: 'Planner Status', elemStatus: 'Element Status', grpPre: 'Group ', grpSuf: '', elemSeriesSuf: 'Google Element Series', blindDescSuf: 'Unreleased Element Keycap', blindSubSuf: 'Standby Keycap', synced: 'SYNCED', pickerAria: 'Periodic Table 3D Model Picker', hudAria: '3D View Reset & Accessibility Controls', resetTitle: 'Reset 3D View (R)', resetLbl: 'Reset', muteOn: 'Audio muted (Click to unmute)', muteOff: 'Toggle Mechanical Keycap Audio', muteInit: 'Toggle Mechanical Keycap Audio', closeLbl: 'Confirm and close', },
-  ja: { tierOrch: '通常処理は 1H (~168 tok/s) へ自動オフロード', tierLocked: '陽極酸化ブラインドキー · 0.00U ロック', tierAuxSingle: '0.76U 浮揚 + アダプティブ推論', tierXHigh: 'Extra · 1.06U フル出力3連ホログラム場', tierHigh: 'High · 0.88U 屈折クリスタル浮揚', tierMed: 'Medium · 0.64U デュアル磁束バランス', tierLow: 'Low · 0.40U 軽量・低遅延フロート', sessPre: '現在のセッション：', sessSuf: ' · 点灯キーをクリックして切替', nonPlanner: 'オーケストラ非対象', reserved: '予約枠', clickOrch: 'クリックで二重コア固定', compare: 'ホバー比較', active: '現在選択中', orchLatched: 'ORCH 固定中', standby: '待機キー', effDefault: '既定', notInOrch: '計画コア対象外 · #0 Orch 解除で単独利用可能', orch1HTagline: 'オーケストラ時は 1H が高速実行コア (~168 tok/s) として動作', orchLockedTags: ['ORCH 固定', '1H 実行コア', '単独呼出可'], tierNonPlanner: '#0 Orch 固定中 · 左下の #0 で解除', tierOrchSwitch: '#0 ラッチスイッチ · 計画 + 1H 並列', unrelNonPlanner: '#0 Orch 固定中 · 左下の #0 で解除', unrelAuxBlind: '未開放 · サブキー盲鍵', unrelNoModels: '利用可能な元素モデルがありません', unrelStandby: '未公開 · 待機 PBT キー', thinkDepth: '推論レベル', thinkMode: '推論モード', plannerStatus: '計画コア状態', elemStatus: '元素ステータス', grpPre: '第 ', grpSuf: ' 族', elemSeriesSuf: 'Google 元素モデル', blindDescSuf: '未公開の元素キーキャップ', blindSubSuf: '待機キーキャップ', synced: '同期済', pickerAria: '周期表 3D モデルピッカー', hudAria: '3D 視点リセット・操作バー', resetTitle: '3D 視点をリセット (R)', resetLbl: 'リセット', muteOn: '消音中（クリックでサウンド有効）', muteOff: 'メカニカルキー音を切替', muteInit: 'メカニカルキー音を切替', closeLbl: '確定して閉じる', },
-  ko: { tierOrch: '일반 단계는 1H (~168 tok/s)로 오프로드', tierLocked: '아노다이징 블라인드 키 · 0.00U 잠금', tierAuxSingle: '0.76U 부양 + 적응형 추론', tierXHigh: 'Extra · 1.06U 풀파워 3링 홀로그램', tierHigh: 'High · 0.88U 크리스탈 필러 리프트', tierMed: 'Medium · 0.64U 듀얼 플럭스 균형', tierLow: 'Low · 0.40U 저지연 경량 플로트', sessPre: '현재 세션: ', sessSuf: ' · 켜진 키캡을 눌러 전환', nonPlanner: '플래너 제외', reserved: '예약 슬롯', clickOrch: '클릭하여 ORCH 잠금', compare: '비교 미리보기', active: '활성화됨', orchLatched: 'ORCH 잠금', standby: '대기 키', effDefault: '기본값', notInOrch: 'Orchestrator 플래너 허용 목록 외 · #0 Orch 해제 시 단독 사용', orch1HTagline: '오케스트레이션 모드에서 1H는 고속 실행 코어(~168 tok/s)로 작동', orchLockedTags: ['Orch 잠금', '1H 러너', '단독 사용'], tierNonPlanner: '#0 Orch 잠금 중 · 좌하단 #0 클릭해 해제', tierOrchSwitch: '#0 래치 스위치 · 플래너 + 1H', unrelNonPlanner: '#0 Orch 잠금 중 · 좌하단 #0 클릭해 해제', unrelAuxBlind: '예약됨 · 블라인드 매크로 키', unrelNoModels: '사용 가능한 원소 모델 없음', unrelStandby: '대기 · 매트 PBT 키캡', thinkDepth: '사고 수준', thinkMode: '사고 모드', plannerStatus: '플래너 상태', elemStatus: '원소 상태', grpPre: '', grpSuf: '족', elemSeriesSuf: 'Google 원소 시리즈', blindDescSuf: '미공개 원소 키캡', blindSubSuf: '대기 키캡', synced: '동기화됨', pickerAria: '주기율표 3D 모델 선택기', hudAria: '3D 뷰 초기화 및 접근성 도구', resetTitle: '3D 뷰 초기화 (R)', resetLbl: '초기화', muteOn: '음소거됨 (클릭하여 소리 켜기)', muteOff: '기계식 키캡 사운드 전환', muteInit: '기계식 키캡 사운드 전환', closeLbl: '확인 및 닫기', },
-  es: { tierOrch: 'Pasos rutinarios delegados a 1H (~168 tok/s)', tierLocked: 'Tecla ciega anodizada · 0.00U', tierAuxSingle: '0.76U Levitación + Modo adaptable', tierXHigh: 'Extra · 1.06U Campo holográfico triple', tierHigh: 'High · 0.88U Elevación cristalina', tierMed: 'Medium · 0.64U Flujo dual equilibrado', tierLow: 'Low · 0.40U Flotación ágil baja latencia', sessPre: 'Sesión actual: ', sessSuf: ' · Haz clic en una tecla activa para cambiar', nonPlanner: 'NO PLANIF.', reserved: 'RESERVADO', clickOrch: 'CLIC PARA ANCLAR ORCH', compare: 'COMPARAR', active: 'ACTIVO', orchLatched: 'ORCH ANCLADO', standby: 'ESPERA', effDefault: 'Predet.', notInOrch: 'Fuera de la lista de planificadores de Orchestrator · Desancla #0 Orch para usar solo', orch1HTagline: 'En modo Orch, 1H actúa como ejecutor rápido (~168 tok/s)', orchLockedTags: ['Bloqueado Orch', 'Ejecutor 1H', 'Independiente'], tierNonPlanner: '#0 Orch activo · Clic en #0 para soltar', tierOrchSwitch: 'Interruptor #0 · Planificador + 1H', unrelNonPlanner: '#0 Orch activo · Clic en #0 para soltar', unrelAuxBlind: 'Reservada · Tecla macro ciega', unrelNoModels: 'No se detectaron modelos activos', unrelStandby: 'En espera · Tecla PBT mate', thinkDepth: 'Nivel de pensamiento', thinkMode: 'Modo de pensamiento', plannerStatus: 'Estado del planificador', elemStatus: 'Estado del elemento', grpPre: 'Grupo ', grpSuf: '', elemSeriesSuf: 'Serie Elemento Google', blindDescSuf: 'Tecla de elemento no lanzada', blindSubSuf: 'Tecla en espera', synced: 'SINCRONIZADO', pickerAria: 'Selector 3D Tabla Periódica', hudAria: 'Controles de vista 3D y accesibilidad', resetTitle: 'Restablecer vista 3D (R)', resetLbl: 'Restablecer', muteOn: 'Silenciado (clic para activar sonido)', muteOff: 'Alternar sonido mecánico', muteInit: 'Alternar sonido mecánico', closeLbl: 'Confirmar y cerrar', },
-  fr: { tierOrch: 'Étapes courantes déchargées sur 1H (~168 tok/s)', tierLocked: 'Touche aveugle anodisée · 0.00U', tierAuxSingle: '0.76U Lévitation + Mode adaptatif', tierXHigh: 'Extra · 1.06U Champ holographique 3 anneaux', tierHigh: 'High · 0.88U Pilier cristal', tierMed: 'Medium · 0.64U Double flux équilibré', tierLow: 'Low · 0.40U Flottement rapide', sessPre: 'Session en cours : ', sessSuf: ' · Cliquez sur une touche allumée pour changer', nonPlanner: 'HORS PLANIF.', reserved: 'RÉSERVÉ', clickOrch: 'CLIQUER POUR VERROUILLER ORCH', compare: 'COMPARER', active: 'ACTIF', orchLatched: 'ORCH VERROUILLÉ', standby: 'VEILLE', effDefault: 'Défaut', notInOrch: 'Hors liste des planificateurs Orchestrator · Déverrouillez #0 Orch', orch1HTagline: 'En mode Orch, 1H s’exécute en arrière-plan rapide (~168 tok/s)', orchLockedTags: ['Verrouillé Orch', 'Exécuteur 1H', 'Autonome'], tierNonPlanner: '#0 Orch actif · Cliquer #0 pour libérer', tierOrchSwitch: 'Interrupteur #0 · Planif. + 1H', unrelNonPlanner: '#0 Orch actif · Cliquer #0 pour libérer', unrelAuxBlind: 'Réservé · Touche macro aveugle', unrelNoModels: 'Aucun modèle élément actif détecté', unrelStandby: 'En veille · Touche PBT mat', thinkDepth: 'Niveau de réflexion', thinkMode: 'Mode de réflexion', plannerStatus: 'Statut planificateur', elemStatus: 'Statut élément', grpPre: 'Groupe ', grpSuf: '', elemSeriesSuf: 'Série Élément Google', blindDescSuf: 'Touche élément non publiée', blindSubSuf: 'Touche en veille', synced: 'SYNCHRONISÉ', pickerAria: 'Sélecteur 3D Tableau Périodique', hudAria: 'Réinitialisation vue 3D et accessibilité', resetTitle: 'Réinitialiser la vue 3D (R)', resetLbl: 'Réinit.', muteOn: 'Son coupé (cliquer pour réactiver)', muteOff: 'Basculer le son mécanique', muteInit: 'Basculer le son mécanique', closeLbl: 'Confirmer et fermer', },
-  de: { tierOrch: 'Routinen auf 1H ausgelagert (~168 tok/s)', tierLocked: 'Eloxierte Blindtaste · 0.00U', tierAuxSingle: '0.76U Levitation + Adaptivmodus', tierXHigh: 'Extra · 1.06U 3-Ring-Hologrammfeld', tierHigh: 'High · 0.88U Kristallsäulen-Hub', tierMed: 'Medium · 0.64U Dual-Flux-Balance', tierLow: 'Low · 0.40U Flinker Low-Latency-Hub', sessPre: 'Aktuelle Sitzung: ', sessSuf: ' · Beleuchtete Taste zum Wechseln klicken', nonPlanner: 'KEIN PLANER', reserved: 'RESERVIERT', clickOrch: 'KLICKEN FÜR ORCH-MODUS', compare: 'VERGLEICH', active: 'AKTIV', orchLatched: 'ORCH AKTIV', standby: 'BEREIT', effDefault: 'Standard', notInOrch: 'Nicht in der Orchestrator-Planerliste · #0 Orch lösen für Einzelbetrieb', orch1HTagline: 'Im Orch-Modus läuft 1H als schneller Hintergrund-Runner (~168 tok/s)', orchLockedTags: ['Orch-gesperrt', '1H-Runner', 'Eigenständig'], tierNonPlanner: '#0 Orch aktiv · Klick auf #0 zum Lösen', tierOrchSwitch: '#0 Rastschalter · Planer + 1H', unrelNonPlanner: '#0 Orch aktiv · Klick auf #0 zum Lösen', unrelAuxBlind: 'Reserviert · Blinde Makrotaste', unrelNoModels: 'Keine aktiven Elementmodelle erkannt', unrelStandby: 'Standby · Matte PBT-Taste', thinkDepth: 'Denktiefe', thinkMode: 'Denkmodus', plannerStatus: 'Planer-Status', elemStatus: 'Element-Status', grpPre: 'Gruppe ', grpSuf: '', elemSeriesSuf: 'Google-Elementserie', blindDescSuf: 'Unveröffentlichte Elementtaste', blindSubSuf: 'Standby-Taste', synced: 'SYNCHRONISIERT', pickerAria: 'Periodensystem 3D-Modellauswahl', hudAria: '3D-Ansicht zurücksetzen & Bedienung', resetTitle: '3D-Ansicht zurücksetzen (R)', resetLbl: 'Reset', muteOn: 'Stummgeschaltet (klicken für Ton)', muteOff: 'Mechanisches Tastenklicken umschalten', muteInit: 'Mechanisches Tastenklicken umschalten', closeLbl: 'Bestätigen und schließen', },
-  tr: { tierOrch: 'Rutin adımlar 1H (~168 tok/s) çekirdeğine aktarılır', tierLocked: 'Eloksal Kör Tuş · 0.00U Kilitli', tierAuxSingle: '0.76U Kaldırma + Uyarlanabilir Mod', tierXHigh: 'Extra · 1.06U 3 Halkalı Holografik Alan', tierHigh: 'High · 0.88U Kristal Sütun Kaldırma', tierMed: 'Medium · 0.64U Çift Akı Dengeli Kaldırma', tierLow: 'Low · 0.40U Çevik Düşük Gecikmeli Süzülme', sessPre: 'Geçerli oturum: ', sessSuf: ' · Geçiş için ışıklı tuşa tıklayın', nonPlanner: 'PLANLAYICI DIŞI', reserved: 'AYRILDI', clickOrch: 'ORCH KİLİTLEMEK İÇİN TIKLA', compare: 'KARŞILAŞTIR', active: 'AKTİF', orchLatched: 'ORCH KİLİTLİ · #0 İLE AÇ', standby: 'BEKLEMEDE', effDefault: 'Varsayılan', notInOrch: 'Orchestrator planlayıcı listesinde değil · Tek başına kullanmak için #0 Orch kilidini açın', orch1HTagline: 'Orch modunda 1H hızlı arka plan yürütücüsüdür (~168 tok/s) · Tekil kullanım için #0 Orch kilidini açın', orchLockedTags: ['Orch Kilitli', '1H Yürütücü', 'Tekil Kullanım'], tierNonPlanner: '#0 Orch Kilitli · Açmak için #0’a tıklayın', tierOrchSwitch: '#0 Mandal Anahtarı · Planlayıcı + 1H', unrelNonPlanner: '#0 Orch Kilitli · Açmak için #0’a tıklayın', unrelAuxBlind: 'Ayrıldı · Kör Makro Tuşu', unrelNoModels: 'Etkin element modeli algılanmadı', unrelStandby: 'Beklemede · Mat PBT Tuş', thinkDepth: 'Düşünme Düzeyi', thinkMode: 'Düşünme Modu', plannerStatus: 'Planlayıcı Durumu', elemStatus: 'Element Durumu', grpPre: 'Grup ', grpSuf: '', elemSeriesSuf: 'Google Element Serisi', blindDescSuf: 'Yayınlanmamış Element Tuşu', blindSubSuf: 'Bekleme Tuşu', synced: 'EŞİTLENDİ', pickerAria: 'Periyodik Tablo 3D Model Seçici', hudAria: '3D Görünüm Sıfırlama ve Erişilebilirlik', resetTitle: '3D Görünümü Sıfırla (R)', resetLbl: 'Sıfırla', muteOn: 'Ses kapalı (açmak için tıklayın)', muteOff: 'Mekanik tuş sesini değiştir', muteInit: 'Mekanik tuş sesini değiştir', closeLbl: 'Onayla ve kapat', },
-    };
+    var PP_I18N = (function () {
+      var ks = 'tierOrch,tierLocked,tierAuxSingle,tierXHigh,tierHigh,tierMed,tierLow,sessPre,sessSuf,nonPlanner,reserved,clickOrch,compare,active,orchLatched,standby,effDefault,notInOrch,orch1HTagline,orchLockedTags,tierNonPlanner,tierOrchSwitch,unrelNonPlanner,unrelAuxBlind,unrelNoModels,unrelStandby,thinkDepth,thinkMode,plannerStatus,elemStatus,grpPre,grpSuf,elemSeriesSuf,blindDescSuf,blindSubSuf,synced,pickerAria,hudAria,resetTitle,resetLbl,muteOn,muteOff,muteInit,closeLbl'.split(',');
+      var rows = {
+        'zh-CN': '常规步骤卸载至 1H (~168 tok/s)|暗刻阳极盲键 · 0.00U 锁定态|0.76U 反重力悬浮 + 自适应推理|Extra · 1.06U 满功率三环全息场|High · 0.88U 折光微晶光柱悬浮|Medium · 0.64U 双磁通环均衡悬浮|Low · 0.40U 轻盈疾速低延迟微浮|当前会话：| · 点选已点亮键帽即可切换|编排态不可选|预留槽位|点击锁存双核编排|悬停对比|当前激活|编排锁存 · 点 #0 解锁|待机盲键|默认|该模型不在编排主核白名单内 · 解锁 #0 Orch 后可单独调用|编排态下 1H 自动作为后台高速执行核 (~168 tok/s)，不可设为主规划核|编排态锁定~1H 后台执行~解锁可直连|已启 #0 Orch 规划锁 · 点左下 #0 解除|#0 机械自锁开关 · 主核 + 1H 并发|已启 #0 Orch 规划锁 · 点左下 #0 解除|未开放 · 副盘暗刻盲键|当前宿主未返回可用元素模型|未发布 · 待机盲键|思考深度|思考深度|编排状态|元素状态|第 | 族|Google 元素直连模型|尚未开放的化学元素键位|物理待机盲键|已同步会话|Google 元素周期表 3D 模型选择器|三维视角复位与无障碍快切栏|复位三维视角 (R)|回正|已静音（点击开启机械轴音效）|切换机械键盘音效|切换机械键盘音效|确认并关闭',
+        'zh-TW': '常規步驟卸載至 1H (~168 tok/s)|暗刻陽極盲鍵 · 0.00U 鎖定態|0.76U 反重力懸浮 + 自適應推理|Extra · 1.06U 滿功率三環全像場|High · 0.88U 折光微晶光柱懸浮|Medium · 0.64U 雙磁通環均衡懸浮|Low · 0.40U 輕盈疾速低延遲微浮|目前工作階段：| · 點選已點亮鍵帽即可切換|編排態不可選|預留槽位|點擊鎖存雙核編排|懸停對比|目前啟用|編排鎖存 · 點 #0 解鎖|待機盲鍵|預設|此模型不在編排主核白名單內 · 解鎖 #0 Orch 後可單獨呼叫|編排態下 1H 自動作為背景高速執行核 (~168 tok/s)，不可設為主規劃核|編排態鎖定~1H 背景執行~解鎖可直連|已啟 #0 Orch 規劃鎖 · 點左下 #0 解除|#0 機械自鎖開關 · 主核 + 1H 並發|已啟 #0 Orch 規劃鎖 · 點左下 #0 解除|未開放 · 副盤暗刻盲鍵|目前宿主未回傳可用元素模型|未發布 · 待機盲鍵|思考深度|思考深度|編排狀態|元素狀態|第 | 族|Google 元素直連模型|尚未開放的化學元素鍵位|實體待機盲鍵|已同步工作階段|Google 元素週期表 3D 模型選擇器|三維視角重設與無障礙快切列|重設三維視角 (R)|重設|已靜音（點擊開啟機械軸音效）|切換機械鍵盤音效|切換機械鍵盤音效|確認並關閉',
+        en: 'Routine steps offloaded to 1H (~168 tok/s)|Anodized Blind Key · 0.00U Locked|0.76U Levitation + Adaptive Mode|Extra · 1.06U 3-Ring Holographic Field|High · 0.88U Crystal Pillar Lift|Medium · 0.64U Dual-Flux Balanced Lift|Low · 0.40U Agile Low-Latency Float|Current session: | · Click a lit keycap to switch|NON-PLANNER|RESERVED|CLICK TO LATCH ORCH|COMPARE|ACTIVE|ORCH LATCHED|STANDBY|Default|Not in Orchestrator planner allowlist · Unlatch #0 Orch to use standalone|In Orchestrator mode, 1H runs as fast background runner (~168 tok/s) · Unlatch #0 Orch for standalone use|Orch Locked~1H Runner~Standalone|#0 Orch Latched · Click #0 to Unlock|#0 Latching Switch · Planner + 1H|#0 Orch Latched · Click #0 to Unlock|Reserved · Blind Macro Key|No live element models detected|Standby · Matte PBT Keycap|Thinking Level|Thinking Mode|Planner Status|Element Status|Group ||Google Element Series|Unreleased Element Keycap|Standby Keycap|SYNCED|Periodic Table 3D Model Picker|3D View Reset & Accessibility Controls|Reset 3D View (R)|Reset|Audio muted (Click to unmute)|Toggle Mechanical Keycap Audio|Toggle Mechanical Keycap Audio|Confirm and close',
+        ja: '通常処理は 1H (~168 tok/s) へ自動オフロード|陽極酸化ブラインドキー · 0.00U ロック|0.76U 浮揚 + アダプティブ推論|Extra · 1.06U フル出力3連ホログラム場|High · 0.88U 屈折クリスタル浮揚|Medium · 0.64U デュアル磁束バランス|Low · 0.40U 軽量・低遅延フロート|現在のセッション：| · 点灯キーをクリックして切替|オーケストラ非対象|予約枠|クリックで二重コア固定|ホバー比較|現在選択中|ORCH 固定中|待機キー|既定|計画コア対象外 · #0 Orch 解除で単独利用可能|オーケストラ時は 1H が高速実行コア (~168 tok/s) として動作|ORCH 固定~1H 実行コア~単独呼出可|#0 Orch 固定中 · 左下の #0 で解除|#0 ラッチスイッチ · 計画 + 1H 並列|#0 Orch 固定中 · 左下の #0 で解除|未開放 · サブキー盲鍵|利用可能な元素モデルがありません|未公開 · 待機 PBT キー|推論レベル|推論モード|計画コア状態|元素ステータス|第 | 族|Google 元素モデル|未公開の元素キーキャップ|待機キーキャップ|同期済|周期表 3D モデルピッカー|3D 視点リセット・操作バー|3D 視点をリセット (R)|リセット|消音中（クリックでサウンド有効）|メカニカルキー音を切替|メカニカルキー音を切替|確定して閉じる',
+        ko: '일반 단계는 1H (~168 tok/s)로 오프로드|아노다이징 블라인드 키 · 0.00U 잠금|0.76U 부양 + 적응형 추론|Extra · 1.06U 풀파워 3링 홀로그램|High · 0.88U 크리스탈 필러 리프트|Medium · 0.64U 듀얼 플럭스 균형|Low · 0.40U 저지연 경량 플로트|현재 세션: | · 켜진 키캡을 눌러 전환|플래너 제외|예약 슬롯|클릭하여 ORCH 잠금|비교 미리보기|활성화됨|ORCH 잠금|대기 키|기본값|Orchestrator 플래너 허용 목록 외 · #0 Orch 해제 시 단독 사용|오케스트레이션 모드에서 1H는 고속 실행 코어(~168 tok/s)로 작동|Orch 잠금~1H 러너~단독 사용|#0 Orch 잠금 중 · 좌하단 #0 클릭해 해제|#0 래치 스위치 · 플래너 + 1H|#0 Orch 잠금 중 · 좌하단 #0 클릭해 해제|예약됨 · 블라인드 매크로 키|사용 가능한 원소 모델 없음|대기 · 매트 PBT 키캡|사고 수준|사고 모드|플래너 상태|원소 상태||족|Google 원소 시리즈|미공개 원소 키캡|대기 키캡|동기화됨|주기율표 3D 모델 선택기|3D 뷰 초기화 및 접근성 도구|3D 뷰 초기화 (R)|초기화|음소거됨 (클릭하여 소리 켜기)|기계식 키캡 사운드 전환|기계식 키캡 사운드 전환|확인 및 닫기',
+        es: 'Pasos rutinarios delegados a 1H (~168 tok/s)|Tecla ciega anodizada · 0.00U|0.76U Levitación + Modo adaptable|Extra · 1.06U Campo holográfico triple|High · 0.88U Elevación cristalina|Medium · 0.64U Flujo dual equilibrado|Low · 0.40U Flotación ágil baja latencia|Sesión actual: | · Haz clic en una tecla activa para cambiar|NO PLANIF.|RESERVADO|CLIC PARA ANCLAR ORCH|COMPARAR|ACTIVO|ORCH ANCLADO|ESPERA|Predet.|Fuera de la lista de planificadores de Orchestrator · Desancla #0 Orch para usar solo|En modo Orch, 1H actúa como ejecutor rápido (~168 tok/s)|Bloqueado Orch~Ejecutor 1H~Independiente|#0 Orch activo · Clic en #0 para soltar|Interruptor #0 · Planificador + 1H|#0 Orch activo · Clic en #0 para soltar|Reservada · Tecla macro ciega|No se detectaron modelos activos|En espera · Tecla PBT mate|Nivel de pensamiento|Modo de pensamiento|Estado del planificador|Estado del elemento|Grupo ||Serie Elemento Google|Tecla de elemento no lanzada|Tecla en espera|SINCRONIZADO|Selector 3D Tabla Periódica|Controles de vista 3D y accesibilidad|Restablecer vista 3D (R)|Restablecer|Silenciado (clic para activar sonido)|Alternar sonido mecánico|Alternar sonido mecánico|Confirmar y cerrar',
+        fr: 'Étapes courantes déchargées sur 1H (~168 tok/s)|Touche aveugle anodisée · 0.00U|0.76U Lévitation + Mode adaptatif|Extra · 1.06U Champ holographique 3 anneaux|High · 0.88U Pilier cristal|Medium · 0.64U Double flux équilibré|Low · 0.40U Flottement rapide|Session en cours : | · Cliquez sur une touche allumée pour changer|HORS PLANIF.|RÉSERVÉ|CLIQUER POUR VERROUILLER ORCH|COMPARER|ACTIF|ORCH VERROUILLÉ|VEILLE|Défaut|Hors liste des planificateurs Orchestrator · Déverrouillez #0 Orch|En mode Orch, 1H s’exécute en arrière-plan rapide (~168 tok/s)|Verrouillé Orch~Exécuteur 1H~Autonome|#0 Orch actif · Cliquer #0 pour libérer|Interrupteur #0 · Planif. + 1H|#0 Orch actif · Cliquer #0 pour libérer|Réservé · Touche macro aveugle|Aucun modèle élément actif détecté|En veille · Touche PBT mat|Niveau de réflexion|Mode de réflexion|Statut planificateur|Statut élément|Groupe ||Série Élément Google|Touche élément non publiée|Touche en veille|SYNCHRONISÉ|Sélecteur 3D Tableau Périodique|Réinitialisation vue 3D et accessibilité|Réinitialiser la vue 3D (R)|Réinit.|Son coupé (cliquer pour réactiver)|Basculer le son mécanique|Basculer le son mécanique|Confirmer et fermer',
+        de: 'Routinen auf 1H ausgelagert (~168 tok/s)|Eloxierte Blindtaste · 0.00U|0.76U Levitation + Adaptivmodus|Extra · 1.06U 3-Ring-Hologrammfeld|High · 0.88U Kristallsäulen-Hub|Medium · 0.64U Dual-Flux-Balance|Low · 0.40U Flinker Low-Latency-Hub|Aktuelle Sitzung: | · Beleuchtete Taste zum Wechseln klicken|KEIN PLANER|RESERVIERT|KLICKEN FÜR ORCH-MODUS|VERGLEICH|AKTIV|ORCH AKTIV|BEREIT|Standard|Nicht in der Orchestrator-Planerliste · #0 Orch lösen für Einzelbetrieb|Im Orch-Modus läuft 1H als schneller Hintergrund-Runner (~168 tok/s)|Orch-gesperrt~1H-Runner~Eigenständig|#0 Orch aktiv · Klick auf #0 zum Lösen|#0 Rastschalter · Planer + 1H|#0 Orch aktiv · Klick auf #0 zum Lösen|Reserviert · Blinde Makrotaste|Keine aktiven Elementmodelle erkannt|Standby · Matte PBT-Taste|Denktiefe|Denkmodus|Planer-Status|Element-Status|Gruppe ||Google-Elementserie|Unveröffentlichte Elementtaste|Standby-Taste|SYNCHRONISIERT|Periodensystem 3D-Modellauswahl|3D-Ansicht zurücksetzen & Bedienung|3D-Ansicht zurücksetzen (R)|Reset|Stummgeschaltet (klicken für Ton)|Mechanisches Tastenklicken umschalten|Mechanisches Tastenklicken umschalten|Bestätigen und schließen',
+        tr: 'Rutin adımlar 1H (~168 tok/s) çekirdeğine aktarılır|Eloksal Kör Tuş · 0.00U Kilitli|0.76U Kaldırma + Uyarlanabilir Mod|Extra · 1.06U 3 Halkalı Holografik Alan|High · 0.88U Kristal Sütun Kaldırma|Medium · 0.64U Çift Akı Dengeli Kaldırma|Low · 0.40U Çevik Düşük Gecikmeli Süzülme|Geçerli oturum: | · Geçiş için ışıklı tuşa tıklayın|PLANLAYICI DIŞI|AYRILDI|ORCH KİLİTLEMEK İÇİN TIKLA|KARŞILAŞTIR|AKTİF|ORCH KİLİTLİ · #0 İLE AÇ|BEKLEMEDE|Varsayılan|Orchestrator planlayıcı listesinde değil · Tek başına kullanmak için #0 Orch kilidini açın|Orch modunda 1H hızlı arka plan yürütücüsüdür (~168 tok/s) · Tekil kullanım için #0 Orch kilidini açın|Orch Kilitli~1H Yürütücü~Tekil Kullanım|#0 Orch Kilitli · Açmak için #0’a tıklayın|#0 Mandal Anahtarı · Planlayıcı + 1H|#0 Orch Kilitli · Açmak için #0’a tıklayın|Ayrıldı · Kör Makro Tuşu|Etkin element modeli algılanmadı|Beklemede · Mat PBT Tuş|Düşünme Düzeyi|Düşünme Modu|Planlayıcı Durumu|Element Durumu|Grup ||Google Element Serisi|Yayınlanmamış Element Tuşu|Bekleme Tuşu|EŞİTLENDİ|Periyodik Tablo 3D Model Seçici|3D Görünüm Sıfırlama ve Erişilebilirlik|3D Görünümü Sıfırla (R)|Sıfırla|Ses kapalı (açmak için tıklayın)|Mekanik tuş sesini değiştir|Mekanik tuş sesini değiştir|Onayla ve kapat',
+      };
+      var out = {};
+      for (var lg in rows) {
+        var vs = rows[lg].split('|'), o = {};
+        for (var i = 0; i < ks.length; i += 1) o[ks[i]] = ks[i] === 'orchLockedTags' ? vs[i].split('~') : vs[i];
+        out[lg] = o;
+      }
+      return out;
+    })();
     function getPpI18nPack(langOrZh) {
       if (typeof langOrZh === 'string') {
         if (PP_I18N[langOrZh]) return PP_I18N[langOrZh];
@@ -274,7 +262,7 @@
       return picked.action || picked.id || null;
     }
 
-    /* ── Main Controller Factory ───────────────────────────────────────────── */
+    /* Main Controller Factory */
 
     function mountPeriodicPicker(options) {
       var opts = options && typeof options === 'object' ? options : {};
@@ -284,11 +272,12 @@
       var requestedStageMode =
         opts.initialStageMode === 'fullscreen' || opts.stageMode === 'fullscreen' ? 'fullscreen' : 'drawer';
 
-      /* Resolve sibling modules (allowing test overrides on opts.root) */
       var audioFx = resolveAudioFxModule(root) || defaultAudioFx;
       var catalog = resolveModelCatalogModule(root) || defaultCatalog;
       var hostBridge = resolveHostBridgeModule(root) || defaultHostBridge;
+      var orchLiveBadge = resolveSiblingModule(root, ['__agPeriodicOrchLiveBadge'], './orch-live-badge.js');
       var bentoUi = resolveBentoUiModule(root) || defaultBentoUi;
+      var i18n9Mod = resolvePeriodicI18n9Loc(root) || defaultI18n9;
 
       var ROOT_ID = bentoUi.ROOT_ID || 'ag-prism-periodic-picker-root';
       var ROOT_MARKER_ATTR = bentoUi.ROOT_MARKER_ATTR || 'data-ag-prism-periodic-picker';
@@ -446,7 +435,7 @@
 
       /* ── Controller Runtime State ──────────────────────────────────────── */
 
-      var holdState = null, isReplayingNativeTrigger = false, pendingLongPressReleaseBtn = null, suppressUntilMs = 0, suppressTargetBtn = null, suppressTrailingUntilMs = 0, suppressTrailingBtn = null, suppressTimer = 0;
+      var holdState = null, ringOn = false, isReplayingNativeTrigger = false, pendingLongPressReleaseBtn = null, suppressUntilMs = 0, suppressTargetBtn = null, suppressTrailingUntilMs = 0, suppressTrailingBtn = null, suppressTimer = 0;
       var overlayEl = null, deskmatEl = null, dockTopRimEl = null, dockGripEl = null, spatialDockEl = null, bentoRefs = null, stageEl = null, floorShadowEl = null, canvasEl = null, hitLayerEl = null, hudPillEl = null, swatchesWrapEl = null, activeRenderer = null, standbyRenderer = null, standbyDisposeTimer = 0, dockResizeObserver = null, cachedShell = null, cachedHostTelemetry = null, activeHudElementsKey = '';
       var cachedOverlayWidth = 1280, cachedComposerHeight = 0;
       var cachedDockBounds = { left: 60, top: 220, width: 1280, height: 340 };
@@ -560,7 +549,11 @@
 
       /* Lightweight documentElement-only attribute observer (NEVER observes document.body!) */
       var themeObserver = null;
+      var liveModelMgr = null;
       var isMutatingBadge = false;
+      function getLiveOrch(b) {
+        return orchLiveBadge && orchLiveBadge.resolveLiveOrchBadge(b, { doc: doc, root: root, catalog: catalog, hostBridge: hostBridge, slotByZ: SLOT_BY_Z });
+      }
 
       var docListeners = [];
       var rootListeners = [];
@@ -805,7 +798,9 @@
 
       /* ── Mini Keycap Badge Sync (.ag-pp-mini-keycap, Zero body MO) ──────── */
 
-      function inferOrchCompactBadgeFromHost(hostCtx, rawBtnLabel) {
+      function inferOrchCompactBadgeFromHost(hostCtx, rawBtnLabel, btn) {
+        var lv = btn && getLiveOrch(btn);
+        if (lv && lv.shortLabel) return lv.shortLabel;
         var candidates = [];
         if (hostCtx && hostCtx.orchestratorPick && hostCtx.orchestratorPick.model) {
           candidates.push(hostCtx.orchestratorPick.model);
@@ -853,18 +848,20 @@
         return '0·6C';
       }
 
-      function classifyDirectHostAuxBadge(rawLabel, modelId, hostCtx) {
+      function classifyDirectHostAuxBadge(rawLabel, modelId, hostCtx, btn) {
         var txt = String(rawLabel || '').trim();
         var mid = String(modelId || '').trim();
         var hay = (txt + ' ' + mid).toLowerCase();
         if (!hay.trim()) return null;
 
         if (/orchestrator|编排|调度器/.test(hay)) {
+          var lv = btn && getLiveOrch(btn);
           return {
             kind: 'aux',
             auxId: 'orchestrator',
-            shortLabel: inferOrchCompactBadgeFromHost(hostCtx, txt),
-            miniKey: 'orchestrator',
+            shortLabel: lv ? lv.shortLabel : inferOrchCompactBadgeFromHost(hostCtx, txt, btn),
+            miniKey: lv ? lv.miniKey : 'orchestrator',
+            liveModel: lv ? lv.liveModel : '',
           };
         }
         if (/\bopus\b/.test(hay)) return { kind: 'aux', auxId: 'claude-opus', shortLabel: 'OP', miniKey: 'claude' };
@@ -888,11 +885,13 @@
           var matchesBtn = cleanNow && cleanNow === activeCommittedAuxBadge.label;
           var matchesCtx = (!cleanNow || cleanNow === ctxLabel) && ctxLabel && ctxLabel === activeCommittedAuxBadge.label;
           if (matchesBtn || matchesCtx) {
+            var lv = activeCommittedAuxBadge.id === 'orchestrator' ? getLiveOrch(btn) : null;
             return {
               kind: 'aux',
               auxId: activeCommittedAuxBadge.id,
-              shortLabel: activeCommittedAuxBadge.shortLabel,
-              miniKey: activeCommittedAuxBadge.miniKey || 'fallback',
+              shortLabel: lv ? lv.shortLabel : activeCommittedAuxBadge.shortLabel,
+              miniKey: lv ? lv.miniKey : activeCommittedAuxBadge.miniKey || 'fallback',
+              liveModel: lv ? lv.liveModel : '',
             };
           }
           if (!overlayEl && (cleanNow || ctxLabel)) activeCommittedAuxBadge = null;
@@ -924,7 +923,8 @@
           var auxDirect = classifyDirectHostAuxBadge(
             cleanNow,
             ctxSel && typeof ctxSel.modelId === 'string' && (!ctxLabel || ctxLabel === cleanNow) ? ctxSel.modelId : '',
-            hostCtx
+            hostCtx,
+            btn
           );
           if (auxDirect) return auxDirect;
           return null;
@@ -932,7 +932,7 @@
         if (ctxSel) {
           var fallbackParsed = catalog.parseElementModelLabel(ctxSel);
           if (fallbackParsed) return { kind: 'element', slotZ: fallbackParsed.slotZ, symbol: fallbackParsed.symbol };
-          return classifyDirectHostAuxBadge(ctxSel.label, ctxSel.modelId, hostCtx);
+          return classifyDirectHostAuxBadge(ctxSel.label, ctxSel.modelId, hostCtx, btn);
         }
         return null;
       }
@@ -980,7 +980,7 @@
           ? bentoUi.miniKeycapColorsForAux(desc.miniKey, profile)
           : bentoUi.miniKeycapColorsForZ(desc.slotZ, profile);
         var sig =
-          (isAuxDesc ? 'aux:' + desc.auxId + ':' + symText : desc.slotZ + ':' + desc.symbol) +
+          (isAuxDesc ? 'aux:' + desc.auxId + ':' + symText + ':' + (desc.miniKey || '') + ':' + (desc.liveModel || '') : desc.slotZ + ':' + desc.symbol) +
           ':' + profile.id + ':' + (profile.accent || 'follow') + ':' + (profile.isMono ? '1' : '0');
 
         isMutatingBadge = true;
@@ -1010,8 +1010,10 @@
               badge.removeAttribute('data-z');
               badge.setAttribute('data-aux-id', desc.auxId);
               badge.setAttribute('data-symbol', symText);
+              desc.liveModel ? badge.setAttribute('data-live-model', desc.liveModel) : badge.removeAttribute('data-live-model');
             } else {
               badge.removeAttribute('data-aux-id');
+              badge.removeAttribute('data-live-model');
               badge.setAttribute('data-z', String(desc.slotZ));
               badge.setAttribute('data-symbol', desc.symbol);
             }
@@ -1043,6 +1045,10 @@
         for (var i = 0; i < buttons.length; i += 1) {
           syncMiniKeycapOnSingleButton(buttons[i], profile);
         }
+        if (!liveModelMgr && orchLiveBadge) {
+          liveModelMgr = orchLiveBadge.createLiveModelObserverManager({ doc: doc, root: root, hostBridge: hostBridge, isNodeConnectedToDoc: isNodeConnectedToDoc, setTimer: setTimer, clearTimer: clearTimer, isActive: function () { return !isDestroyed && currentMode === 'on'; }, scheduleBadgeSync: scheduleBadgeSync });
+        }
+        liveModelMgr && liveModelMgr.ensure(buttons);
       }
 
       function scheduleBadgeSync(delayMs) {
@@ -1092,27 +1098,28 @@
       }
 
       function cancelHold(willOpenImmediately) {
-        var prevHold = holdState;
-        if (prevHold) {
-          if (prevHold.ringTimer) clearTimer(prevHold.ringTimer);
-          if (prevHold.prewarmTimer) clearTimer(prevHold.prewarmTimer);
-          if (prevHold.openTimer) clearTimer(prevHold.openTimer);
-          if (prevHold.ring && prevHold.ring.raf && cancelRaf) cancelRaf(prevHold.ring.raf);
-          if (prevHold.ring && prevHold.ring.el) safeRemove(prevHold.ring.el);
+        var p = holdState, chk = ringOn || Boolean(p && p.ring);
+        if (p) {
+          if (p.ringTimer) clearTimer(p.ringTimer);
+          if (p.prewarmTimer) clearTimer(p.prewarmTimer);
+          if (p.openTimer) clearTimer(p.openTimer);
+          if (p.ring && p.ring.raf && cancelRaf) cancelRaf(p.ring.raf);
+          if (p.ring && p.ring.el) safeRemove(p.ring.el);
           holdState = null;
         }
-        if (doc && typeof doc.querySelectorAll === 'function') {
+        ringOn = false;
+        if (chk && doc && typeof doc.querySelectorAll === 'function') {
           try {
-            var strayRings = doc.querySelectorAll('.ag-pp-hold-ring');
-            for (var i = 0; i < strayRings.length; i += 1) safeRemove(strayRings[i]);
+            var rs = doc.querySelectorAll('.ag-pp-hold-ring');
+            for (var i = 0; i < rs.length; i += 1) safeRemove(rs[i]);
           } catch (e) {}
         }
-        if (prevHold) {
+        if (p) {
           if (typeof hostBridge.setHoldTooltipSuppression === 'function') {
-            hostBridge.setHoldTooltipSuppression(doc, false, prevHold.btn);
+            hostBridge.setHoldTooltipSuppression(doc, false, p.btn);
           }
           if (!willOpenImmediately && !overlayEl && typeof hostBridge.suppressNativeTooltip === 'function') {
-            hostBridge.suppressNativeTooltip(doc, prevHold.btn, false);
+            hostBridge.suppressNativeTooltip(doc, p.btn, false);
           }
         }
       }
@@ -1884,6 +1891,10 @@
         var langCode = typeof langOrZh === 'string' ? langOrZh : (langOrZh ? 'zh-CN' : 'en');
         var zh = langCode === 'zh-CN' || langCode === 'zh-TW';
         var pk = getPpI18nPack(langCode);
+        var p9 = i18n9Mod && typeof i18n9Mod.getPack === 'function' ? i18n9Mod.getPack(langCode) : null;
+        var elZh = function (sl) { return langCode === 'zh-TW' && i18n9Mod && i18n9Mod.toZhTwElement ? i18n9Mod.toZhTwElement(sl.zh) : sl.zh; };
+        var grpLbl = function (gKey, gInf) { return (p9 && p9.groups && p9.groups[gKey]) || (zh ? gInf.zh : gInf.en); };
+        var effLbl = function (eff) { return (p9 && p9.eff && p9.eff[eff]) || EFFORT_LABELS[eff] || eff || pk.effDefault; };
         var currentSessionOpt = activeHostCtx && activeHostCtx.selectedModel;
         var currentParsed = catalog.parseElementModelLabel(currentSessionOpt);
         var sessionBanner = null;
@@ -2000,7 +2011,9 @@
             : pk.active;
 
           var auxSingle = auxLevelsOut.length <= 1;
-          var auxMicroTags = zh ? inspectAuxSlot.scenesZh : inspectAuxSlot.scenesEn;
+          var auxKey9 = inspectAuxSlot.available ? inspectAuxSlot.id : (inspectAuxSlot.id && p9 && p9.auxTag && p9.auxTag[inspectAuxSlot.id] ? inspectAuxSlot.id : 'blind');
+          var auxTag9 = (p9 && p9.auxTag && p9.auxTag[auxKey9]) || (zh ? inspectAuxSlot.taglineZh : inspectAuxSlot.taglineEn);
+          var auxMicroTags = (p9 && p9.auxScenes && p9.auxScenes[auxKey9]) || (zh ? inspectAuxSlot.scenesZh : inspectAuxSlot.scenesEn);
           var auxOptRef = inspectAuxSlot.defaultOption || null;
           for (var aoi = 0; aoi < auxLevelsOut.length; aoi += 1) {
             if (auxLevelsOut[aoi] && auxLevelsOut[aoi].active && auxLevelsOut[aoi].option) {
@@ -2027,9 +2040,7 @@
               title: auxDisplayTitle,
               shortTag: inspectAuxSlot.shortLabel || inspectAuxSlot.badgeCode,
               microTags: Array.isArray(auxMicroTags) ? auxMicroTags.slice(0, 3) : [],
-              tagline: isNonPlannerAuxLocked
-                ? pk.notInOrch
-                : (zh ? inspectAuxSlot.taglineZh : inspectAuxSlot.taglineEn),
+              tagline: isNonPlannerAuxLocked ? pk.notInOrch : auxTag9,
               scores: auxHasBench ? auxBench.ratios : null,
               benchRows: auxRowsWithDelta,
               compactText: auxBench ? auxBench.compactText : '',
@@ -2044,7 +2055,7 @@
               isAvailable: inspectAuxSlot.available,
               levels: auxLevelsOut,
               activeEffort: activeAuxEff,
-              activeEffortLabel: EFFORT_LABELS[activeAuxEff] || activeAuxEff || pk.effDefault,
+              activeEffortLabel: effLbl(activeAuxEff),
               tierNote: isNonPlannerAuxLocked
                 ? pk.tierNonPlanner
                 : isOrchTogglePreview
@@ -2075,7 +2086,7 @@
               mass: '512K',
               title: auxDisplayTitle,
               chemLabel: inspectAuxSlot.badgeCode + ' · ' + inspectAuxSlot.title,
-              subtitle: zh ? inspectAuxSlot.taglineZh : inspectAuxSlot.taglineEn,
+              subtitle: auxTag9,
               sessionBanner: sessionBanner,
               blindFlash: Boolean(blindFlashBannerText && !isHoverPreview),
               blindFlashBanner: !isHoverPreview ? blindFlashBannerText : '',
@@ -2100,12 +2111,14 @@
         var fullElemEntry = fullAvailableByZ.get(inspectZ) || null;
         var groupInfo = GROUP_META[slot.group] || GROUP_META.transition || { zh: '', en: '' };
         var elProf = ELEMENT_SPEC_PROFILES[slot.z] || ELEMENT_SPEC_PROFILES.fallback;
+        var elK9 = p9 && p9.elTag && p9.elTag[String(slot.z)] ? String(slot.z) : 'fallback';
+        var elTag9 = (p9 && p9.elTag && p9.elTag[elK9]) || (zh ? elProf.taglineZh : elProf.taglineEn);
 
         if (availEntry) {
           var lore = ELEMENT_LORE[slot.z];
           var subtitle = lore
-            ? (zh ? lore.zh : lore.en)
-            : pk.grpPre + slot.col + pk.grpSuf + ' · ' + (zh ? groupInfo.zh : groupInfo.en) + ' · ' + pk.elemSeriesSuf;
+            ? ((p9 && p9.elLore && p9.elLore[slot.z]) || (zh ? lore.zh : lore.en))
+            : pk.grpPre + slot.col + pk.grpSuf + ' · ' + grpLbl(slot.group, groupInfo) + ' · ' + pk.elemSeriesSuf;
 
           var activeEff = selectedZ === slot.z ? activeEffortByZ.get(slot.z) || '' : '';
           if (!activeEff) {
@@ -2137,7 +2150,7 @@
           var elemCardBadge = isOrchElemPlanner
             ? 'ORCH · ' + slot.numLabel + ' ' + slot.symbol + ' · +1H'
             : slot.numLabel + ' ' + slot.symbol + ' · ' + elProf.roleTag;
-          var elMicroTags = zh ? elProf.scenesZh : elProf.scenesEn;
+          var elMicroTags = (p9 && p9.elScenes && p9.elScenes[elK9]) || (zh ? elProf.scenesZh : elProf.scenesEn);
 
           return {
             inspectKind: 'element',
@@ -2161,7 +2174,7 @@
               title: elemDisplayTitle,
               shortTag: slot.numLabel + slot.symbol,
               microTags: Array.isArray(elMicroTags) ? elMicroTags.slice(0, 3) : [],
-              tagline: zh ? elProf.taglineZh : elProf.taglineEn,
+              tagline: elTag9,
               scores: elHasBench ? elBench.ratios : null,
               benchRows: elemRowsWithDelta,
               compactText: elBench ? elBench.compactText : '',
@@ -2176,7 +2189,7 @@
               isAvailable: true,
               levels: levelsOut,
               activeEffort: activeEff,
-              activeEffortLabel: EFFORT_LABELS[activeEff] || activeEff || pk.effDefault,
+              activeEffortLabel: effLbl(activeEff),
               tierNote: formatAntigravTierNote(activeEff, true, levelsOut.length <= 1, langCode, isOrchElemPlanner),
               switchSpec: formatSwitchSpecText(activeEff, zh ? elProf.switchSpecZh : elProf.switchSpecEn, true, levelsOut.length <= 1),
               litDots: resolveEffortLitDots(activeEff, true),
@@ -2197,7 +2210,7 @@
               elementEn: availEntry.name || slot.name,
               mass: slot.mass,
               title: elemDisplayTitle,
-              chemLabel: slot.numLabel + ' ' + slot.symbol + ' · ' + availEntry.name + (zh ? ' (' + slot.zh + ')' : ''),
+              chemLabel: slot.numLabel + ' ' + slot.symbol + ' · ' + availEntry.name + (zh ? ' (' + elZh(slot) + ')' : ''),
               subtitle: subtitle,
               sessionBanner: sessionBanner,
               blindFlash: Boolean(blindFlashBannerText && !isHoverPreview),
@@ -2265,7 +2278,7 @@
               mass: slot.mass,
               title: fullElemEntry.baseName,
               chemLabel: slot.numLabel + ' ' + slot.symbol + ' · ' + (fullElemEntry.name || slot.name),
-              subtitle: zh ? elProf.taglineZh : elProf.taglineEn,
+              subtitle: elTag9,
               sessionBanner: sessionBanner,
               blindFlash: false,
               blindFlashBanner: '',
@@ -2304,7 +2317,7 @@
             title: slot.numLabel + ' ' + slot.symbol + ' · ' + slot.name,
             shortTag: slot.numLabel + slot.symbol,
             microTags: [pk.grpPre + slot.col + pk.grpSuf, slot.mass + ' u', 'STANDBY'],
-            tagline: pk.grpPre + slot.col + pk.grpSuf + ' · ' + (zh ? groupInfo.zh : groupInfo.en) + ' · ' + pk.blindDescSuf,
+            tagline: pk.grpPre + slot.col + pk.grpSuf + ' · ' + grpLbl(slot.group, groupInfo) + ' · ' + pk.blindDescSuf,
             scores: null,
             benchRows: [],
             compactText: blindBench ? blindBench.compactText : '',
@@ -2339,8 +2352,8 @@
             title: isBlindFlashNow
               ? slot.numLabel + ' ' + slot.symbol + ' · ' + slot.name
               : slot.numLabel + ' ' + slot.symbol + ' · ' + slot.name + ' — Standby',
-            chemLabel: zh ? slot.zh : slot.name,
-            subtitle: pk.grpPre + slot.col + pk.grpSuf + ' · ' + (zh ? groupInfo.zh : groupInfo.en) + ' · ' + slot.mass + ' u · ' + pk.blindSubSuf,
+            chemLabel: zh ? elZh(slot) : slot.name,
+            subtitle: pk.grpPre + slot.col + pk.grpSuf + ' · ' + grpLbl(slot.group, groupInfo) + ' · ' + slot.mass + ' u · ' + pk.blindSubSuf,
             sessionBanner: sessionBanner,
             isAvailable: false,
             unreleasedText: unrelText,
@@ -5649,6 +5662,7 @@
           }
           state.ringTimer = 0;
           state.ring = bentoUi.spawnHoldRing(doc, root, triggerBtn, reqRaf, HOLD_OPEN_DELAY_MS, HOLD_RING_DELAY_MS);
+          if (state.ring) ringOn = true;
           if (state.ring && state.ring.el) markPeriodicOwnedRoot(state.ring.el);
         }, HOLD_RING_DELAY_MS);
 
@@ -5877,7 +5891,7 @@
         }
 
         if (!suppressUntilMs) {
-          if (ev && ev.type === 'click' && !overlayEl) syncMiniKeycapBadges();
+          if (ev && ev.type === 'click' && !overlayEl) scheduleBadgeSync(60);
           return;
         }
         if (Date.now() > suppressUntilMs) {
@@ -6007,6 +6021,7 @@
       function onWindowFocus() {
         windowBlurred = false;
         syncHostPauseState();
+        scheduleBadgeSync(60);
       }
 
       function onWindowMouseOut(ev) {
@@ -6080,6 +6095,7 @@
           try { themeObserver.disconnect(); } catch (e) {}
           themeObserver = null;
         }
+        liveModelMgr && liveModelMgr.disconnect();
         detachOpenSessionSyncWatchers();
       }
 

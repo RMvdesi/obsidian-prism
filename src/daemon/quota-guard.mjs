@@ -1,86 +1,66 @@
-// RetrieveUserQuotaSummary({ forceRefresh: true }) 不可绕过全局冷却守卫（防宿主风控）
-// 无论前端面板或外部 RPC 如何频发 forceRefresh: true，严格强制 >= 60s 全局冷却窗口：
-// 冷却期内优先直接复用最近缓存结果；若无可用缓存，则降级为非强制刷新 {}。
+import { createHash } from 'node:crypto';
 
 export const MIN_QUOTA_FORCE_REFRESH_COOLDOWN_MS = 60_000;
 
+export function quotaAccountHash(email) {
+  return email ? createHash('sha256').update(email).digest('hex') : null;
+}
+
+export function quotaContextKey(scopeKey, accountHash) {
+  return createHash('sha256').update(JSON.stringify([scopeKey.toLowerCase(), accountHash])).digest('hex');
+}
+
+export function withoutQuotaForce({ forceRefresh, ...body }) {
+  return body;
+}
+
 export class QuotaForceRefreshGuard {
   constructor({ cooldownMs = MIN_QUOTA_FORCE_REFRESH_COOLDOWN_MS, now = Date.now } = {}) {
-    const parsed = Number(cooldownMs);
-    this.cooldownMs =
-      Number.isFinite(parsed) && parsed >= MIN_QUOTA_FORCE_REFRESH_COOLDOWN_MS
-        ? parsed
-        : MIN_QUOTA_FORCE_REFRESH_COOLDOWN_MS;
-    this.now = typeof now === 'function' ? now : Date.now;
-    this._lastForceRefreshAt = -Infinity;
-    this._cachedResult = null;
-    this._cachedAt = -Infinity;
+    const duration = Number(cooldownMs);
+    this.cooldownMs = Number.isFinite(duration) ? Math.max(MIN_QUOTA_FORCE_REFRESH_COOLDOWN_MS, duration) : MIN_QUOTA_FORCE_REFRESH_COOLDOWN_MS;
+    this.now = now;
+    this.entries = new Map();
   }
 
-  /**
-   * 评估一次 RetrieveUserQuotaSummary 请求：
-   * - 非 forceRefresh 请求直接放行（并在成功后记录最新缓存）；
-   * - forceRefresh: true 请求检查全局 60s 冷却：
-   *   - 冷却外：放行 forceRefresh: true，并锁定新一轮 60s 冷却计时；
-   *   - 冷却内且存在有效缓存：直接短路返回 cached（0 宿主 RPC）；
-   *   - 冷却内且无有效缓存：降级为 { forceRefresh: false }（剥离 forceRefresh）。
-   */
-  prepare(body = {}) {
-    const wantsForce = Boolean(body && typeof body === 'object' && body.forceRefresh === true);
-    if (!wantsForce) {
-      return {
-        action: 'forward',
-        body: body && typeof body === 'object' ? { ...body, forceRefresh: false } : {},
-        downgraded: false,
-      };
-    }
-
-    const nowMs = this.now();
-    const elapsedSinceForce = nowMs - this._lastForceRefreshAt;
-    if (elapsedSinceForce < this.cooldownMs) {
-      const hasFreshCache =
-        this._cachedResult !== null && nowMs - this._cachedAt < this.cooldownMs;
-      if (hasFreshCache) {
-        return {
-          action: 'cached',
-          result: this._cachedResult,
-          remainingMs: Math.max(0, this.cooldownMs - elapsedSinceForce),
-          downgraded: true,
-        };
+  slotFor(context, now) {
+    let slot = this.entries.get(context);
+    if (!slot) {
+      for (const [key, entry] of this.entries) {
+        if (now - Math.max(entry.lastForceRefreshAt, entry.fetchedAt) >= this.cooldownMs) this.entries.delete(key);
       }
-      const nextBody = { ...(body && typeof body === 'object' ? body : {}) };
-      delete nextBody.forceRefresh;
-      return {
-        action: 'forward',
-        body: nextBody,
-        remainingMs: Math.max(0, this.cooldownMs - elapsedSinceForce),
-        downgraded: true,
-      };
+      slot = { lastForceRefreshAt: -Infinity, fetchedAt: -Infinity, result: null };
+      this.entries.set(context, slot);
     }
-
-    this._lastForceRefreshAt = nowMs;
-    return {
-      action: 'forward',
-      body: { ...(body && typeof body === 'object' ? body : {}), forceRefresh: true },
-      downgraded: false,
-    };
+    return slot;
   }
 
-  recordSuccess(result) {
-    if (result && typeof result === 'object') {
-      this._cachedResult = result;
-      this._cachedAt = this.now();
+  prepare(body = {}, context = '', allowReplay = true) {
+    if (body?.forceRefresh !== true) return { action: 'forward', body: withoutQuotaForce(body || {}), downgraded: false };
+    const now = this.now();
+    const slot = this.slotFor(context, now);
+    const remainingMs = slot.lastForceRefreshAt + this.cooldownMs - now;
+    if (remainingMs > 0) {
+      if (allowReplay && slot.result && now - slot.fetchedAt < this.cooldownMs)
+        return { action: 'cached', result: slot.result, fetchedAt: slot.fetchedAt, remainingMs, downgraded: true };
+      return { action: 'forward', body: withoutQuotaForce(body), remainingMs, downgraded: true };
     }
+    slot.lastForceRefreshAt = now;
+    return { action: 'forward', body, downgraded: false };
   }
 
-  getState() {
-    const nowMs = this.now();
-    const remainingMs = Math.max(0, this.cooldownMs - (nowMs - this._lastForceRefreshAt));
+  recordSuccess(result, context = '') {
+    const fetchedAt = this.now();
+    if (result) Object.assign(this.slotFor(context, fetchedAt), { result, fetchedAt });
+    return fetchedAt;
+  }
+
+  getState(context = '') {
+    const slot = this.entries.get(context);
     return {
       cooldownMs: this.cooldownMs,
-      lastForceRefreshAt: Number.isFinite(this._lastForceRefreshAt) ? this._lastForceRefreshAt : 0,
-      hasCache: this._cachedResult !== null,
-      remainingMs,
+      lastForceRefreshAt: Number.isFinite(slot?.lastForceRefreshAt) ? slot.lastForceRefreshAt : 0,
+      hasCache: !!slot?.result,
+      remainingMs: slot ? Math.max(0, slot.lastForceRefreshAt + this.cooldownMs - this.now()) : 0,
     };
   }
 }

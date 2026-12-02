@@ -11,6 +11,7 @@ const fsSafe = require('./src/utils/fs-safe.cjs');
 const schema = require('./src/config/schema.cjs');
 const { createConfigStore } = require('./src/config/store.cjs');
 const transport = require('./src/cdp/transport.cjs');
+const partitionsBinding = require('./src/cdp/partitions-binding.cjs');
 const shortcutFlags = require('./src/platform/shortcut-flags.cjs');
 const { createProcessProbe } = require('./src/platform/process-probe.cjs');
 const winLnk = require('./src/platform/win-lnk.cjs');
@@ -79,6 +80,7 @@ const coreBuilders = createCoreChannelBuilders({
   rootDir: ROOT_DIR,
   pluginVersion: PLUGIN_VERSION,
   readConfig: configStore.readConfig,
+  detectSystemUiLocale: localeDialog.detectSystemUiLocale,
   bundleCache,
 });
 const i18nBuilders = createI18nChannelBuilders({
@@ -90,9 +92,15 @@ const i18nBuilders = createI18nChannelBuilders({
 const studioBuilders = createStudioChannelBuilders({
   rootDir: ROOT_DIR,
   readConfig: configStore.readConfig,
+  detectSystemUiLocale: localeDialog.detectSystemUiLocale,
   bundleCache,
 });
-const addonBuilders = createAddonChannelBuilders({ rootDir: ROOT_DIR, readConfig: configStore.readConfig, bundleCache });
+const addonBuilders = createAddonChannelBuilders({
+  rootDir: ROOT_DIR,
+  readConfig: configStore.readConfig,
+  readProjectPartitionsData: configStore.readProjectPartitionsData,
+  bundleCache,
+});
 const runtimeBuilders = createRuntimeChannelBuilders({ rootDir: ROOT_DIR, readConfig: configStore.readConfig, bundleCache });
 const channelRegistry = createChannelRegistry({
   builders: { ...coreBuilders, ...i18nBuilders, ...studioBuilders, ...addonBuilders, ...runtimeBuilders },
@@ -125,10 +133,12 @@ module.exports = {
   INLINE_DIFF_BINDING: schema.INLINE_DIFF_BINDING,
   WALLPAPER_BINDING: schema.WALLPAPER_BINDING,
   SUGGESTER_BINDING: schema.SUGGESTER_BINDING,
+  PARTITIONS_BINDING: schema.PARTITIONS_BINDING,
   PORT_FILE: fsSafe.PORT_FILE,
   PID_FILE,
   CONFIG_FILE: configStore.CONFIG_FILE,
   CONFIG_PATH: configStore.CONFIG_PATH,
+  PARTITIONS_FILE: configStore.PARTITIONS_FILE,
   CONFIG_SCHEMA: schema.CONFIG_SCHEMA,
   DEFAULT_CONFIG: schema.DEFAULT_CONFIG,
   VALIDATORS: schema.VALIDATORS,
@@ -203,12 +213,19 @@ module.exports = {
   LINUX_DETACHED_RELAUNCH_SH: relaunchHelper.LINUX_DETACHED_RELAUNCH_SH,
   spawnDetachedHostRelaunchHelper: relaunchHelper.spawnDetachedHostRelaunchHelper,
   RUNTIME_PARTS: partPreprocess.RUNTIME_PARTS,
-  SYNC_ROOT_FILES: partPreprocess.SYNC_ROOT_FILES,
+  SYNC_SUBDIRS: partPreprocess.SYNC_SUBDIRS,
+  SYNC_ROOT_FILES: partPreprocess.buildSyncRootFiles(ROOT_DIR),
   REMOVE_EXPRESSION: teardown.REMOVE_EXPRESSION,
   PURGE_DATA_FILES: teardown.PURGE_DATA_FILES,
   readConfig: configStore.readConfig,
   writeConfig: configStore.writeConfig,
   invalidateConfigCache: configStore.invalidateConfigCache,
+  normalizeProjectPartitionsData: configStore.normalizeProjectPartitionsData,
+  readProjectPartitionsData: configStore.readProjectPartitionsData,
+  writeProjectPartitionsData: configStore.writeProjectPartitionsData,
+  ensurePartitionsBinding: partitionsBinding.ensurePartitionsBinding,
+  removePartitionsBinding: partitionsBinding.removePartitionsBinding,
+  handlePartitionsBindingCall: partitionsBinding.handlePartitionsBindingCall,
   readCss: ch1Compiler.readCss,
   readPort: processProbe.readPort,
   listPages: transport.listPages,
@@ -243,7 +260,7 @@ if (require.main === module) {
   const flagIdx = process.argv.indexOf('--run-relaunch-task');
   if (flagIdx >= 0 && process.argv[flagIdx + 1]) {
     const taskFilePath = path.resolve(String(process.argv[flagIdx + 1]));
-    (async () => {
+    void (async () => {
       try {
         const { resolved } = fsSafe.assertSafeRegularFileSync(taskFilePath, relaunchHelper.RELAUNCH_TASK_MAX_BYTES);
         const raw = fs.readFileSync(resolved, 'utf8').replace(/^\uFEFF/, '');

@@ -31,7 +31,7 @@ const SIDEBAR_REMOVE_EXPRESSION = `(() => {
   try { delete window.__agPrismSidebarBridge; } catch {}
   try { delete window.__agPrismSidebarResolve; } catch {}
   try { delete window.__agPrismSidebarMeta; } catch {}
-  for (const k of ['__agPrismSidebarHostOps', '__agPrismSidebarLastSendError', '__agPrismSidebarLastStartStage', '__agPrismSidebarLastStartFallback', '__agPrismSidebarLastSendFallback']) {
+  for (const k of ['__agPrismSidebarHostOps', '__agPrismSidebarI18n', '__agPrismSidebarLastSendError', '__agPrismSidebarLastStartStage', '__agPrismSidebarLastStartFallback', '__agPrismSidebarLastSendFallback']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }
@@ -41,6 +41,7 @@ const SIDEBAR_REMOVE_EXPRESSION = `(() => {
 const HOST_I18N_REMOVE_EXPRESSION = `(() => {
   try { window.__agPrismHostI18n?.destroy?.(); } catch {}
   try { document.documentElement?.removeAttribute?.('data-ag-prism-host-i18n'); } catch {}
+  try { document.querySelectorAll?.('[data-prism-anchor="appearance"]')?.forEach?.((n) => n.removeAttribute?.('data-prism-anchor')); } catch {}
   try { delete window.__agPrismHostI18n; } catch {}
   try { delete globalThis.__agPrismHostI18n; } catch {}
   try { delete window.__agPrismHostI18nFactory; } catch {}
@@ -250,16 +251,17 @@ const WALLPAPER_REMOVE_EXPRESSION = `(() => {
 })()`;
 
 const PERIODIC_PICKER_REMOVE_EXPRESSION = `(() => {
+  try { window.__agPrismPeriodicStub?.destroy?.(); } catch {}
   try { window.__agPrismPeriodicPicker?.destroy?.(); } catch {}
   try { document.documentElement?.removeAttribute?.('data-ag-prism-periodic-picker'); } catch {}
   try { document.documentElement?.removeAttribute?.('data-ag-pp-open'); } catch {}
   try { document.documentElement?.removeAttribute?.('data-ag-pp-holding'); } catch {}
   try {
     document
-      .querySelectorAll?.('#ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap')
+      .querySelectorAll?.('#ag-prism-periodic-stub-css, #ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap')
       .forEach((n) => n.remove());
   } catch {}
-  for (const k of ['__agPrismPeriodicPicker', '__agPrismPeriodicPickerFactory', '__agPrismKeyboard3D', '__agPrismPeriodicKeyboard3D', '__agPrismOledScreen', '__agPrismGrainAssets', '__agPeriodicAudioFx', '__agPeriodicModelCatalog', '__agPeriodicHostBridge', '__agPeriodicMockHost', '__agPeriodicBentoUi', '__agPeriodicPbrGrainAssets', '__agPeriodicOledScreen', '__agPeriodicKeyboard3D']) {
+  for (const k of ['__agPrismPeriodicStub', '__agPrismPeriodicStubFactory', '__agPeriodicPendingOpen', '__agPeriodicFullLoaded', '__agPeriodicStubHash', '__agPrismPeriodicPicker', '__agPrismPeriodicPickerFactory', '__prismPickerMode', '__agPeriodic2dStyle', '__agPeriodic2dView', '__agPeriodic2dPicker', '__agPeriodicI18n9Loc', '__agPrismKeyboard3D', '__agPrismPeriodicKeyboard3D', '__agPrismOledScreen', '__agPrismGrainAssets', '__agPeriodicAudioFx', '__agPeriodicModelCatalog', '__agPeriodicHostBridge', '__agPeriodicOrchLiveBadge', '__agPeriodicMockHost', '__agPeriodicBentoUi', '__agPeriodicPbrGrainAssets', '__agPeriodicOledScreen', '__agPeriodicKeyboard3D']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }
@@ -365,7 +367,12 @@ const TELEMETRY_REMOVE_EXPRESSION = `(() => {
   try { (window.__agPrism || window.__agClaudeStyle)?.detachTelemetry?.(); } catch {}
   try { (window.__agCsPulseBridgeInst || globalThis.__agCsPulseBridgeInst)?.destroy?.(); } catch {}
   try { (window.__agPrismTelemetry || globalThis.__agPrismTelemetry)?.destroy?.(); } catch {}
-  try { document.querySelectorAll?.('[data-ag-prism-fallback="1"]')?.forEach?.((n) => n.remove()); } catch {}
+  try { document.querySelectorAll?.('[data-ag-prism-fallback="1"],style[data-pv-static="1"]')?.forEach?.((n) => n.remove()); } catch {}
+  try {
+    document.querySelectorAll?.('#ag-prism-pulse-bar,[data-ag-prism-pulse-bar],[data-ag-prism-fallback="1"],#ag-pulse-status-bar,[data-ag-pulse-bar="true"]')?.forEach?.((host) => {
+      host?.shadowRoot?.querySelectorAll?.('style[data-pv-static="1"]')?.forEach?.((n) => n.remove());
+    });
+  } catch {}
   try {
     document.querySelectorAll?.('[data-ag-prism-hidden="1"]')?.forEach?.((el) => {
       el.removeAttribute('data-ag-prism-hidden');
@@ -375,7 +382,7 @@ const TELEMETRY_REMOVE_EXPRESSION = `(() => {
       }
     });
   } catch {}
-  for (const k of ['__agPrismTelemetry','__agVialCore','__agCsPulseVialBridge','__agCsPulseBridgeInst','__agPrismMetricsBridge','__agPulseExternalBridge']) {
+  for (const k of ['__agPrismTelemetry','__agVialCore','__agPrismCapsuleSkin','__agCsPulseVialBridge','__agCsPulseBridgeInst','__agPrismMetricsBridge','__agPulseExternalBridge']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }
@@ -400,7 +407,7 @@ const EFFORT_SLIDER_REMOVE_EXPRESSION = `(() => {
   try { document.querySelector?.('#ag-codex-effort-slider-styles[data-ag-prism-slider="1"]')?.remove?.(); } catch {}
   try { document.getElementById?.('ag-prism-effort-slider-hide')?.remove?.(); } catch {}
   try { document.documentElement?.removeAttribute?.('data-ces-slider-ready'); } catch {}
-  for (const k of ['__agPrismEffortSlider','AntigravityCodexEffortSlider','__agCodexEffortSliderDisableAutoBoot']) {
+  for (const k of ['__agCrystalPrismCore','__agEffortSliderI18n','__agPrismEffortSlider','AntigravityCodexEffortSlider','__agCodexEffortSliderDisableAutoBoot']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }
@@ -422,6 +429,21 @@ const CONTEXT_MENU_REMOVE_EXPRESSION = `(() => {
   try { document.querySelectorAll?.('.ag-cs-ctx-menu,.ag-cs-ctx-toast')?.forEach?.((n) => n.remove()); } catch {}
   try { delete window.__agPrismContextMenu; } catch {}
   try { delete globalThis.__agPrismContextMenu; } catch {}
+  return { ok: true, status: 'off' };
+})()`;
+
+const PROJECT_PARTITIONS_REMOVE_EXPRESSION = `(() => {
+  try { (window.__agPrismProjectPartitions || globalThis.__agPrismProjectPartitions)?.destroy?.(); } catch {}
+  try { document.documentElement?.removeAttribute?.('data-ag-prism-project-partitions'); } catch {}
+  try { document.getElementById?.('ag-prism-project-partitions-css')?.remove?.(); } catch {}
+  try { document.getElementById?.('ag-prism-part-hide-css')?.remove?.(); } catch {}
+  try {
+    document.querySelectorAll?.('.ag-prism-partitions-root,.ag-prism-part-add-btn,.ag-prism-part-menu-item,.ag-prism-part-menu-sep,.ag-prism-part-popup,.ag-prism-part-dialog-backdrop')?.forEach?.((n) => n.remove());
+  } catch {}
+  for (const k of ['__agPrismProjectPartitions', '__agPrismProjectPartitionsFactory', '__agPrismProjectPartitionsUi', '__agPrismProjectPartitionsHost']) {
+    try { delete window[k]; } catch {}
+    try { delete globalThis[k]; } catch {}
+  }
   return { ok: true, status: 'off' };
 })()`;
 
@@ -457,6 +479,7 @@ const CHANNEL_TEARDOWN_MAP = Object.freeze({
   effortSlider: EFFORT_SLIDER_REMOVE_EXPRESSION,
   workbenchEnhancer: WORKBENCH_ENHANCER_REMOVE_EXPRESSION,
   contextMenu: CONTEXT_MENU_REMOVE_EXPRESSION,
+  projectPartitions: PROJECT_PARTITIONS_REMOVE_EXPRESSION,
   contextGuard: CONTEXT_GUARD_REMOVE_EXPRESSION,
 });
 
@@ -479,6 +502,7 @@ module.exports = {
   EFFORT_SLIDER_REMOVE_EXPRESSION,
   WORKBENCH_ENHANCER_REMOVE_EXPRESSION,
   CONTEXT_MENU_REMOVE_EXPRESSION,
+  PROJECT_PARTITIONS_REMOVE_EXPRESSION,
   CONTEXT_GUARD_REMOVE_EXPRESSION,
   CHANNEL_TEARDOWN_MAP,
 };

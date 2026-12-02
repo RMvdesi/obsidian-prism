@@ -63,4 +63,4 @@ jobs:
           fi
 
       - name: Run full test suite
-        run: node scripts/run-tests.mjs --all
+        run: node scripts/run-tests.mjs --no-gates

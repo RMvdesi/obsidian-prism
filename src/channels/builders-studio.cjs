@@ -14,9 +14,42 @@ const { resolveBundleCachePathOption } = require('../compiler/cache-validate.cjs
 const { minifyEmbeddedCssTemplate } = require('../compiler/js-serializer.cjs');
 const { minifySingleSource } = require('../compiler/js-string-pool.cjs');
 const { CHANNEL_MAIN_FRAME_HOST_GUARD } = require('./host-guard.cjs');
-const { PERIODIC_PICKER_MODULE_FILES } = require('./registry.cjs');
+const {
+  PERIODIC_PICKER_MODULE_FILES,
+  PERIODIC_PICKER_2D_MODULE_FILES,
+  resolvePeriodicPickerMode,
+} = require('./registry.cjs');
 
-function createStudioChannelBuilders({ rootDir, readConfig, bundleCache }) {
+const PERIODIC_PICKER_ALL_GLOBALS_STR =
+  '__agPrismPeriodicPicker,__agPrismPeriodicPickerFactory,__prismPickerMode,' +
+  '__agPeriodic2dStyle,__agPeriodic2dView,__agPeriodic2dPicker,__agPeriodicI18n9Loc,' +
+  '__agPrismKeyboard3D,__agPrismPeriodicKeyboard3D,__agPrismOledScreen,__agPrismGrainAssets,' +
+  '__agPeriodicAudioFx,__agPeriodicModelCatalog,__agPeriodicHostBridge,__agPeriodicOrchLiveBadge,__agPeriodicBentoUi,' +
+  '__agPeriodicPbrGrainAssets,__agPeriodicOledScreen,__agPeriodicKeyboard3D';
+
+function normalizeChannelLocale9(raw, detectSystemUiLocale) {
+  const s0 = String(raw || 'auto').trim().toLowerCase().replace(/_/g, '-');
+  const eff =
+    !s0 || s0 === 'auto'
+      ? String((typeof detectSystemUiLocale === 'function' ? detectSystemUiLocale() : '') || '')
+          .trim()
+          .split(/[.@]/)[0]
+          .toLowerCase()
+          .replace(/_/g, '-')
+      : s0;
+  if (eff === 'yue' || eff.startsWith('yue-') || eff === 'zh-yue' || eff.includes('cantonese')) return 'zh-CN';
+  if (/^zh-(?:tw|hant|hk|mo)/.test(eff)) return 'zh-TW';
+  if (/^zh(?:$|-)/.test(eff)) return 'zh-CN';
+  if (/^(?:ja|jp)(?:$|-)/.test(eff)) return 'ja';
+  if (/^(?:ko|kr)(?:$|-)/.test(eff)) return 'ko';
+  if (/^es(?:$|-)/.test(eff)) return 'es';
+  if (/^fr(?:$|-)/.test(eff)) return 'fr';
+  if (/^de(?:$|-)/.test(eff)) return 'de';
+  if (/^tr(?:$|-)/.test(eff) || eff === 'turkish' || eff === 'türkçe' || eff === 'turkce') return 'tr';
+  return 'en';
+}
+
+function createStudioChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, bundleCache }) {
   function readCompiledWallpaperAssets(opts = null) {
     const clientPath = path.join(rootDir, 'vendor', 'wallpaper', 'wallpaper-client.js');
     const settingsUiPath = path.join(rootDir, 'vendor', 'wallpaper', 'wallpaper-settings-ui.js');
@@ -191,10 +224,10 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
 
   function shouldEnablePeriodicPicker(config) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-    return cfg.periodicModelPicker !== 'off' && cfg.periodicModelPicker !== false;
+    return resolvePeriodicPickerMode(cfg) !== 'off';
   }
 
-  // 纯数据表模块（非热渲染循环）保留属性键池化，给 Ch8 820 KB 预算留足充裕安全余量，其余 6 个热交互/渲染模块恢复原生 V8 .prop IC
+  // 纯数据表模块（非热渲染循环）保留属性键池化，给 Ch8 820 KB 预算留足充裕安全余量，其余热交互/渲染模块恢复原生 V8 .prop IC
   const PERIODIC_PICKER_DATA_ONLY_MODULES = new Set(['pbr-grain-assets.js', 'model-catalog.js']);
 
   function readCompiledPeriodicPickerStubAssets(opts = null) {
@@ -234,10 +267,11 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     });
   }
 
-  // 第八通道首帧轻触发桩（<2 KB）：监听 [data-testid="model-selector-trigger"] hover 预热与 pointerdown，经控制信道按需拉取完整 8 模块包；off 态连桩也不注入
+  // 第八通道首帧轻触发桩（<2 KB）：三态识别（standard/keyboard3d 启轻桩，off 零注入）；若页面已挂载模式与目标模式不一致则先对称拆旧再挂桩
   function buildPeriodicPickerStubExpression(config = null, opts = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-    if (!shouldEnablePeriodicPicker(cfg)) {
+    const targetMode = resolvePeriodicPickerMode(cfg);
+    if (targetMode === 'off') {
       return '';
     }
     const { minRuntime, codeHash } = readCompiledPeriodicPickerStubAssets(opts);
@@ -245,76 +279,33 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       return '';
     }
     const hashJson = serializeJsonForEval(codeHash);
+    const modeJson = serializeJsonForEval(targetMode);
 
     return `(() => {
   try {
 ${CHANNEL_MAIN_FRAME_HOST_GUARD}
-
-    try {
-      const liveCfg = window.__agPrism?.getState?.()?.cfg;
-      if (liveCfg && typeof liveCfg === 'object' && (liveCfg.periodicModelPicker === 'off' || liveCfg.periodicModelPicker === false)) {
-        try { window.__agPrismPeriodicStub?.destroy?.(); } catch {}
-        try { window.__agPrismPeriodicPicker?.destroy?.(); } catch {}
-        try { document.getElementById?.('ag-prism-periodic-stub-css')?.remove?.(); } catch {}
-        for (const k of ['__agPrismPeriodicStub', '__agPrismPeriodicStubFactory', '__agPeriodicPendingOpen', '__agPeriodicFullLoaded', '__agPeriodicStubHash']) {
-          try { delete window[k]; } catch {}
-          try { delete globalThis[k]; } catch {}
-        }
-        return { ok: true, status: 'off', skippedByLiveCfg: true };
-      }
-    } catch {}
-
+    const targetMode=${modeJson};
     const targetHash = ${hashJson};
-    const mountOrReuse = () => {
-      if (needDomMarkerOnReady && !hasDomMarker() && (isPlainHttpLocalhost || !/\\bantigravity\\b/i.test(String(document.title || '')))) {
-        return { ok: false, status: 'skipped-non-host' };
-      }
-      const fullInst = window.__agPrismPeriodicPicker;
-      if (window.__agPeriodicFullLoaded === true && fullInst) {
-        const st = typeof fullInst.getStatus === 'function' ? fullInst.getStatus() : null;
-        if (!st || (st.status !== 'off' && st.status !== 'destroyed')) {
-          try { window.__agPeriodicStubHash = targetHash; } catch {}
-          return { ok: true, reused: true, fullLoaded: true, codeHash: targetHash };
-        }
-      }
-      const existingStub = window.__agPrismPeriodicStub;
-      if (existingStub && existingStub.__prismCodeHash === targetHash) {
-        const st = typeof existingStub.getStatus === 'function' ? existingStub.getStatus() : null;
-        if (!st || (st.status !== 'off' && st.status !== 'destroyed')) {
-          try { window.__agPeriodicStubHash = targetHash; } catch {}
-          return { ok: true, reused: true, stub: true, codeHash: targetHash };
-        }
-      }
-      try { existingStub?.destroy?.(); } catch {}
+    const delK=(s)=>{for(const k of s.split(',')){try{delete window[k];delete globalThis[k]}catch{}}};
+    const clrFull=()=>{try{window.__agPrismPeriodicPicker?.destroy?.()}catch{}try{const d=document.documentElement;d?.removeAttribute?.('data-ag-prism-periodic-picker');d?.removeAttribute?.('data-ag-pp-open');d?.removeAttribute?.('data-ag-pp-holding')}catch{}try{document.querySelectorAll?.('#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap').forEach(n=>n.remove())}catch{}delK('${PERIODIC_PICKER_ALL_GLOBALS_STR},__agPeriodicFullLoaded')};
+    try{const lc=window.__agPrism?.getState?.()?.cfg;if(lc&&typeof lc==='object'&&(lc.periodicModelPicker==='off'||lc.periodicModelPicker===false)){try{window.__agPrismPeriodicStub?.destroy?.()}catch{}clrFull();try{document.getElementById?.('ag-prism-periodic-stub-css')?.remove?.()}catch{}delK('__agPrismPeriodicStub,__agPrismPeriodicStubFactory,__agPeriodicPendingOpen,__agPeriodicStubHash');return{ok:true,status:'off',skippedByLiveCfg:true}}}catch{}
+    const mountOrReuse=()=>{
+      if(needDomMarkerOnReady&&!hasDomMarker()&&(isPlainHttpLocalhost||!/\\bantigravity\\b/i.test(String(document.title||''))))return{ok:false,status:'skipped-non-host'};
+      const fi=window.__agPrismPeriodicPicker;
+      if(window.__agPeriodicFullLoaded===true&&fi){const cm=fi.__prismPickerMode||window.__prismPickerMode||'',st=typeof fi.getStatus==='function'?fi.getStatus():null;if((!cm||cm===targetMode)&&(!st||(st.status!=='off'&&st.status!=='destroyed'))){try{window.__agPeriodicStubHash=targetHash}catch{}return{ok:true,reused:true,fullLoaded:true,mode:targetMode,codeHash:targetHash}}clrFull()}
+      const es=window.__agPrismPeriodicStub;
+      if(es&&es.__prismCodeHash===targetHash){const st=typeof es.getStatus==='function'?es.getStatus():null;if(!st||(st.status!=='off'&&st.status!=='destroyed')){try{window.__agPeriodicStubHash=targetHash}catch{}return{ok:true,reused:true,stub:true,mode:targetMode,codeHash:targetHash}}}
+      try{es?.destroy?.()}catch{}
       ${minRuntime};
-      const factory = window.__agPrismPeriodicStubFactory || globalThis.__agPrismPeriodicStubFactory;
-      if (!factory || typeof factory.mountPeriodicPickerStub !== 'function') {
-        return { ok: false, status: 'stub-factory-missing' };
-      }
-      const stub = factory.mountPeriodicPickerStub({ root: window, doc: document });
-      if (stub && typeof stub === 'object') {
-        stub.__prismCodeHash = targetHash;
-        if (!window.__agPrismPeriodicStub) window.__agPrismPeriodicStub = stub;
-      }
-      try {
-        if (!document.getElementById?.('ag-prism-periodic-stub-css') && !document.getElementById?.('ag-prism-periodic-picker-css') && document.createElement) {
-          const p = document.head || document.documentElement;
-          if (p && typeof p.appendChild === 'function') {
-            const st = document.createElement('style');
-            st.id = 'ag-prism-periodic-stub-css';
-            st.textContent = '.ag-pp-mini-keycap{display:inline-flex;align-items:center;justify-content:center;gap:.5px;height:16px;padding:0 5px;margin:0 2px;border-radius:4px;box-sizing:border-box;flex:0 0 auto;background:var(--mk-bg,rgba(255,255,255,.045));color:var(--mk-fg,var(--secondary-foreground,#C8D0DF));border:1px solid var(--mk-border,rgba(218,228,255,.19));font:600 9.5px/1 var(--ag-cs-mono-stack,ui-monospace,monospace);pointer-events:none;user-select:none}.ag-pp-mk-z{font-size:7.5px;opacity:.78}';
-            p.appendChild(st);
-          }
-        }
-      } catch {}
-      try { window.__agPeriodicStubHash = targetHash; } catch {}
-      return { ok: true, status: 'stub', codeHash: targetHash };
+      const f=window.__agPrismPeriodicStubFactory||globalThis.__agPrismPeriodicStubFactory;
+      if(!f||typeof f.mountPeriodicPickerStub!=='function')return{ok:false,status:'stub-factory-missing'};
+      const sb=f.mountPeriodicPickerStub({root:window,doc:document});
+      if(sb&&typeof sb==='object'){sb.__prismCodeHash=targetHash;sb.__prismPickerMode=targetMode;if(!window.__agPrismPeriodicStub)window.__agPrismPeriodicStub=sb}
+      try{if(!document.getElementById?.('ag-prism-periodic-stub-css')&&!document.getElementById?.('ag-prism-periodic-picker-css')&&document.createElement){const p=document.head||document.documentElement;if(p&&typeof p.appendChild==='function'){const st=document.createElement('style');st.id='ag-prism-periodic-stub-css';st.textContent='.ag-pp-mini-keycap{display:inline-flex;align-items:center;justify-content:center;gap:.5px;height:16px;padding:0 5px;margin:0;border-radius:4px;box-sizing:border-box;flex:0 0 auto;background:var(--mk-bg,rgba(255,255,255,.045));color:var(--mk-fg,var(--secondary-foreground,#C8D0DF));border:1px solid var(--mk-border,rgba(218,228,255,.19));font:600 9.5px/1 var(--ag-cs-mono-stack,ui-monospace,monospace);pointer-events:none;user-select:none}.ag-pp-mk-z{font-size:7.5px;opacity:.78}';p.appendChild(st)}}}catch{}
+      try{window.__agPeriodicStubHash=targetHash}catch{}
+      return{ok:true,status:'stub',mode:targetMode,codeHash:targetHash};
     };
-
-    if (needDomMarkerOnReady && typeof document.addEventListener === 'function') {
-      document.addEventListener('DOMContentLoaded', () => { try { mountOrReuse(); } catch {} }, { once: true });
-      return { ok: true, status: 'deferred', codeHash: targetHash };
-    }
+    if(needDomMarkerOnReady&&typeof document.addEventListener==='function'){document.addEventListener('DOMContentLoaded',()=>{try{mountOrReuse()}catch{}},{once:true});return{ok:true,status:'deferred',mode:targetMode,codeHash:targetHash}}
     return mountOrReuse();
   } catch (err) {
     return { ok: false, status: 'error', channel: 'periodicPicker', error: String(err && err.message || err).slice(0, 300), stack: String(err && err.stack || '').slice(0, 600) };
@@ -322,15 +313,28 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
   })()`;
   }
 
-  function readCompiledPeriodicPickerAssets(opts = null) {
+  function readCompiledPeriodicPickerAssets(opts = null, mode = 'standard', targetLang = 'en') {
+    const resolvedMode = mode === 'keyboard3d' || mode === '3d' ? 'keyboard3d' : 'standard';
+    const is3d = resolvedMode === 'keyboard3d';
+    const resolvedLang = is3d ? normalizeChannelLocale9(targetLang, detectSystemUiLocale) : '';
+    const moduleList = is3d ? PERIODIC_PICKER_MODULE_FILES : PERIODIC_PICKER_2D_MODULE_FILES;
+    const entryFile = is3d ? 'periodic-picker.js' : 'periodic-2d-picker.js';
+    const cacheChannelName = is3d ? 'periodicPicker' : 'periodicPicker2d';
+
     const baseDir = path.join(rootDir, 'vendor', 'periodic-picker');
-    const rtPath = path.join(baseDir, 'periodic-picker.js');
+    const rtPath = path.join(baseDir, entryFile);
     if (!fs.existsSync(rtPath)) {
-      return { sig: '', minRuntime: '', codeHash: '' };
+      return { sig: '', minRuntime: '', codeHash: '', mode: resolvedMode };
     }
+    const i18n9LocPath = is3d ? path.join(baseDir, 'periodic-i18n-9loc.js') : '';
+    const hasI18n9Loc = Boolean(i18n9LocPath && fs.existsSync(i18n9LocPath));
     const presentModules = [];
-    const sigParts = [];
-    for (const name of PERIODIC_PICKER_MODULE_FILES) {
+    const sigParts = [`mode:${resolvedMode}`];
+    if (is3d) {
+      sigParts.push(`lang:${resolvedLang}`);
+      sigParts.push(`i18n9:${hasI18n9Loc ? getFileSig(i18n9LocPath) : 'none'}`);
+    }
+    for (const name of moduleList) {
       const filePath = path.join(baseDir, name);
       if (fs.existsSync(filePath)) {
         presentModules.push({ name, filePath, rel: `vendor/periodic-picker/${name}` });
@@ -341,7 +345,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     }
     const sig = sigParts.join('|');
     const cachePath = resolveBundleCachePathOption(opts);
-    const curMem = bundleCache.getChannelMemCache('periodicPicker');
+    const curMem = bundleCache.getChannelMemCache(cacheChannelName);
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
       return curMem;
     }
@@ -350,16 +354,33 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       fullPath: mod.filePath,
       name: mod.name,
     }));
-    const extraTag = presentModules.map((mod) => mod.name).join(',');
+    if (hasI18n9Loc) {
+      fileEntries.push({
+        rel: 'vendor/periodic-picker/periodic-i18n-9loc.js',
+        fullPath: i18n9LocPath,
+        name: 'periodic-i18n-9loc.js',
+      });
+    }
+    const extraTag = `${resolvedMode}:${resolvedLang}:${presentModules.map((mod) => mod.name).join(',')}`;
     return bundleCache.resolveChannelAssetsWithDiskCache({
-      channelName: 'periodicPicker',
+      channelName: cacheChannelName,
       sig,
       fileEntries,
       extraTag,
       opts,
       compileFn: () => {
         const parts = [];
+        if (hasI18n9Loc) {
+          try {
+            delete require.cache[require.resolve(i18n9LocPath)];
+            const i18nMod = require(i18n9LocPath);
+            if (i18nMod && typeof i18nMod.sliceRuntimeScript === 'function') {
+              parts.push(i18nMod.sliceRuntimeScript(resolvedLang));
+            }
+          } catch {}
+        }
         for (const item of fileEntries) {
+          if (item.name === 'periodic-i18n-9loc.js') continue;
           const buf = Buffer.isBuffer(item.content) ? item.content : fs.readFileSync(item.fullPath);
           const allowMemberProps = PERIODIC_PICKER_DATA_ONLY_MODULES.has(item.name);
           const minPart = minifySingleSource(buf.toString('utf8'), { allowMemberProps });
@@ -367,7 +388,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
         }
         const minRuntime = parts.join(';\n');
         const codeHash = minRuntime ? computeHash(minRuntime) : '';
-        return { minRuntime, codeHash };
+        return { minRuntime, codeHash, mode: resolvedMode };
       },
       toCacheEntry: (assets, sourceHash) => ({
         sourceHash,
@@ -379,41 +400,55 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       fromCacheEntry: (entry) => ({
         minRuntime: entry.minRuntime,
         codeHash: entry.codeHash,
+        mode: resolvedMode,
       }),
     });
   }
 
-  // 第八通道完整包按需注入（元素周期表 3D 模型选择器 8 模块）：绝不打入静态主包，加载后自动接管轻桩与挂起打开状态并 100% 对称卸载
+  // 第八通道按模式条件编译按需注入：standard 仅打 5 个轻量 2D 模块，keyboard3d 打完整 9 模块 3D 包，off 返回 ''；支持跨模式无缝对称热切
   function buildPeriodicPickerExpression(config = null, opts = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-    if (!shouldEnablePeriodicPicker(cfg)) {
+    const targetMode = resolvePeriodicPickerMode(cfg);
+    if (targetMode === 'off') {
       return '';
     }
-    const { minRuntime, codeHash } = readCompiledPeriodicPickerAssets(opts);
+    const { minRuntime, codeHash } = readCompiledPeriodicPickerAssets(opts, targetMode, cfg.language || cfg.lang || 'auto');
     if (!minRuntime || !codeHash) {
       return '';
     }
     const hashJson = serializeJsonForEval(codeHash);
+    const modeJson = serializeJsonForEval(targetMode);
 
     return `(() => {
   try {
 ${CHANNEL_MAIN_FRAME_HOST_GUARD}
 
-    try {
-      const liveCfg = window.__agPrism?.getState?.()?.cfg;
-      if (liveCfg && typeof liveCfg === 'object' && (liveCfg.periodicModelPicker === 'off' || liveCfg.periodicModelPicker === false)) {
-        try {
-          window.__agPrismPeriodicStub?.destroy?.();
-          window.__agPrismPeriodicPicker?.destroy?.();
-          document.documentElement?.removeAttribute?.('data-ag-prism-periodic-picker');
-          document.documentElement?.removeAttribute?.('data-ag-pp-open');
-          document.documentElement?.removeAttribute?.('data-ag-pp-holding');
-          document.querySelectorAll?.('#ag-prism-periodic-stub-css, #ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap').forEach((n) => n.remove());
-          for (const k of ['__agPrismPeriodicStub', '__agPrismPeriodicStubFactory', '__agPeriodicPendingOpen', '__agPeriodicFullLoaded', '__agPeriodicStubHash', '__agPrismPeriodicPicker', '__agPrismPeriodicPickerFactory', '__agPrismKeyboard3D', '__agPrismPeriodicKeyboard3D', '__agPrismOledScreen', '__agPrismGrainAssets', '__agPeriodicAudioFx', '__agPeriodicModelCatalog', '__agPeriodicHostBridge', '__agPeriodicBentoUi', '__agPeriodicPbrGrainAssets', '__agPeriodicOledScreen', '__agPeriodicKeyboard3D']) {
+    const targetMode = ${modeJson};
+    const cleanupPeriodicPicker = (includeStub) => {
+      try {
+        if (includeStub) window.__agPrismPeriodicStub?.destroy?.();
+        window.__agPrismPeriodicPicker?.destroy?.();
+        document.documentElement?.removeAttribute?.('data-ag-prism-periodic-picker');
+        document.documentElement?.removeAttribute?.('data-ag-pp-open');
+        document.documentElement?.removeAttribute?.('data-ag-pp-holding');
+        document.querySelectorAll?.(includeStub ? '#ag-prism-periodic-stub-css, #ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap' : '#ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap').forEach((n) => n.remove());
+        for (const k of '${PERIODIC_PICKER_ALL_GLOBALS_STR}'.split(',')) {
+          try { delete window[k]; } catch {}
+          try { delete globalThis[k]; } catch {}
+        }
+        if (includeStub) {
+          for (const k of ['__agPrismPeriodicStub', '__agPrismPeriodicStubFactory', '__agPeriodicPendingOpen', '__agPeriodicFullLoaded', '__agPeriodicStubHash']) {
             try { delete window[k]; } catch {}
             try { delete globalThis[k]; } catch {}
           }
-        } catch {}
+        }
+      } catch {}
+    };
+
+    try {
+      const liveCfg = window.__agPrism?.getState?.()?.cfg;
+      if (liveCfg && typeof liveCfg === 'object' && (liveCfg.periodicModelPicker === 'off' || liveCfg.periodicModelPicker === false)) {
+        cleanupPeriodicPicker(true);
         return { ok: true, status: 'off', skippedByLiveCfg: true };
       }
     } catch {}
@@ -466,7 +501,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
         return { ok: false, status: 'skipped-non-host' };
       }
       const existing = window.__agPrismPeriodicPicker;
-      if (existing && existing.__prismCodeHash === targetHash) {
+      if (existing && existing.__prismCodeHash === targetHash && (!existing.__prismPickerMode || existing.__prismPickerMode === targetMode)) {
         const st = typeof existing.getStatus === 'function' ? existing.getStatus() : null;
         const domActive = !document.documentElement || document.documentElement.getAttribute('data-ag-prism-periodic-picker') === '1';
         if ((!st || (st.status !== 'off' && st.status !== 'destroyed' && st.mode !== 'off')) && domActive) {
@@ -474,13 +509,13 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
           try { window.__agPrismPeriodicStub?.destroy?.(true); } catch {}
           try { window.__agPeriodicFullLoaded = true; globalThis.__agPeriodicFullLoaded = true; } catch {}
           consumePendingOpen(existing);
-          return { ok: true, reused: true, codeHash: targetHash, ...(st && typeof st === 'object' ? st : {}) };
+          return { ok: true, reused: true, pickerMode: targetMode, codeHash: targetHash, ...(st && typeof st === 'object' ? st : {}) };
         }
       }
       try { document.getElementById?.('ag-prism-periodic-stub-css')?.remove?.(); } catch {}
       try { window.__agPrismPeriodicStub?.destroy?.(true); } catch {}
       try { delete window.__agPrismPeriodicStub; delete window.__agPrismPeriodicStubFactory; } catch {}
-      try { existing?.destroy?.(); } catch {}
+      cleanupPeriodicPicker(false);
 
       ${minRuntime};
       const factory = window.__agPrismPeriodicPickerFactory || globalThis.__agPrismPeriodicPickerFactory;
@@ -490,21 +525,23 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       const inst = factory.mountPeriodicPicker({
         root: window,
         doc: document,
-        mode: 'on',
+        mode: targetMode,
       });
       if (inst && typeof inst === 'object') {
         inst.__prismCodeHash = targetHash;
+        inst.__prismPickerMode = targetMode;
         if (!window.__agPrismPeriodicPicker) window.__agPrismPeriodicPicker = inst;
       }
+      try { window.__prismPickerMode = targetMode; globalThis.__prismPickerMode = targetMode; } catch {}
       try { window.__agPeriodicFullLoaded = true; globalThis.__agPeriodicFullLoaded = true; } catch {}
       consumePendingOpen(inst);
       const cur = inst && typeof inst.getStatus === 'function' ? inst.getStatus() : { status: 'active' };
-      return { ok: true, codeHash: targetHash, ...(cur && typeof cur === 'object' ? cur : {}) };
+      return { ok: true, pickerMode: targetMode, codeHash: targetHash, ...(cur && typeof cur === 'object' ? cur : {}) };
     };
 
     if (needDomMarkerOnReady && typeof document.addEventListener === 'function') {
       document.addEventListener('DOMContentLoaded', () => { try { mountOrReuse(); } catch {} }, { once: true });
-      return { ok: true, status: 'deferred', codeHash: targetHash };
+      return { ok: true, status: 'deferred', pickerMode: targetMode, codeHash: targetHash };
     }
     return mountOrReuse();
   } catch (err) {
@@ -520,32 +557,81 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
 
   function readCompiledHomeStudioAssets(opts = null) {
     const studioPath = path.join(rootDir, 'home-studio-panel.js');
+    const storagePath = path.join(rootDir, 'src', 'runtime', 'home-studio-storage.js');
     const usagePath = path.join(rootDir, 'usage-core.js');
     if (!fs.existsSync(studioPath)) {
       return { sig: '', minRuntime: '', codeHash: '' };
     }
     const hasUsage = fs.existsSync(usagePath);
-    const sig = hasUsage ? `${getFileSig(usagePath)}|${getFileSig(studioPath)}` : getFileSig(studioPath);
+    const hasStorage = fs.existsSync(storagePath);
+    const sigParts = [];
+    const fileEntries = [];
+    if (hasUsage) {
+      sigParts.push(getFileSig(usagePath));
+      fileEntries.push({ rel: 'usage-core.js', fullPath: usagePath });
+    }
+    if (hasStorage) {
+      sigParts.push(getFileSig(storagePath));
+      fileEntries.push({ rel: 'src/runtime/home-studio-storage.js', fullPath: storagePath });
+    }
+    sigParts.push(getFileSig(studioPath));
+    fileEntries.push({ rel: 'home-studio-panel.js', fullPath: studioPath });
+    const sig = sigParts.join('|');
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('homeStudio');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
       return curMem;
     }
-    const fileEntries = hasUsage
-      ? [
-          { rel: 'usage-core.js', fullPath: usagePath },
-          { rel: 'home-studio-panel.js', fullPath: studioPath },
-        ]
-      : [{ rel: 'home-studio-panel.js', fullPath: studioPath }];
     return bundleCache.resolveChannelAssetsWithDiskCache({
       channelName: 'homeStudio',
       sig,
       fileEntries,
       opts,
       compileFn: () => {
-        const studioSrc = minifyEmbeddedCssTemplate(fs.readFileSync(studioPath, 'utf8'));
-        const combined = hasUsage ? `${fs.readFileSync(usagePath, 'utf8')}\n;\n${studioSrc}` : studioSrc;
-        const minRuntime = minifySingleSource(combined);
+        const stripNodeCjs = (src) =>
+          src
+            .replace(/\r?\n[ \t]*if \(typeof module === 'object' && module\.exports\) module\.exports = [^\n]+;\r?\n/g, '\n')
+            .replace(/\(function \((G)\) \{\r?\n  'use strict';\r?\n  if \(!G\) return;/, '(function ($1) {')
+            .replace(/\}\)\(typeof globalThis < 'u' \? globalThis : window\);\s*$/, '})(G);');
+        const parts = [];
+        if (hasUsage) {
+          parts.push(
+            fs
+              .readFileSync(usagePath, 'utf8')
+              .replace(
+                /\(function \(root, factory\) \{\r?\n  if \(typeof module === 'object' && module\.exports\) module\.exports = factory\(\);\r?\n  else root\.__agCsUsageCore = factory\(\);\r?\n\}\)\(typeof globalThis < 'u' \? globalThis : window,/,
+                'G.__agCsUsageCore = ('
+              )
+              .replace(/\);\s*$/, ')();')
+          );
+        }
+        if (hasStorage) parts.push(stripNodeCjs(fs.readFileSync(storagePath, 'utf8')));
+        parts.push(
+          stripNodeCjs(minifyEmbeddedCssTemplate(fs.readFileSync(studioPath, 'utf8'))).replace(
+            "const getStoreApi = () => G.__agPrismHomeStorage || (typeof require === 'function' ? (() => { try { return require('./src/runtime/home-studio-storage.js'); } catch { return null; } })() : null);",
+            'const getStoreApi = () => G.__agPrismHomeStorage || null;'
+          )
+        );
+        const rawWrapped = `'use strict';return (() => {
+          const R = (ok, status, x) => ({ ok, status, ...x });
+          const W = window, G = globalThis, D = document, T = (f) => { try { f(); } catch {} }, K = '__agPrismHomeStudioPanel', L = '__agHomeStudioPanel';
+          let sf = 1;
+          try { sf = W.self !== W.top; } catch {}
+          if (sf) return R(false, 'skipped-subframe');
+          if (/^(?:devtools:\\/\\/|(?:data|chrome(?:-extension)?|edge|blob|plugin):)/i.test(String(W.location?.href || ''))) return R(false, 'skipped-non-host');
+          const a = W.__agPrism || W.__agClaudeStyle, getM = () => G[K] || W[K] || G[L] || W[L], syncA = () => T(() => (a?.syncHomeStudio || a?.sync)?.call(a)), lc = a?.getState?.()?.cfg;
+          if (lc && typeof lc === 'object' && (lc.homeLayout || lc.homeMode || 'studio') !== 'studio') {
+            T(() => { const p = '.ag-cs-home-'; a?.detachHomeStudio?.(); D.getElementById?.('ag-prism-studio-v101-css')?.remove?.(); D.querySelectorAll?.(p + 'panel-seat,' + p + 'panel')?.forEach?.((n) => n.remove()); D.documentElement?.removeAttribute?.('data-ag-prism-scope'); for (const o of [W, G]) { delete o[K]; delete o[L]; delete o.__agPrismHomeStorage; } });
+            return R(true, 'off', { skippedByLiveCfg: true });
+          }
+          if (getM()?.__prismCodeHash === targetHash) { syncA(); return { ok: true, reused: true, codeHash: targetHash }; }
+          T(() => a?.detachHomeStudio?.());
+          ${parts.join('\n;\n')};
+          T(() => { const m = getM(); if (m && typeof m === 'object') { m.__prismCodeHash = targetHash; W[K] = G[K] = W[L] = G[L] = m; } });
+          syncA();
+          return R(true, 'mounted', { codeHash: targetHash });
+        })()`;
+        const minRuntime = minifySingleSource(rawWrapped);
         const codeHash = computeHash(minRuntime);
         return { minRuntime, codeHash };
       },
@@ -563,7 +649,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     });
   }
 
-  // 第十二通道独立注入（Studio 首页用量仪表盘与缓存控制器）：完全独立于 Channel 1，接入磁盘缓存，支持幂等复用、热替换旧实例与零泄漏卸载
+  // 第十二通道独立注入（Studio 首页用量仪表盘与分层缓存控制器）：完全独立于 Channel 1，接入磁盘缓存，支持幂等复用、热替换旧实例与零泄漏卸载
   function buildHomeStudioChannelExpression(config = null, opts = null) {
     let resolvedCfg = config;
     let resolvedOpts = opts;
@@ -587,70 +673,12 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       return '';
     }
     const hashJson = serializeJsonForEval(codeHash);
-    return `(() => {
-  try {
-    try {
-      if (window.self !== window.top) return { ok: false, status: 'skipped-subframe' };
-    } catch {
-      return { ok: false, status: 'skipped-subframe' };
-    }
-    try {
-      const loc = typeof window !== 'undefined' && window.location;
-      const href = loc && typeof loc.href === 'string' ? loc.href : '';
-      if (href) {
-        const low = href.toLowerCase();
-        if (low.startsWith('devtools://') || low.startsWith('data:') || low.startsWith('chrome:') || low.startsWith('chrome-extension:') || low.startsWith('edge:') || low.startsWith('blob:') || low.startsWith('plugin:')) {
-          return { ok: false, status: 'skipped-non-host' };
-        }
-      }
-    } catch {}
-    try {
-      const liveCfg = (window.__agPrism || window.__agClaudeStyle)?.getState?.()?.cfg;
-      if (liveCfg && typeof liveCfg === 'object' && (liveCfg.homeLayout || liveCfg.homeMode || 'studio') !== 'studio') {
-        try { (window.__agPrism || window.__agClaudeStyle)?.detachHomeStudio?.(); } catch {}
-        try { document.getElementById?.('ag-prism-studio-v101-css')?.remove?.(); } catch {}
-        try { document.querySelectorAll?.('.ag-cs-home-panel-seat, .ag-cs-home-panel')?.forEach?.((n) => n.remove()); } catch {}
-        try { document.documentElement?.removeAttribute?.('data-ag-prism-scope'); } catch {}
-        try { delete window.__agPrismHomeStudioPanel; delete globalThis.__agPrismHomeStudioPanel; delete window.__agHomeStudioPanel; delete globalThis.__agHomeStudioPanel; } catch {}
-        return { ok: true, status: 'off', skippedByLiveCfg: true };
-      }
-    } catch {}
-    const targetHash = ${hashJson};
-    const existing = globalThis.__agPrismHomeStudioPanel || window.__agPrismHomeStudioPanel || globalThis.__agHomeStudioPanel || window.__agHomeStudioPanel;
-    if (existing && existing.__prismCodeHash === targetHash) {
-      try {
-        const api = window.__agPrism || window.__agClaudeStyle;
-        if (typeof api?.syncHomeStudio === 'function') api.syncHomeStudio();
-        else api?.sync?.();
-      } catch {}
-      return { ok: true, reused: true, codeHash: targetHash };
-    }
-    try { (window.__agPrism || window.__agClaudeStyle)?.detachHomeStudio?.(); } catch {}
-    ${minRuntime};
-    try {
-      const mod = globalThis.__agPrismHomeStudioPanel || window.__agPrismHomeStudioPanel || globalThis.__agHomeStudioPanel || window.__agHomeStudioPanel;
-      if (mod && typeof mod === 'object') {
-        mod.__prismCodeHash = targetHash;
-        window.__agPrismHomeStudioPanel = mod;
-        globalThis.__agPrismHomeStudioPanel = mod;
-        window.__agHomeStudioPanel = mod;
-        globalThis.__agHomeStudioPanel = mod;
-      }
-    } catch {}
-    try {
-      const api = window.__agPrism || window.__agClaudeStyle;
-      if (typeof api?.syncHomeStudio === 'function') api.syncHomeStudio();
-      else api?.sync?.();
-    } catch {}
-    return { ok: true, status: 'mounted', codeHash: targetHash };
-  } catch (err) {
-    return { ok: false, status: 'error', channel: 'homeStudio', error: String(err && err.message || err).slice(0, 300), stack: String(err && err.stack || '').slice(0, 600) };
-  }
-  })()`;
+    return `(()=>{try{const targetHash = ${hashJson};${minRuntime}}catch(e){return { ok: false, status: 'error', channel: 'homeStudio', error: String(e&&e.message||e).slice(0,300), stack: String(e&&e.stack||'').slice(0,600) };}})()`;
   }
 
   return {
     PERIODIC_PICKER_MODULE_FILES,
+    PERIODIC_PICKER_2D_MODULE_FILES,
     buildWallpaperExpression,
     shouldEnablePeriodicPicker,
     buildPeriodicPickerStubExpression,
@@ -662,5 +690,6 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
 
 module.exports = {
   PERIODIC_PICKER_MODULE_FILES,
+  PERIODIC_PICKER_2D_MODULE_FILES,
   createStudioChannelBuilders,
 };

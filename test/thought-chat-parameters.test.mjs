@@ -85,5 +85,11 @@ test('connection probe reports an empty completion when reasoning consumes the o
   const result = await service.testConnection();
   assert.equal(result.ok, false);
   assert.equal(result.status, 200);
-  assert.match(result.error, /输出上限/);
+  assert.equal(result.code, 'EMPTY_REPLY_LENGTH');
+  assert.match(result.error, /output token limit/i);
+
+  const zhResult = await service.testConnection({ lang: 'zh-CN' });
+  assert.equal(zhResult.ok, false);
+  assert.equal(zhResult.code, 'EMPTY_REPLY_LENGTH');
+  assert.match(zhResult.error, /输出上限/);
 });

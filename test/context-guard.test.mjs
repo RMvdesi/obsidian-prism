@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
@@ -10,7 +11,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const cdp = require(path.join(ROOT, 'cdp.js'));
 const cgMod = require(path.join(ROOT, 'vendor', 'context-guard', 'context-guard-client.js'));
-const setCgMod = require(path.join(ROOT, 'src', 'runtime', 'settings-context-guard.js'));
 
 function createMiniDom() {
   const matches = (el, selList) =>
@@ -27,12 +27,14 @@ function createMiniDom() {
       for (const m of rest.matchAll(/\.([a-zA-Z0-9_-]+)/g)) {
         if (!el.classList.contains(m[1])) return false;
       }
-      for (const m of rest.matchAll(/\[([^\]=^$*]+)(?:([\^$*]?=)"([^"]*)")?\]/g)) {
+      for (const m of rest.matchAll(/\[([^\]=^$*]+)(?:([\^$*]?=)"([^"]*)"(?:\s+([iI]))?)?\]/g)) {
         if (!el.hasAttribute(m[1])) return false;
         const val = el.getAttribute(m[1]) || '';
-        if (m[2] === '=' && val !== m[3]) return false;
-        if (m[2] === '^=' && !val.startsWith(m[3])) return false;
-        if (m[2] === '*=' && !val.includes(m[3])) return false;
+        const lhs = m[4] ? val.toLowerCase() : val;
+        const rhs = m[4] ? (m[3] || '').toLowerCase() : (m[3] || '');
+        if (m[2] === '=' && lhs !== rhs) return false;
+        if (m[2] === '^=' && !lhs.startsWith(rhs)) return false;
+        if (m[2] === '*=' && !lhs.includes(rhs)) return false;
       }
       return true;
     });
@@ -130,8 +132,8 @@ function createMiniDom() {
       addEventListener(ev, fn) { if (!ls.has(ev)) ls.set(ev, new Set()); ls.get(ev).add(fn); },
       removeEventListener(ev, fn) { ls.get(ev)?.delete(fn); },
       dispatchEvent(ev) { for (const fn of ls.get(ev.type) || []) fn(ev); },
-      focus() {},
-      blur() {},
+      focus() { doc.activeElement = el; },
+      blur() { if (doc.activeElement === el) doc.activeElement = doc.body; },
       click() { if (!el.disabled) for (const fn of ls.get('click') || []) fn({ preventDefault() {}, stopPropagation() {} }); },
     };
     return el;
@@ -199,23 +201,37 @@ function createMiniDom() {
     addEventListener(ev, fn) { if (!winLs.has(ev)) winLs.set(ev, new Set()); winLs.get(ev).add(fn); },
     removeEventListener(ev, fn) { winLs.get(ev)?.delete(fn); },
   };
-  return { win, doc, conv, pulseHost, card, note, editor, sendBtn, store };
+  return { win, doc, conv, pulseHost, card, note, inputBox, editor, sendBtn, store };
 }
 
-test('Channel 17 contextGuard: default off produces 0 B, enabled compiles within budget & 9 locales have 0 CJK leaks', () => {
+test('Channel 23 contextGuard: default off produces 0 B, zero Ch9 intrusion, enabled compiles within budget & 9 locales have 0 CJK leaks', () => {
   const ch = cdp.findChannel('contextGuard');
   assert.ok(ch, 'contextGuard channel must be registered in CHANNEL_REGISTRY');
+  assert.equal(ch.channelNumber, 23);
+  assert.equal(ch.order, 230);
+  assert.equal(ch.tier, 'addon');
   assert.equal(cdp.DEFAULT_CONFIG.contextGuard, 'off');
   assert.equal(cdp.DEFAULT_CONFIG.compactThreshold, '80');
   assert.equal(ch.shouldEnable(cdp.DEFAULT_CONFIG), false);
   assert.equal(ch.build(cdp.DEFAULT_CONFIG, { noDiskCache: true }), '');
 
+  // Option A: zero intrusion into frozen Ch9 settings panel
+  const settingsCh = cdp.findChannel('settings');
+  assert.equal(settingsCh.files.some((f) => f.includes('context-guard')), false, 'Ch9 must remain untouched');
+  assert.equal(settingsCh.configKeys.includes('contextGuard'), false);
+  assert.equal(settingsCh.configKeys.includes('compactThreshold'), false);
+  assert.equal(fs.existsSync(path.join(ROOT, 'src', 'runtime', 'settings-context-guard.js')), false);
+
   const onCfg = { ...cdp.DEFAULT_CONFIG, contextGuard: 'on', compactThreshold: '85' };
   assert.equal(ch.shouldEnable(onCfg), true);
   const expr = ch.build(onCfg, { noDiskCache: true });
   assert.ok(expr.length > 0 && Buffer.byteLength(expr, 'utf8') <= ch.budgetBytes);
-  assert.doesNotThrow(() => new vm.Script(expr), 'Channel 17 expression must parse cleanly');
-  assert.doesNotThrow(() => new vm.Script(ch.teardown), 'Channel 17 teardown must parse cleanly');
+  assert.doesNotThrow(() => new vm.Script(expr), 'Channel 23 expression must parse cleanly');
+  assert.doesNotThrow(() => new vm.Script(ch.teardown), 'Channel 23 teardown must parse cleanly');
+
+  // Verify no standalone MutationObserver on document.body
+  const clientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'context-guard', 'context-guard-client.js'), 'utf8');
+  assert.equal(/\bnew\s+(?:win\.)?MutationObserver\b/.test(clientSrc), false, 'must use shared domBus instead of standalone MutationObserver');
 
   // Verify 9 locales complete and non-CJK indices (en=2, ko=4, es=5, fr=6, de=7, tr=8) contain 0 Han chars
   const HAN_RE = /[\u4E00-\u9FFF]/;
@@ -225,15 +241,86 @@ test('Channel 17 contextGuard: default off produces 0 B, enabled compiles within
       assert.equal(HAN_RE.test(row[idx]), false, `COPY.${k}[${idx}] leaked CJK: ${row[idx]}`);
     }
   }
-  for (const [k, row] of Object.entries(setCgMod.TXT)) {
-    assert.equal(row.length, 9, `settings TXT.${k} must have 9 locale entries`);
-    for (const idx of [2, 4, 5, 6, 7, 8]) {
-      assert.equal(HAN_RE.test(row[idx]), false, `settings TXT.${k}[${idx}] leaked CJK: ${row[idx]}`);
-    }
-  }
+
+  // Verify global REMOVE_EXPRESSION cleans up Ch23 globals and Shadow DOM nodes
+  const env = createMiniDom();
+  const owned = env.doc.createElement('section');
+  owned.setAttribute('data-ag-prism-cg-owned', '1');
+  env.card.appendChild(owned);
+  let destroyed = false;
+  const remWin = {
+    document: env.doc,
+    __agPrismContextGuard: { destroy() { destroyed = true; } },
+    __agPrismContextGuardFactory: {},
+    __agSessionGuardOwner: 'obsidian-prism',
+  };
+  remWin.window = remWin;
+  remWin.globalThis = remWin;
+  vm.runInNewContext(cdp.REMOVE_EXPRESSION, remWin);
+  assert.equal(destroyed, true);
+  assert.equal(remWin.__agPrismContextGuard, undefined);
+  assert.equal(remWin.__agPrismContextGuardFactory, undefined);
+  assert.equal(remWin.__agSessionGuardOwner, undefined);
+  assert.equal(env.card.querySelector('[data-ag-prism-cg-owned="1"]'), null);
 });
 
-test('contextGuard embeds in #context-card Shadow DOM, guards reading viewport during Lexical v2.35 /compact, and destroys cleanly', async () => {
+test('contextGuard subscribes to shared domBus with fast-path filter and unsubscribes on sync(disabled) & destroy', () => {
+  const env = createMiniDom();
+  const subs = [];
+  let unsubCalls = 0;
+  env.win.__agPrismDomBus = {
+    subscribe(id, cb, opts) {
+      const entry = { id, cb, opts, active: true };
+      subs.push(entry);
+      return () => {
+        if (entry.active) {
+          entry.active = false;
+          unsubCalls += 1;
+        }
+      };
+    },
+  };
+
+  const ctl = cgMod.createContextGuardController({
+    win: env.win,
+    doc: env.doc,
+    autoPoll: false,
+    compactThreshold: '80',
+    lang: 'en',
+  });
+
+  assert.equal(subs.length, 1, 'must subscribe to __agPrismDomBus');
+  assert.equal(subs[0].opts.priority, 'low');
+  assert.equal(subs[0].opts.throttleMs, 120);
+  assert.deepEqual(subs[0].opts.observeOptions, { childList: true, subtree: true });
+  assert.equal(ctl.getDebugState().domBusSubscribed, true);
+
+  // Fast-path filter returns false while cardSectionEl is already mounted & connected
+  assert.equal(subs[0].opts.filter({ type: 'childList' }), false);
+
+  // When host re-renders and detaches card section, filter returns true and callback remounts it
+  env.card.querySelector('[data-testid="ag-prism-context-guard-sec"]').remove();
+  assert.equal(subs[0].opts.filter({ type: 'childList' }), true);
+  assert.equal(subs[0].opts.filter({ type: 'attributes' }), false);
+  subs[0].cb([]);
+  assert.ok(env.card.querySelector('[data-testid="ag-prism-context-guard-sec"]'), 'domBus callback must remount detached card section');
+
+  // sync({ enabled: false }) unsubscribes domBus and removes UI; sync({ enabled: true }) re-subscribes
+  ctl.sync({ enabled: false });
+  assert.equal(unsubCalls, 1);
+  assert.equal(ctl.getDebugState().domBusSubscribed, false);
+  assert.equal(env.card.querySelector('[data-testid="ag-prism-context-guard-sec"]'), null);
+
+  ctl.sync({ enabled: true });
+  assert.equal(subs.length, 2);
+  assert.equal(ctl.getDebugState().domBusSubscribed, true);
+
+  ctl.destroy();
+  assert.equal(unsubCalls, 2);
+  assert.equal(ctl.getDebugState().domBusSubscribed, false);
+});
+
+test('contextGuard persists threshold via single-arg JSON __agPrismSetting, guards reading viewport during Lexical /compact, and destroys cleanly', async () => {
   const env = createMiniDom();
   const vp = env.doc.createElement('div');
   vp.setAttribute('data-testid', 'autoscroll-viewport');
@@ -257,7 +344,6 @@ test('contextGuard embeds in #context-card Shadow DOM, guards reading viewport d
   }));
   env.conv.appendChild(vp);
 
-  // Mount Lexical v2.35 slash menu option
   const opt = env.doc.createElement('div');
   opt.setAttribute('id', 'typeahead-item-0');
   opt.setAttribute('role', 'option');
@@ -278,8 +364,8 @@ test('contextGuard embeds in #context-card Shadow DOM, guards reading viewport d
     vp.dispatchEvent({ type: 'scroll' });
   });
 
-  const savedSettings = [];
-  env.win.__agPrismSetting = (k, v) => savedSettings.push([k, v]);
+  const settingPayloads = [];
+  env.win.__agPrismSetting = (...args) => settingPayloads.push(args);
 
   let standaloneDestroyed = false;
   env.win.__agSessionGuard = { destroy() { standaloneDestroyed = true; } };
@@ -304,14 +390,13 @@ test('contextGuard embeds in #context-card Shadow DOM, guards reading viewport d
   assert.equal(standaloneDestroyed, true, 'must gracefully yield standalone Session Guard');
   assert.equal(env.win.__agSessionGuardOwner, 'obsidian-prism');
 
-  // Verify #context-card Shadow DOM embedding & persistence
+  // Verify #context-card Shadow DOM embedding & single-arg JSON __agPrismSetting contract
   const sec = env.card.querySelector('[data-testid="ag-prism-context-guard-sec"]');
   assert.ok(sec, 'must mount minimal section inside #context-card');
-  const btn85 = sec.querySelector('button[data-ag-pcg-th="85"]');
-  btn85.click();
-  assert.deepEqual(savedSettings[0], ['compactThreshold', '85']);
-  const btn80 = sec.querySelector('button[data-ag-pcg-th="80"]');
-  btn80.click();
+  sec.querySelector('button[data-ag-pcg-th="85"]').click();
+  assert.equal(settingPayloads[0].length, 1, '__agPrismSetting must be called with a single JSON string argument');
+  assert.deepEqual(JSON.parse(settingPayloads[0][0]), { key: 'compactThreshold', value: '85' });
+  sec.querySelector('button[data-ag-pcg-th="80"]').click();
 
   await ctl.evaluateNow();
   assert.equal(slashPicked, 1);
@@ -319,25 +404,84 @@ test('contextGuard embeds in #context-card Shadow DOM, guards reading viewport d
   assert.equal(vp.scrollTop, 1400, 'host jump-to-bottom must be blocked with 0px jump');
   assert.equal(ctl.getDebugState().scrollShieldActive, true);
 
-  // Manual wheel scroll up works immediately and updates pin
   vp.dispatchEvent({ type: 'wheel', deltaY: -150 });
   nativeTop = 1250;
   vp.dispatchEvent({ type: 'scroll' });
   assert.equal(vp.scrollTop, 1250);
 
-  // Subsequent host snap stays pinned at user new reading position
   fakeNow += 500;
   vp.scrollTop = 2880;
   assert.equal(vp.scrollTop, 1250);
 
-  // destroy() restores viewport cleanly with zero own-property residue & removes Shadow DOM section
   ctl.destroy();
   assert.equal(Object.prototype.hasOwnProperty.call(vp, 'scrollTop'), false);
   assert.equal(env.card.querySelector('[data-testid="ag-prism-context-guard-sec"]'), null);
   assert.equal(env.win.__agSessionGuardOwner, undefined);
 });
 
-test('contextGuard /clear intercepts Enter, redacts secrets, navigates same-project link & syncs Settings panel rows', () => {
+test('contextGuard scopes submit button strictly to composer container, skips side-panel composers, and releases scroll shield when no send button exists', () => {
+  const env = createMiniDom();
+  const vp = env.doc.createElement('div');
+  vp.setAttribute('data-testid', 'autoscroll-viewport');
+  vp.scrollTop = 500;
+  env.conv.appendChild(vp);
+
+  // Add a side-panel composer BEFORE the main composer to verify findComposer skips side panels
+  const sidePanel = env.doc.createElement('div');
+  sidePanel.setAttribute('data-side-panel-focus-scope', 'true');
+  const sideBox = env.doc.createElement('div');
+  sideBox.setAttribute('data-testid', 'agent-input-box');
+  const sideEditor = env.doc.createElement('textarea');
+  const sideSend = env.doc.createElement('button');
+  sideSend.setAttribute('data-testid', 'input-send-button');
+  let sideClicks = 0;
+  sideSend.addEventListener('click', () => { sideClicks += 1; });
+  sideBox.appendChild(sideEditor);
+  sideBox.appendChild(sideSend);
+  sidePanel.appendChild(sideBox);
+  env.doc.body.insertBefore(sidePanel, env.inputBox);
+
+  // Remove main send button and place an unrelated global submit button elsewhere in document
+  env.sendBtn.remove();
+  const globalSubmit = env.doc.createElement('button');
+  globalSubmit.setAttribute('type', 'submit');
+  let globalClicks = 0;
+  globalSubmit.addEventListener('click', () => { globalClicks += 1; });
+  env.doc.body.appendChild(globalSubmit);
+
+  // Use a non-Lexical textarea in main box so triggerSilentCompact clicks send synchronously
+  env.editor.remove();
+  const mainTa = env.doc.createElement('textarea');
+  env.inputBox.appendChild(mainTa);
+
+  const prevFocused = env.doc.createElement('button');
+  env.doc.body.appendChild(prevFocused);
+  env.doc.activeElement = prevFocused;
+
+  const ctl = cgMod.createContextGuardController({
+    win: env.win,
+    doc: env.doc,
+    autoPoll: false,
+    autoObserve: false,
+    compactThreshold: '80',
+    lang: 'en',
+  });
+
+  const res = ctl.triggerSilentCompact();
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'no-send-btn');
+  assert.equal(globalClicks, 0, 'must NEVER click unrelated global button[type="submit"]');
+  assert.equal(sideClicks, 0, 'must NEVER target side-panel composer or send button');
+  assert.equal(sideEditor.value, '', 'side-panel editor must remain untouched');
+  assert.equal(mainTa.value, '/compact', 'main composer must be targeted');
+  assert.equal(ctl.getDebugState().scrollShieldActive, false, 'scroll shield must be released when no send button exists');
+  assert.equal(env.doc.activeElement, prevFocused, 'focus must be restored when no send button exists');
+
+  ctl.destroy();
+});
+
+test('contextGuard /clear supports Web project link, native new-conversation triggers & SPA default-session hadBubbles guard', async () => {
+  // 1) Web same-project link + secret redaction
   const env = createMiniDom();
   const uMsg = env.doc.createElement('div');
   uMsg.setAttribute('data-testid', 'user-message-bubble');
@@ -374,27 +518,71 @@ test('contextGuard /clear intercepts Enter, redacts secrets, navigates same-proj
   const pending = JSON.parse(env.store.get('agPrism.pendingCleanRestart.v1') || '{}');
   assert.ok(pending.prompt.includes('[REDACTED_TOKEN]'), 'must redact API keys in clean restart brief');
   assert.equal(pending.prompt.includes('sk-secret1234567890abcdef'), false);
-
-  // Settings panel rows render cleanly in Modules section
-  const settingsRoot = env.doc.createElement('div');
-  const telRow = env.doc.createElement('div');
-  telRow.setAttribute('data-ag-cs-row', 'telemetryModule');
-  settingsRoot.appendChild(telRow);
-  const saves = [];
-  assert.equal(
-    setCgMod.sync(settingsRoot, {
-      doc: env.doc,
-      win: env.win,
-      lang: 'tr',
-      effVal: (k) => (k === 'contextGuard' ? 'off' : '80'),
-      saveSetting: (k, v) => saves.push([k, v]),
-    }),
-    true
-  );
-  const btn80 = settingsRoot.querySelector('button[data-ag-cs-cg-val="80"]');
-  assert.ok(btn80);
-  btn80.click();
-  assert.deepEqual(saves, [['contextGuard', 'on'], ['compactThreshold', '80']]);
-
+  assert.equal(pending.hadBubbles, true);
   ctl.destroy();
+
+  // 2) Native desktop Antigravity trigger (no ?project= URL, default-session SPA switch)
+  const nativeEnv = createMiniDom();
+  nativeEnv.win.location = { pathname: '/workbench.html', search: '' };
+  nativeEnv.conv.removeAttribute('data-cascade-id');
+  const oldBubble = nativeEnv.doc.createElement('div');
+  oldBubble.setAttribute('data-testid', 'user-message-bubble');
+  oldBubble.textContent = 'Investigate memory leak in worker';
+  nativeEnv.conv.appendChild(oldBubble);
+
+  // Side-panel new-conversation button must be ignored
+  const sidePanel = nativeEnv.doc.createElement('div');
+  sidePanel.setAttribute('data-testid', 'side-question-panel');
+  const sideNewBtn = nativeEnv.doc.createElement('button');
+  sideNewBtn.setAttribute('data-testid', 'new-conversation-button');
+  let sideNewClicks = 0;
+  sideNewBtn.addEventListener('click', () => { sideNewClicks += 1; });
+  sidePanel.appendChild(sideNewBtn);
+  nativeEnv.doc.body.appendChild(sidePanel);
+
+  // Real native new-conversation button
+  const nativeNewBtn = nativeEnv.doc.createElement('button');
+  nativeNewBtn.setAttribute('data-testid', 'new-conversation-button');
+  let nativeClicks = 0;
+  nativeNewBtn.addEventListener('click', () => { nativeClicks += 1; });
+  nativeEnv.doc.body.appendChild(nativeNewBtn);
+
+  const nativeCtl = cgMod.createContextGuardController({
+    win: nativeEnv.win,
+    doc: nativeEnv.doc,
+    autoPoll: false,
+    autoObserve: false,
+    compactThreshold: 'off',
+    lang: 'en',
+  });
+
+  const restartRes = nativeCtl.triggerCleanRestart({ mode: 'keep', focus: 'check leak' });
+  assert.equal(restartRes.ok, true);
+  assert.equal(sideNewClicks, 0, 'must ignore side-panel new-conversation-button');
+  assert.equal(nativeClicks, 1, 'must click native desktop new-conversation-button');
+
+  // While old bubbles are still mounted in default-session, brief must NOT be injected prematurely
+  await nativeCtl.evaluateNow();
+  assert.equal(nativeEnv.editor.textContent, '', 'must wait for old bubbles to clear before writing pending brief in default-session');
+  assert.ok(nativeEnv.store.get('agPrism.pendingCleanRestart.v1'), 'pending brief must stay queued until SPA clears old bubbles');
+
+  // Once SPA clears old bubbles, brief is injected into fresh composer and cleared from storage
+  oldBubble.remove();
+  await nativeCtl.evaluateNow();
+  assert.ok(nativeEnv.editor.textContent.includes('[Clean Restart]'), 'must inject clean restart brief after SPA clears bubbles');
+  assert.ok(nativeEnv.editor.textContent.includes('check leak'));
+  assert.equal(nativeEnv.store.get('agPrism.pendingCleanRestart.v1'), undefined);
+
+  // 3) ARIA fallback trigger (New Chat) when no data-testid trigger exists
+  nativeNewBtn.remove();
+  const ariaBtn = nativeEnv.doc.createElement('button');
+  ariaBtn.setAttribute('aria-label', 'Start New Chat');
+  let ariaClicks = 0;
+  ariaBtn.addEventListener('click', () => { ariaClicks += 1; });
+  nativeEnv.doc.body.appendChild(ariaBtn);
+  const ariaRes = nativeCtl.triggerCleanRestart({ mode: 'blank' });
+  assert.equal(ariaRes.ok, true);
+  assert.equal(ariaClicks, 1, 'must fall back to ARIA New Chat / New Conversation button');
+
+  nativeCtl.destroy();
 });

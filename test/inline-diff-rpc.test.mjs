@@ -577,3 +577,43 @@ test('inline-diff-rpc 4: PrismDaemon registers INLINE_DIFF_BINDING regardless of
     fs.rmSync(repoDir, { recursive: true, force: true });
   }
 });
+
+test('inline-diff-rpc 5: inline-diff-service guards promise.finally with .catch() and never emits UnhandledPromiseRejection on failure paths', async () => {
+  const diffSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'daemon', 'inline-diff-service.mjs'), 'utf8');
+  assert.match(
+    diffSrc,
+    /void promise\.finally\(\(\) => \{\s*if \(repoStatusInFlight\.get\(repoKey\) === entry\) repoStatusInFlight\.delete\(repoKey\);\s*\}\)\.catch\(\(\) => \{\}\);/,
+    'repoStatusInFlight cleanup chain must catch rejection on promise.finally() to prevent Node 22 unhandledRejection crash'
+  );
+  assert.match(
+    diffSrc,
+    /INLINE_DIFF_UNSAFE_GIT_CONFIG_FILTER_RE\s*=\s*\/\^\[ \\t\]\*\\\[filter\\s\+\/im;/,
+    'filter config regex must use linear line-anchored matching without backtracking alternation'
+  );
+
+  const rejections = [];
+  const onUnhandled = (reason) => { rejections.push(reason); };
+  process.on('unhandledRejection', onUnhandled);
+  const repoDir = initTempGitRepo('ag-prism-idiff-err-');
+  try {
+    const fileA = path.join(repoDir, 'a.js');
+    fs.writeFileSync(fileA, 'export const a = 1;\n', 'utf8');
+    runGit(repoDir, ['add', '.']);
+    runGit(repoDir, ['commit', '-m', 'init']);
+    // 写入缩进的 [filter 触发安全降级路径并验证并发调用不产生任何 unhandledRejection
+    fs.writeFileSync(path.join(repoDir, '.git', 'config'), '[core]\n  bare = false\n\t[filter "evil"]\n\tsmudge = calc.exe\n', 'utf8');
+    fs.writeFileSync(fileA, 'export const a = 2;\n', 'utf8');
+    const results = await Promise.all([
+      readSafeInlineDiff(fileA),
+      readSafeInlineDiff(path.join(repoDir, 'missing.js')),
+    ]);
+    assert.equal(results[0].ok, true);
+    assert.equal(results[0].mode, 'snapshot');
+    assert.equal(results[1].ok, false);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(rejections.length, 0, 'Must never emit UnhandledPromiseRejection');
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+    fs.rmSync(repoDir, { recursive: true, force: true });
+  }
+});

@@ -1,4 +1,4 @@
-// Obsidian Prism Channel 17 — Context Auto-Compact, Reading Scroll Shield & /clear Clean Restart
+// Obsidian Prism Channel 23 — Context Auto-Compact, Reading Scroll Shield & /clear Clean Restart
 // Default-off on-demand channel: 0 B when disabled, 0 HTML-sink writes, 0 prototype pollution, 9 locales.
 (function (root, factory) {
   const api = factory(root);
@@ -8,18 +8,14 @@
 })(typeof globalThis !== 'undefined' ? globalThis : window, function (G) {
   'use strict';
 
-  const OWNER_KEY = '__agSessionGuardOwner';
-  const STANDALONE_KEY = '__agSessionGuard';
-  const OWNER_TAG = 'obsidian-prism';
-  const COMPACT_CMD = '/compact';
+  const OWNER_KEY = '__agSessionGuardOwner', STANDALONE_KEY = '__agSessionGuard', OWNER_TAG = 'obsidian-prism';
+  const COMPACT_CMD = '/compact', AUTO_SEND_COOLDOWN_MS = 120000;
   const THRESHOLDS = Object.freeze(['off', '75', '80', '85', '90']);
-  const AUTO_SEND_COOLDOWN_MS = 120000;
   const SCROLL_NAV_KEYS = new Set(['PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'Home', 'End', ' ']);
   const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  const LOCALE_MAP = Object.freeze({
-    'zh-cn': 0, 'zh-sg': 0, zh: 0, 'zh-tw': 1, 'zh-hk': 1, 'zh-mo': 1, 'zh-hant': 1,
-    en: 2, ja: 3, ko: 4, es: 5, fr: 6, de: 7, tr: 8,
-  });
+  const SIDE_PANEL_SEL = '[data-side-panel-focus-scope="true"], [data-testid="side-question-panel"]';
+  const BUBBLE_SEL = '[data-testid="user-message-bubble"], [data-testid="planner-response-text"], [data-testid="agent-response"]';
+  const LOCALE_MAP = Object.freeze({ 'zh-cn': 0, 'zh-sg': 0, zh: 0, 'zh-tw': 1, 'zh-hk': 1, 'zh-mo': 1, 'zh-hant': 1, en: 2, ja: 3, ko: 4, es: 5, fr: 6, de: 7, tr: 8 });
 
   const COPY = Object.freeze({
     title: ['自动压缩', '自動壓縮', 'Auto-Compact', '自動圧縮', '자동 압축', 'Autocompactar', 'Auto-compaction', 'Auto-Kompakt', 'Oto Sikistir'],
@@ -51,51 +47,47 @@
     briefGoal: ['目标', '目標', 'Goal', '目標', '목표', 'Objetivo', 'Objectif', 'Ziel', 'Hedef'],
     briefLatest: ['进展', '進展', 'Latest', '最新', '최근', 'Ultimo', 'Dernier', 'Stand', 'Son'],
     briefNext: ['焦点', '焦點', 'Next', '焦点', '초점', 'Foco', 'Focus', 'Fokus', 'Odak'],
-    briefTail: [
-      '请直接继续。', '請直接繼續。', 'Continue directly.', 'そのまま続行してください。', '바로 이어서 진행해 주세요.',
-      'Continua.', 'Continuez.', 'Bitte fortfahren.', 'Devam edin.',
-    ],
+    briefTail: ['请直接继续。', '請直接繼續。', 'Continue directly.', 'そのまま続行してください。', '바로 이어서 진행해 주세요.', 'Continua.', 'Continuez.', 'Bitte fortfahren.', 'Devam edin.'],
   });
 
-  const CARD_CSS = [
-    '.ag-pcg-sec{grid-column:2;margin-top:8px;padding-top:8px;border-top:1px solid var(--d,rgba(148,163,184,.18));display:flex;flex-direction:column;gap:6px;font-family:var(--ui,system-ui,sans-serif);}',
-    '.ag-pcg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;line-height:1.2;color:var(--mu,#94a3b8);}',
-    '.ag-pcg-lbl{font-weight:600;color:var(--f,#eef1f7);}',
-    '.ag-pcg-clr{border:1px solid var(--d,rgba(148,163,184,.24));background:var(--ct,rgba(148,163,184,.1));color:var(--f,#eef1f7);border-radius:6px;padding:2px 7px;font-size:10.5px;font-weight:500;cursor:pointer;}',
-    '.ag-pcg-clr:hover,.ag-pcg-btn:hover{border-color:var(--ac,#3186ff);color:var(--f,#eef1f7);}',
-    '.ag-pcg-seg{display:flex;align-items:center;gap:4px;flex-wrap:wrap;}',
-    '.ag-pcg-btn{flex:1 1 auto;min-width:34px;border:1px solid var(--d,rgba(148,163,184,.22));background:var(--ct,rgba(148,163,184,.08));color:var(--mu,#94a3b8);border-radius:6px;padding:3px 6px;font-size:10.5px;font-weight:500;cursor:pointer;text-align:center;}',
-    '.ag-pcg-btn[aria-pressed="true"]{background:var(--sl,rgba(49,134,255,.18));color:var(--f,#eef1f7);border-color:var(--ac,#3186ff);font-weight:600;}',
-  ].join('\n');
+  const CARD_CSS =
+    '.ag-pcg-sec{grid-column:2;margin-top:8px;padding-top:8px;border-top:1px solid var(--d,rgba(148,163,184,.18));display:flex;flex-direction:column;gap:6px;font-family:var(--ui,system-ui,sans-serif);}\n' +
+    '.ag-pcg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;line-height:1.2;color:var(--mu,#94a3b8);}\n' +
+    '.ag-pcg-lbl{font-weight:600;color:var(--f,#eef1f7);}\n' +
+    '.ag-pcg-clr{border:1px solid var(--d,rgba(148,163,184,.24));background:var(--ct,rgba(148,163,184,.1));color:var(--f,#eef1f7);border-radius:6px;padding:2px 7px;font-size:10.5px;font-weight:500;cursor:pointer;}\n' +
+    '.ag-pcg-clr:hover,.ag-pcg-btn:hover{border-color:var(--ac,#3186ff);color:var(--f,#eef1f7);}\n' +
+    '.ag-pcg-seg{display:flex;align-items:center;gap:4px;flex-wrap:wrap;}\n' +
+    '.ag-pcg-btn{flex:1 1 auto;min-width:34px;border:1px solid var(--d,rgba(148,163,184,.22));background:var(--ct,rgba(148,163,184,.08));color:var(--mu,#94a3b8);border-radius:6px;padding:3px 6px;font-size:10.5px;font-weight:500;cursor:pointer;text-align:center;}\n' +
+    '.ag-pcg-btn[aria-pressed="true"]{background:var(--sl,rgba(49,134,255,.18));color:var(--f,#eef1f7);border-color:var(--ac,#3186ff);font-weight:600;}';
+
+  const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const safe = (fn) => { try { return fn(); } catch {} };
+  const ga = (el, k) => el?.getAttribute?.(k);
+  const sa = (el, k, v) => el?.setAttribute?.(k, v);
+  const q = (el, s) => el?.querySelector?.(s) || null;
+  const qa = (el, s) => Array.from(el?.querySelectorAll?.(s) || []);
+  const numOpt = (v, min, def) => (Number.isFinite(Number(v)) ? Math.max(min, Number(v)) : def);
+  const tCopy = (k, i) => (COPY[k] ? COPY[k][i] || COPY[k][2] || '' : '');
+  const normTh = (raw) => { const s = String(raw ?? '80').trim().toLowerCase(); return THRESHOLDS.includes(s) ? s : '80'; };
 
   function resolveLocaleIdx(rawLang, doc, win) {
     const raw = String(
       (rawLang && rawLang !== 'auto' ? rawLang : '') ||
-      doc?.documentElement?.getAttribute?.('data-ag-cs-lang') ||
-      doc?.documentElement?.getAttribute?.('data-ag-prism-lang') ||
+      ga(doc?.documentElement, 'data-ag-cs-lang') || ga(doc?.documentElement, 'data-ag-prism-lang') ||
       win?.navigator?.language || 'en'
     ).trim().toLowerCase().replace(/_/g, '-');
-    if (Object.prototype.hasOwnProperty.call(LOCALE_MAP, raw)) return LOCALE_MAP[raw];
+    if (hasOwn(LOCALE_MAP, raw)) return LOCALE_MAP[raw];
     if (/^zh-(tw|hk|mo|hant)/.test(raw)) return 1;
     if (/^zh|^yue/.test(raw)) return 0;
     const base = raw.split('-')[0];
-    return Object.prototype.hasOwnProperty.call(LOCALE_MAP, base) ? LOCALE_MAP[base] : 2;
+    return hasOwn(LOCALE_MAP, base) ? LOCALE_MAP[base] : 2;
   }
-
-  const tCopy = (k, i) => (COPY[k] ? COPY[k][i] || COPY[k][2] || '' : '');
-  const normalizeThreshold = (raw) => {
-    const s = String(raw ?? '80').trim().toLowerCase();
-    return THRESHOLDS.includes(s) ? s : '80';
-  };
 
   function markNoTranslate(el) {
     if (!el || typeof el.setAttribute !== 'function') return el;
-    el.setAttribute('data-ag-prism-cg-owned', '1');
-    el.setAttribute('data-ag-no-i18n', '1');
-    el.setAttribute('translate', 'no');
-    el.setAttribute('data-no-translate', 'true');
-    el.setAttribute('data-ag-localization-skip', 'true');
-    el.setAttribute('data-antigravity-zh-skip', '1');
+    for (const [k, v] of [['data-ag-prism-cg-owned', '1'], ['data-ag-no-i18n', '1'], ['translate', 'no'], ['data-no-translate', 'true'], ['data-ag-localization-skip', 'true'], ['data-antigravity-zh-skip', '1']]) {
+      el.setAttribute(k, v);
+    }
     return el;
   }
 
@@ -119,11 +111,9 @@
   }
 
   function findProtoDesc(obj, prop) {
-    let cur = obj ? Object.getPrototypeOf(obj) : null;
-    while (cur) {
-      const d = Object.getOwnPropertyDescriptor(cur, prop);
+    for (let c = obj ? Object.getPrototypeOf(obj) : null; c; c = Object.getPrototypeOf(c)) {
+      const d = Object.getOwnPropertyDescriptor(c, prop);
       if (d) return d;
-      cur = Object.getPrototypeOf(cur);
     }
     return null;
   }
@@ -132,27 +122,24 @@
     if (!t || typeof t !== 'object') return false;
     const tag = String(t.tagName || '').toUpperCase();
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' ||
-      Boolean(t.isContentEditable || t.getAttribute?.('contenteditable') === 'true' ||
-      t.closest?.('[contenteditable="true"], [data-lexical-editor="true"]'));
+      Boolean(t.isContentEditable || ga(t, 'contenteditable') === 'true' || t.closest?.('[contenteditable="true"], [data-lexical-editor="true"]'));
   }
+
+  const inSidePanel = (n) => Boolean(n?.closest?.(SIDE_PANEL_SEL));
+  const isClickable = (b) => Boolean(b && !inSidePanel(b) && !b.disabled && !b.hasAttribute?.('disabled') && ga(b, 'aria-disabled') !== 'true' && typeof b.click === 'function');
 
   function createContextGuardController(options = {}) {
     const win = options.win || G;
     const doc = options.doc || win?.document || null;
     const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
-    const storage = options.storage !== undefined ? options.storage : (() => { try { return win?.sessionStorage || null; } catch { return null; } })();
+    const storage = options.storage !== undefined ? options.storage : safe(() => win?.sessionStorage || null);
     const PENDING_CLEAR_KEY = 'agPrism.pendingCleanRestart.v1';
 
-    let cfg = {
-      enabled: options.enabled !== undefined ? Boolean(options.enabled) : true,
-      threshold: normalizeThreshold(options.compactThreshold ?? '80'),
-      lang: String(options.lang || 'auto'),
-    };
+    let cfg = { enabled: options.enabled !== undefined ? Boolean(options.enabled) : true, threshold: normTh(options.compactThreshold ?? '80'), lang: String(options.lang || 'auto') };
     let destroyed = false, blurred = false, pollTimer = null, silentTimer = null, clearFillTimer = null;
-    const slashTimers = new Set();
+    const slashTimers = new Set(), listeners = [], sessionState = new Map(), canceledSessions = new Set();
     let activeShield = null, lastUserScrollAtMs = 0, lastSnapshot = null;
-    let activeCardRoot = null, cardSectionEl = null, cardStyleEl = null, cardObserver = null;
-    const listeners = [], sessionState = new Map(), canceledSessions = new Set();
+    let activeCardRoot = null, cardSectionEl = null, cardStyleEl = null, domBusUnsub = null;
 
     const getSess = (cid) => {
       const k = cid || 'default-session';
@@ -161,42 +148,42 @@
       return s;
     };
 
-    try {
+    safe(() => {
       if (win && cfg.enabled) {
         win[OWNER_KEY] = OWNER_TAG;
         if (typeof win[STANDALONE_KEY]?.destroy === 'function') win[STANDALONE_KEY].destroy();
       }
-    } catch {}
+    });
 
-    const addL = (target, ev, fn, opts) => {
-      if (!target || typeof target.addEventListener !== 'function') return;
-      target.addEventListener(ev, fn, opts);
-      listeners.push(() => target.removeEventListener?.(ev, fn, opts));
+    const addL = (t, ev, fn, opts) => {
+      if (!t || typeof t.addEventListener !== 'function') return;
+      t.addEventListener(ev, fn, opts);
+      listeners.push(() => t.removeEventListener?.(ev, fn, opts));
     };
 
-    const isHibernated = () => Boolean(blurred || doc?.hidden || doc?.documentElement?.getAttribute?.('data-ag-cs-win-blur') === '1');
-    const findConvView = () =>
-      doc?.querySelector?.('[data-testid="conversation-view"][data-active="true"], [data-testid="conversation-view"][data-focused="true"]') ||
-      doc?.querySelector?.('[data-testid="conversation-view"]') || null;
+    const isHibernated = () => Boolean(blurred || doc?.hidden || ga(doc?.documentElement, 'data-ag-cs-win-blur') === '1');
+    const getPulseHost = () => doc?.getElementById?.('ag-prism-pulse-bar') || q(doc, '[data-ag-prism-pulse-bar="true"], #ag-pulse-status-bar, [data-ag-pulse-bar="true"]');
+    const findConvView = () => q(doc, '[data-testid="conversation-view"][data-active="true"], [data-testid="conversation-view"][data-focused="true"]') || q(doc, '[data-testid="conversation-view"]');
+    const countConvBubbles = () => qa(findConvView() || doc, BUBBLE_SEL).length;
 
-    const detectCascadeId = () => {
-      try {
-        const cv = findConvView();
-        const cid = cv?.getAttribute?.('data-cascade-id') || cv?.closest?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id') || '';
-        if (cid && GUID_RE.test(cid.trim())) return cid.trim().toLowerCase();
-        const m = String(win?.location?.pathname || '').match(/\/c\/([0-9a-f-]{36})/i);
-        if (m && m[1]) return m[1].toLowerCase();
-      } catch {}
-      return 'default-session';
-    };
+    const detectCascadeId = () => safe(() => {
+      const cv = findConvView();
+      const cid = ga(cv, 'data-cascade-id') || ga(cv?.closest?.('[data-cascade-id]'), 'data-cascade-id') || '';
+      if (cid && GUID_RE.test(cid.trim())) return cid.trim().toLowerCase();
+      const m = String(win?.location?.pathname || '').match(/\/c\/([0-9a-f-]{36})/i);
+      return m && m[1] ? m[1].toLowerCase() : 'default-session';
+    }) || 'default-session';
 
-    const isStreaming = () => Boolean(doc?.querySelector?.(
-      '[data-testid="agent-input-box"] [data-testid="input-cancel-button"], [data-testid="agent-input-box"] [data-testid="stop-button"], [data-testid="stop-button"], [data-testid="cancel-button"]'
-    ));
+    const isStreaming = () => Boolean(q(doc, '[data-testid="agent-input-box"] [data-testid="input-cancel-button"], [data-testid="agent-input-box"] [data-testid="stop-button"], [data-testid="stop-button"], [data-testid="cancel-button"]'));
 
     const findComposer = () => {
-      const box = doc?.querySelector?.('[data-testid="agent-input-box"], .surface-composer-card') || doc;
-      return box?.querySelector?.('[data-lexical-editor="true"], [contenteditable="true"], textarea') || null;
+      const edSel = '[data-lexical-editor="true"], [contenteditable="true"], textarea';
+      for (const box of qa(doc, '[data-testid="agent-input-box"], .surface-composer-card')) {
+        if (!box || inSidePanel(box)) continue;
+        const ed = qa(box, edSel).find((el) => el && !inSidePanel(el));
+        if (ed) return ed;
+      }
+      return qa(doc, edSel).find((el) => el && !inSidePanel(el)) || null;
     };
 
     const readDraft = () => {
@@ -206,135 +193,109 @@
       return String((tag === 'TEXTAREA' || tag === 'INPUT' ? ed.value : ed.textContent) || '').replace(/\u200B/g, '').trim();
     };
 
-    const releaseShield = () => {
-      if (activeShield) { try { activeShield.release(); } catch {} activeShield = null; }
-    };
+    const releaseShield = () => { if (activeShield) { safe(() => activeShield.release()); activeShield = null; } };
 
     const engageScrollShield = () => {
       releaseShield();
-      const cv = findConvView();
-      const vp = cv?.querySelector?.('[data-testid="autoscroll-viewport"]') || doc?.querySelector?.('[data-testid="autoscroll-viewport"]') || null;
+      const vp = q(findConvView(), '[data-testid="autoscroll-viewport"]') || q(doc, '[data-testid="autoscroll-viewport"]');
       if (!vp || vp.isConnected === false) return { active: false, release() {} };
 
-      const shieldMs = Number.isFinite(Number(options.scrollShieldMs)) ? Math.max(50, Number(options.scrollShieldMs)) : 2800;
-      const maxMs = Number.isFinite(Number(options.scrollShieldMaxMs)) ? Math.max(shieldMs, Number(options.scrollShieldMaxMs)) : 14000;
+      const shieldMs = numOpt(options.scrollShieldMs, 50, 2800), maxMs = numOpt(options.scrollShieldMaxMs, shieldMs, 14000);
       const startCid = lastSnapshot?.cascadeId || detectCascadeId();
-      const hadOwnTop = Object.prototype.hasOwnProperty.call(vp, 'scrollTop');
-      const ownTopDesc = hadOwnTop ? Object.getOwnPropertyDescriptor(vp, 'scrollTop') : null;
-      const protoTopDesc = findProtoDesc(vp, 'scrollTop');
+      const hadTop = hasOwn(vp, 'scrollTop'), ownTop = hadTop ? Object.getOwnPropertyDescriptor(vp, 'scrollTop') : null;
+      const protoTop = findProtoDesc(vp, 'scrollTop');
+      const desc = protoTop?.get && protoTop?.set ? protoTop : (ownTop?.get && ownTop?.set ? ownTop : null);
+      let rawTop = desc ? 0 : (Number(vp.scrollTop) || 0);
+      const getTop = desc ? () => Number(desc.get.call(vp)) || 0 : () => rawTop;
+      const setTop = desc ? (v) => safe(() => desc.set.call(vp, v)) : (v) => { rawTop = Math.max(0, Number(v) || 0); };
 
-      let getRawTop, setRawTop;
-      if (protoTopDesc?.get && protoTopDesc?.set) {
-        getRawTop = () => Number(protoTopDesc.get.call(vp)) || 0;
-        setRawTop = (v) => { try { protoTopDesc.set.call(vp, v); } catch {} };
-      } else if (ownTopDesc?.get && ownTopDesc?.set) {
-        getRawTop = () => Number(ownTopDesc.get.call(vp)) || 0;
-        setRawTop = (v) => { try { ownTopDesc.set.call(vp, v); } catch {} };
-      } else {
-        let rawTop = Number(vp.scrollTop) || 0;
-        getRawTop = () => rawTop;
-        setRawTop = (v) => { rawTop = Math.max(0, Number(v) || 0); };
-      }
-
-      let pinnedTop = getRawTop(), intentUntil = 0, lastDeltaY = 0, dragging = false, released = false, sawStream = false, relTimer = null;
-      let topOverridden = false;
-      const startedAt = nowFn(), sListeners = [], overridden = [];
-      const isIntent = () => dragging || nowFn() <= intentUntil;
-      const markIntent = (ms = 400) => { intentUntil = Math.max(intentUntil, nowFn() + ms); };
+      let pinned = getTop(), intentUntil = 0, dy = 0, drag = false, rel = false, sawSt = false, relT = null, topOv = false;
+      const t0 = nowFn(), sL = [], ovs = [];
+      const isIntent = () => drag || nowFn() <= intentUntil;
+      const mark = (ms = 400) => { intentUntil = Math.max(intentUntil, nowFn() + ms); };
       const handle = { active: true, release: () => {} };
 
       const release = () => {
-        if (released) return;
-        released = true;
-        handle.active = false;
-        if (relTimer) { clearTimeout(relTimer); relTimer = null; }
-        while (sListeners.length) { try { sListeners.pop()(); } catch {} }
-        if (topOverridden) {
-          try {
-            if (!hadOwnTop) delete vp.scrollTop;
-            else if (ownTopDesc) Object.defineProperty(vp, 'scrollTop', 'value' in ownTopDesc ? { ...ownTopDesc, value: getRawTop() } : ownTopDesc);
-          } catch {}
-          topOverridden = false;
+        if (rel) return;
+        rel = true; handle.active = false;
+        if (relT) { clearTimeout(relT); relT = null; }
+        while (sL.length) safe(() => sL.pop()());
+        if (topOv) {
+          safe(() => {
+            if (!hadTop) delete vp.scrollTop;
+            else if (ownTop) Object.defineProperty(vp, 'scrollTop', 'value' in ownTop ? { ...ownTop, value: getTop() } : ownTop);
+          });
+          topOv = false;
         }
-        while (overridden.length) {
-          const it = overridden.pop();
-          try {
-            if (!it.hadOwn) delete vp[it.name];
-            else if (it.prevDesc) Object.defineProperty(vp, it.name, it.prevDesc);
-          } catch {}
+        while (ovs.length) {
+          const it = ovs.pop();
+          safe(() => { if (!it.had) delete vp[it.n]; else if (it.d) Object.defineProperty(vp, it.n, it.d); });
         }
         if (activeShield === handle) activeShield = null;
       };
       handle.release = release;
 
-      try {
-        if (!hadOwnTop || ownTopDesc?.configurable !== false) {
-          Object.defineProperty(vp, 'scrollTop', { configurable: true, enumerable: Boolean(ownTopDesc?.enumerable), get: () => getRawTop(), set: () => {} });
-          topOverridden = true;
+      safe(() => {
+        if (!hadTop || ownTop?.configurable !== false) {
+          Object.defineProperty(vp, 'scrollTop', { configurable: true, enumerable: Boolean(ownTop?.enumerable), get: () => getTop(), set: () => {} });
+          topOv = true;
         }
-      } catch {}
-      for (const name of ['scrollTo', 'scroll', 'scrollBy']) {
-        try {
-          const hadOwn = Object.prototype.hasOwnProperty.call(vp, name);
-          const prevDesc = hadOwn ? Object.getOwnPropertyDescriptor(vp, name) : null;
-          if (!hadOwn || prevDesc?.configurable !== false) {
-            Object.defineProperty(vp, name, { configurable: true, writable: true, enumerable: Boolean(prevDesc?.enumerable), value: () => {} });
-            overridden.push({ name, hadOwn, prevDesc });
+      });
+      for (const n of ['scrollTo', 'scroll', 'scrollBy']) {
+        safe(() => {
+          const had = hasOwn(vp, n), d = had ? Object.getOwnPropertyDescriptor(vp, n) : null;
+          if (!had || d?.configurable !== false) {
+            Object.defineProperty(vp, n, { configurable: true, writable: true, enumerable: Boolean(d?.enumerable), value: () => {} });
+            ovs.push({ n, had, d });
           }
-        } catch {}
+        });
       }
 
-      const addSL = (t, ev, fn, o) => { if (t?.addEventListener) { t.addEventListener(ev, fn, o); sListeners.push(() => t.removeEventListener?.(ev, fn, o)); } };
-      const onWheel = (ev) => { lastDeltaY = Number(ev?.deltaY) || 0; lastUserScrollAtMs = nowFn(); markIntent(420); };
-      addSL(vp, 'wheel', onWheel, { passive: true, capture: true });
-      addSL(doc, 'wheel', onWheel, { passive: true, capture: true });
-      addSL(vp, 'touchstart', () => { lastDeltaY = 0; lastUserScrollAtMs = nowFn(); markIntent(480); }, { passive: true });
-      addSL(vp, 'touchmove', () => { lastDeltaY = 0; lastUserScrollAtMs = nowFn(); markIntent(480); }, { passive: true });
+      const addSL = (t, ev, fn, o) => { if (t?.addEventListener) { t.addEventListener(ev, fn, o); sL.push(() => t.removeEventListener?.(ev, fn, o)); } };
+      const onW = (ev) => { dy = Number(ev?.deltaY) || 0; lastUserScrollAtMs = nowFn(); mark(420); };
+      const onT = () => { dy = 0; lastUserScrollAtMs = nowFn(); mark(480); };
+      addSL(vp, 'wheel', onW, { passive: true, capture: true });
+      addSL(doc, 'wheel', onW, { passive: true, capture: true });
+      addSL(vp, 'touchstart', onT, { passive: true });
+      addSL(vp, 'touchmove', onT, { passive: true });
       addSL(doc, 'pointerdown', (ev) => {
         if (ev?.target?.closest?.('[data-testid="conversation-row-sidebar"]')) { release(); return; }
         const btn = ev?.target?.closest?.('button');
-        if (btn && /scroll.?to.?bottom|滚动到底部|回到最新/i.test(`${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('data-testid') || ''} ${btn.textContent || ''}`)) {
-          release(); return;
-        }
-        if (ev?.target === vp || vp.contains?.(ev?.target)) { dragging = true; markIntent(450); }
+        if (btn && /scroll.?to.?bottom|滚动到底部|回到最新/i.test(`${ga(btn, 'aria-label') || ''} ${ga(btn, 'data-testid') || ''} ${btn.textContent || ''}`)) { release(); return; }
+        if (ev?.target === vp || vp.contains?.(ev?.target)) { drag = true; mark(450); }
       }, true);
-      addSL(doc, 'pointermove', (ev) => { if (dragging && (ev?.buttons === undefined || ev.buttons > 0)) markIntent(350); }, true);
-      addSL(doc, 'pointerup', () => { if (dragging) { dragging = false; markIntent(220); } }, true);
-      addSL(doc, 'pointercancel', () => { dragging = false; }, true);
+      addSL(doc, 'pointermove', (ev) => { if (drag && (ev?.buttons === undefined || ev.buttons > 0)) mark(350); }, true);
+      addSL(doc, 'pointerup', () => { if (drag) { drag = false; mark(220); } }, true);
+      addSL(doc, 'pointercancel', () => { drag = false; }, true);
       addSL(doc, 'keydown', (ev) => {
         if (!ev || !SCROLL_NAV_KEYS.has(ev.key) || isEditableTarget(ev.target)) return;
-        lastDeltaY = ev.key === 'ArrowUp' || ev.key === 'PageUp' || ev.key === 'Home' ? -1 : 1;
-        lastUserScrollAtMs = nowFn();
-        markIntent(380);
+        dy = ev.key === 'ArrowUp' || ev.key === 'PageUp' || ev.key === 'Home' ? -1 : 1;
+        lastUserScrollAtMs = nowFn(); mark(380);
       }, true);
       addSL(vp, 'scroll', () => {
-        if (released || destroyed) return;
-        const curTop = getRawTop();
-        if ((!isIntent() || (lastDeltaY < 0 && curTop - pinnedTop > 260)) && Math.abs(curTop - pinnedTop) > 1) {
-          setRawTop(pinnedTop);
-          return;
-        }
-        pinnedTop = curTop;
-        if (isIntent() && lastDeltaY > 0 && (Number(vp.scrollHeight) || 0) - (Number(vp.clientHeight) || 0) - curTop <= 24) release();
+        if (rel || destroyed) return;
+        const cur = getTop();
+        if ((!isIntent() || (dy < 0 && cur - pinned > 260)) && Math.abs(cur - pinned) > 1) { setTop(pinned); return; }
+        pinned = cur;
+        if (isIntent() && dy > 0 && (Number(vp.scrollHeight) || 0) - (Number(vp.clientHeight) || 0) - cur <= 24) release();
       }, false);
 
-      const scheduleCheck = (ms) => {
-        if (released || destroyed) return;
-        relTimer = setTimeout(() => {
-          relTimer = null;
-          if (released || destroyed || vp.isConnected === false) { release(); return; }
+      const sched = (ms) => {
+        if (rel || destroyed) return;
+        relT = setTimeout(() => {
+          relT = null;
+          if (rel || destroyed || vp.isConnected === false) { release(); return; }
           const curCid = detectCascadeId();
           if (startCid !== 'default-session' && curCid !== 'default-session' && curCid !== startCid) { release(); return; }
-          const elapsed = nowFn() - startedAt;
-          const stNow = isStreaming();
-          if (stNow) sawStream = true;
-          if (elapsed < maxMs && stNow) { scheduleCheck(Math.min(600, maxMs - elapsed)); return; }
-          if (sawStream && elapsed < maxMs) { sawStream = false; scheduleCheck(Math.min(900, maxMs - elapsed)); return; }
+          const el = nowFn() - t0, st = isStreaming();
+          if (st) sawSt = true;
+          if (el < maxMs && st) { sched(Math.min(600, maxMs - el)); return; }
+          if (sawSt && el < maxMs) { sawSt = false; sched(Math.min(900, maxMs - el)); return; }
           release();
         }, ms);
-        relTimer?.unref?.();
+        relT?.unref?.();
       };
-      scheduleCheck(shieldMs);
+      sched(shieldMs);
       activeShield = handle;
       return handle;
     };
@@ -350,40 +311,35 @@
           ed.value = text;
           ed.dispatchEvent?.(new (win.Event || Event)('input', { bubbles: true }));
         } else {
-          try {
+          safe(() => {
             const sel = win?.getSelection?.() || doc?.getSelection?.();
             if (sel?.removeAllRanges && doc?.createRange) {
               const r = doc.createRange();
-              r.selectNodeContents(ed);
-              r.collapse(false);
-              sel.removeAllRanges();
-              sel.addRange(r);
+              r.selectNodeContents(ed); r.collapse(false);
+              sel.removeAllRanges(); sel.addRange(r);
             }
-          } catch {}
+          });
           if (!(typeof doc.execCommand === 'function' && doc.execCommand('insertText', false, text))) {
             ed.textContent = text;
             ed.dispatchEvent?.(new (win.Event || Event)('input', { bubbles: true }));
           }
         }
         return { ok: true, editor: ed };
-      } catch {
-        return { ok: false, reason: 'insert-failed' };
-      }
+      } catch { return { ok: false, reason: 'insert-failed' }; }
     };
 
     const findSlashCompactTarget = () => {
-      const opts = Array.from(doc?.querySelectorAll?.('[id^="typeahead-item-"][role="option"], [role="option"], [data-testid*="command-item"]') || []);
-      for (const el of opts) {
-        if (!el || el.getAttribute?.('aria-disabled') === 'true' || el.querySelector?.('[data-testid="menu-category-row"], [aria-disabled="true"]')) continue;
-        const id = String(el.getAttribute?.('id') || ''), tid = String(el.getAttribute?.('data-testid') || '').toLowerCase();
+      for (const el of qa(doc, '[id^="typeahead-item-"][role="option"], [role="option"], [data-testid*="command-item"]')) {
+        if (!el || ga(el, 'aria-disabled') === 'true' || q(el, '[data-testid="menu-category-row"], [aria-disabled="true"]')) continue;
+        const id = String(ga(el, 'id') || ''), tid = String(ga(el, 'data-testid') || '').toLowerCase();
         if (!(id.startsWith('typeahead-item-') || tid.includes('command-item') || el.closest?.('[role="listbox"], [data-testid*="slash"], [data-testid*="typeahead"]'))) continue;
-        const lbl = el.querySelector?.('[data-testid="menu-option-label"]');
+        const lbl = q(el, '[data-testid="menu-option-label"]');
         if (lbl) {
           const lv = String(lbl.textContent || '').trim().toLowerCase();
           if (lv === 'compact' || lv === '/compact') return { opt: el, clickTarget: lbl };
           continue;
         }
-        if (/(?:^|\s)\/compact(?:\s|$)|^compact(?:\s|$)/.test(String(el.textContent || el.getAttribute?.('data-value') || '').trim().toLowerCase())) {
+        if (/(?:^|\s)\/compact(?:\s|$)|^compact(?:\s|$)/.test(String(el.textContent || ga(el, 'data-value') || '').trim().toLowerCase())) {
           return { opt: el, clickTarget: el };
         }
       }
@@ -391,24 +347,18 @@
     };
 
     const clickSendBtn = (ed) => {
-      const sels = ['[data-testid="input-send-button"]', '[data-testid="send-button"]', 'button[aria-label*="Send" i]', 'button[type="submit"]'];
-      const inSide = (n) => Boolean(n?.closest?.('[data-side-panel-focus-scope="true"], [data-testid="side-question-panel"]'));
-      const box = ed?.closest?.('[data-testid="agent-input-box"], .surface-composer-card') || null;
-      for (const sc of [box, doc].filter(Boolean)) {
-        for (const sel of sels) {
-          const btn = Array.from(sc.querySelectorAll?.(sel) || []).find(
-            (b) => b && !inSide(b) && !b.disabled && !b.hasAttribute?.('disabled') && b.getAttribute?.('aria-disabled') !== 'true' && typeof b.click === 'function'
-          );
-          if (btn) { btn.click(); return true; }
-        }
+      const box = ed?.closest?.('[data-testid="agent-input-box"], .surface-composer-card') || ed?.closest?.('form') || null;
+      if (!box) return false;
+      for (const sel of ['[data-testid="input-send-button"]', '[data-testid="send-button"]', 'button[aria-label*="Send" i]', 'button[type="submit"]']) {
+        const btn = qa(box, sel).find(isClickable);
+        if (btn) { btn.click(); return true; }
       }
       return false;
     };
 
     const scheduleSlash = (fn, ms) => {
       const t = setTimeout(() => { slashTimers.delete(t); if (!destroyed) fn(); }, ms);
-      t?.unref?.();
-      slashTimers.add(t);
+      t?.unref?.(); slashTimers.add(t);
     };
 
     const triggerSilentCompact = () => {
@@ -417,10 +367,8 @@
       const inEd = Boolean(prevAct && edPrev && (prevAct === edPrev || edPrev.contains?.(prevAct)));
       const restoreFocus = (ed) => {
         if (inEd) return;
-        try { ed?.blur?.(); } catch {}
-        if (prevAct && prevAct !== doc?.body && prevAct !== doc?.documentElement && prevAct.isConnected !== false) {
-          try { prevAct.focus?.({ preventScroll: true }); } catch {}
-        }
+        safe(() => ed?.blur?.());
+        if (prevAct && prevAct !== doc?.body && prevAct !== doc?.documentElement && prevAct.isConnected !== false) safe(() => prevAct.focus?.({ preventScroll: true }));
       };
       const shield = engageScrollShield(), wr = writeComposer(COMPACT_CMD, { allowEmptyOnly: true });
       if (!wr.ok) { shield.release(); return wr; }
@@ -432,18 +380,30 @@
         restoreFocus(wr.editor);
         return { ok: true, submitted: true };
       }
-      const isLex = Boolean(wr.editor?.getAttribute?.('data-lexical-editor') === 'true' || wr.editor?.getAttribute?.('contenteditable') === 'true');
-      if (!isLex) { clickSendBtn(wr.editor); restoreFocus(wr.editor); return { ok: true, submitted: true }; }
-      const pollMs = Number.isFinite(Number(options.slashPollMs)) ? Math.max(5, Number(options.slashPollMs)) : 45;
-      const delayMs = Number.isFinite(Number(options.slashSubmitDelayMs)) ? Math.max(0, Number(options.slashSubmitDelayMs)) : 50;
+      const isLex = Boolean(ga(wr.editor, 'data-lexical-editor') === 'true' || ga(wr.editor, 'contenteditable') === 'true');
+      if (!isLex) {
+        const sent = clickSendBtn(wr.editor);
+        restoreFocus(wr.editor);
+        if (!sent) { shield.release(); return { ok: false, reason: 'no-send-btn' }; }
+        return { ok: true, submitted: true };
+      }
+      const pollMs = numOpt(options.slashPollMs, 5, 45), delayMs = numOpt(options.slashSubmitDelayMs, 0, 50);
       const sameSess = () => !destroyed && wr.editor?.isConnected !== false && !(startCid !== 'default-session' && detectCascadeId() !== 'default-session' && detectCascadeId() !== startCid);
       const pick = (t) => {
-        try { t.clickTarget.click(); } catch {}
-        const fin = () => { if (!sameSess()) { shield.release(); return; } clickSendBtn(wr.editor); restoreFocus(wr.editor); };
-        if (delayMs === 0) fin(); else scheduleSlash(fin, delayMs);
+        safe(() => t.clickTarget.click());
+        const fin = () => {
+          if (!sameSess()) { shield.release(); return false; }
+          const sent = clickSendBtn(wr.editor);
+          restoreFocus(wr.editor);
+          if (!sent) shield.release();
+          return sent;
+        };
+        if (delayMs === 0) return fin();
+        scheduleSlash(fin, delayMs);
+        return true;
       };
       const imm = findSlashCompactTarget();
-      if (imm) { pick(imm); return { ok: true, submitted: true }; }
+      if (imm) return pick(imm) ? { ok: true, submitted: true } : { ok: false, reason: 'no-send-btn' };
       let tries = 0;
       const poll = () => {
         if (!sameSess()) { shield.release(); return; }
@@ -457,8 +417,8 @@
 
     const buildCleanBrief = (focusText = '') => {
       const idx = resolveLocaleIdx(cfg.lang, doc, win), cv = findConvView() || doc;
-      const uNodes = Array.from(cv?.querySelectorAll?.('[data-testid="user-message-bubble"]') || []);
-      const aNodes = Array.from(cv?.querySelectorAll?.('[data-testid="planner-response-text"], [data-testid="agent-response"]') || []);
+      const uNodes = qa(cv, '[data-testid="user-message-bubble"]');
+      const aNodes = qa(cv, '[data-testid="planner-response-text"], [data-testid="agent-response"]');
       const g = redactText(uNodes[0]?.textContent || '').slice(0, 260);
       const lu = uNodes.length > 1 ? redactText(uNodes[uNodes.length - 1]?.textContent || '').slice(0, 220) : '';
       const la = redactText(aNodes[aNodes.length - 1]?.textContent || '').slice(0, 380);
@@ -471,69 +431,72 @@
       return lines.join('\n').slice(0, 1200);
     };
 
-    const findSameProjectNewLink = () => {
-      try {
-        const pm = /[?&]project=([^&#]+)/.exec(String(win?.location?.search || '')), pid = pm ? decodeURIComponent(pm[1]) : '';
-        const links = Array.from(doc?.querySelectorAll?.('a[href]') || []);
-        if (pid) {
-          const ex = links.find((a) => { const h = String(a.getAttribute?.('href') || ''); return h === `/?project=${pid}` || h.endsWith(`/?project=${pid}`); });
-          if (ex) return ex;
-        }
-        return links.find((a) => String(a.getAttribute?.('href') || '') === '/') || null;
-      } catch { return null; }
-    };
+    const findNewConvTrigger = () => safe(() => {
+      const pm = /[?&]project=([^&#]+)/.exec(String(win?.location?.search || '')), pid = pm ? decodeURIComponent(pm[1]) : '';
+      const links = qa(doc, 'a[href]').filter(isClickable);
+      if (pid) {
+        const ex = links.find((a) => { const h = String(ga(a, 'href') || ''); return h === `/?project=${pid}` || h.endsWith(`/?project=${pid}`); });
+        if (ex) return ex;
+      }
+      for (const sel of ['[data-testid="new-conversation-button"]', '[data-testid="app-icon-new-conversation-button"]']) {
+        const hit = qa(doc, sel).find(isClickable);
+        if (hit) return hit;
+      }
+      const ariaHit = qa(doc, 'button[aria-label]').find((b) => isClickable(b) && /new\s+(?:conversation|chat)/i.test(String(ga(b, 'aria-label') || '')));
+      if (ariaHit) return ariaHit;
+      return links.find((a) => String(ga(a, 'href') || '') === '/') || null;
+    }) || null;
 
     const consumePendingBrief = () => {
       if (!storage || destroyed) return false;
-      try {
+      return Boolean(safe(() => {
         const raw = storage.getItem(PENDING_CLEAR_KEY);
         if (!raw) return false;
         const p = JSON.parse(raw);
         if (!p?.prompt || nowFn() - Number(p.at || 0) > 30000) { storage.removeItem(PENDING_CLEAR_KEY); return false; }
-        if (p.fromCid && p.fromCid !== 'default-session' && detectCascadeId() === p.fromCid) return false;
+        const curCid = detectCascadeId();
+        if (p.fromCid && p.fromCid !== 'default-session' && curCid === p.fromCid) return false;
+        if (p.hadBubbles && curCid === 'default-session' && countConvBubbles() > 0) return false;
         if (!findComposer() || readDraft().length > 0) return false;
         if (writeComposer(p.prompt, { allowEmptyOnly: true }).ok) { storage.removeItem(PENDING_CLEAR_KEY); return true; }
-      } catch {}
-      return false;
+        return false;
+      }));
     };
 
     const triggerCleanRestart = ({ mode = 'keep', focus = '' } = {}) => {
       if (destroyed || !cfg.enabled) return { ok: false };
-      const fromCid = detectCascadeId(), prompt = mode === 'blank' ? '' : buildCleanBrief(focus);
-      if (prompt && storage) { try { storage.setItem(PENDING_CLEAR_KEY, JSON.stringify({ fromCid, prompt, at: nowFn() })); } catch {} }
-      if (typeof options.onNavigateNewConversation === 'function') options.onNavigateNewConversation({ fromCid, mode, prompt });
+      const fromCid = detectCascadeId(), hadBubbles = countConvBubbles() > 0;
+      const prompt = mode === 'blank' ? '' : buildCleanBrief(focus);
+      if (prompt && storage) safe(() => storage.setItem(PENDING_CLEAR_KEY, JSON.stringify({ fromCid, hadBubbles, prompt, at: nowFn() })));
+      if (typeof options.onNavigateNewConversation === 'function') options.onNavigateNewConversation({ fromCid, hadBubbles, mode, prompt });
       else {
-        const link = findSameProjectNewLink();
-        if (link?.click) link.click(); else return { ok: false, reason: 'no-new-conv-link', prompt };
+        const trg = findNewConvTrigger();
+        if (trg?.click) trg.click(); else return { ok: false, reason: 'no-new-conv-link', prompt };
       }
       if (prompt) {
         if (clearFillTimer) clearTimeout(clearFillTimer);
         let tries = 0;
-        const retry = () => { clearFillTimer = null; if (!destroyed && !consumePendingBrief() && ++tries < 12) { clearFillTimer = setTimeout(retry, 350); clearFillTimer?.unref?.(); } };
-        clearFillTimer = setTimeout(retry, 400); clearFillTimer?.unref?.();
+        const retryMs = numOpt(options.clearRetryMs, 10, 350);
+        const retry = () => { clearFillTimer = null; if (!destroyed && !consumePendingBrief() && ++tries < 12) { clearFillTimer = setTimeout(retry, retryMs); clearFillTimer?.unref?.(); } };
+        clearFillTimer = setTimeout(retry, numOpt(options.clearInitialDelayMs, 10, 400)); clearFillTimer?.unref?.();
       }
       return { ok: true, mode, prompt };
     };
 
-    const detachCardSection = () => {
-      try { cardSectionEl?.remove?.(); } catch {}
-      try { cardStyleEl?.remove?.(); } catch {}
-      cardSectionEl = cardStyleEl = activeCardRoot = null;
-    };
+    const detachCardSection = () => { safe(() => cardSectionEl?.remove?.()); safe(() => cardStyleEl?.remove?.()); cardSectionEl = cardStyleEl = activeCardRoot = null; };
 
     const persistThreshold = (nextVal) => {
-      const norm = normalizeThreshold(nextVal);
+      const norm = normTh(nextVal);
       cfg.threshold = norm;
-      try { win?.__agPrismSetting?.('compactThreshold', norm); } catch {}
-      try { const st = (win?.__agPrism || G?.__agPrism)?.getState?.(); if (st?.cfg) st.cfg.compactThreshold = norm; } catch {}
+      safe(() => win?.__agPrismSetting?.(JSON.stringify({ key: 'compactThreshold', value: norm })));
+      safe(() => { const st = (win?.__agPrism || G?.__agPrism)?.getState?.(); if (st?.cfg) st.cfg.compactThreshold = norm; });
       renderCardSection();
       void evaluateNow();
     };
 
     const renderCardSection = () => {
       if (destroyed || !cfg.enabled || !doc) { detachCardSection(); return false; }
-      const host = doc.getElementById?.('ag-prism-pulse-bar') || doc.querySelector?.('[data-ag-prism-pulse-bar="true"], #ag-pulse-status-bar, [data-ag-pulse-bar="true"]');
-      const sr = host?.shadowRoot || null, card = sr?.getElementById?.('context-card') || sr?.querySelector?.('#context-card') || null;
+      const sr = getPulseHost()?.shadowRoot || null, card = sr?.getElementById?.('context-card') || q(sr, '#context-card');
       if (!sr || !card) return false;
       const idx = resolveLocaleIdx(cfg.lang, doc, win);
       if (activeCardRoot !== sr || !cardStyleEl || cardStyleEl.isConnected === false) {
@@ -544,29 +507,29 @@
       }
       if (!cardSectionEl || cardSectionEl.parentNode !== card) {
         const sec = markNoTranslate(doc.createElement('section')), hd = doc.createElement('div'), lbl = doc.createElement('span'), clrBtn = doc.createElement('button'), seg = doc.createElement('div');
-        sec.className = 'ag-pcg-sec'; sec.setAttribute('data-testid', 'ag-prism-context-guard-sec');
+        sec.className = 'ag-pcg-sec'; sa(sec, 'data-testid', 'ag-prism-context-guard-sec');
         hd.className = 'ag-pcg-hd'; lbl.className = 'ag-pcg-lbl';
-        clrBtn.type = 'button'; clrBtn.className = 'ag-pcg-clr'; clrBtn.setAttribute('data-ag-pcg-act', 'clear');
+        clrBtn.type = 'button'; clrBtn.className = 'ag-pcg-clr'; sa(clrBtn, 'data-ag-pcg-act', 'clear');
         clrBtn.addEventListener('click', (ev) => { ev?.preventDefault?.(); ev?.stopPropagation?.(); triggerCleanRestart({ mode: 'keep' }); });
         hd.appendChild(lbl); hd.appendChild(clrBtn); seg.className = 'ag-pcg-seg';
         for (const val of THRESHOLDS) {
           const b = doc.createElement('button');
-          b.type = 'button'; b.className = 'ag-pcg-btn'; b.setAttribute('data-ag-pcg-th', val);
+          b.type = 'button'; b.className = 'ag-pcg-btn'; sa(b, 'data-ag-pcg-th', val);
           b.addEventListener('click', (ev) => { ev?.preventDefault?.(); ev?.stopPropagation?.(); persistThreshold(val); });
           seg.appendChild(b);
         }
         sec.appendChild(hd); sec.appendChild(seg);
-        const note = sr.getElementById?.('context-note') || sr.querySelector?.('#context-note');
+        const note = sr.getElementById?.('context-note') || q(sr, '#context-note');
         if (note && note.parentNode === card) card.insertBefore(sec, note); else card.appendChild(sec);
         cardSectionEl = sec;
       }
-      const lblEl = cardSectionEl.querySelector?.('.ag-pcg-lbl'), clrEl = cardSectionEl.querySelector?.('.ag-pcg-clr');
+      const lblEl = q(cardSectionEl, '.ag-pcg-lbl'), clrEl = q(cardSectionEl, '.ag-pcg-clr');
       if (lblEl) { lblEl.textContent = tCopy('title', idx); lblEl.title = tCopy('titleTip', idx); }
       if (clrEl) { clrEl.textContent = tCopy('clearBtn', idx); clrEl.title = tCopy('clearTip', idx); }
-      for (const b of cardSectionEl.querySelectorAll?.('button[data-ag-pcg-th]') || []) {
-        const v = b.getAttribute('data-ag-pcg-th');
+      for (const b of qa(cardSectionEl, 'button[data-ag-pcg-th]')) {
+        const v = ga(b, 'data-ag-pcg-th');
         b.textContent = v === 'off' ? tCopy('off', idx) : `${v}%`;
-        b.setAttribute('aria-pressed', String(cfg.threshold === v));
+        sa(b, 'aria-pressed', String(cfg.threshold === v));
       }
       return true;
     };
@@ -591,8 +554,7 @@
           }
         } catch {}
       }
-      const host = doc?.getElementById?.('ag-prism-pulse-bar') || doc?.querySelector?.('[data-ag-prism-pulse-bar="true"], #ag-pulse-status-bar');
-      const pm = /(\d+(?:\.\d+)?)\s*%/.exec(host?.shadowRoot?.getElementById?.('context-percent')?.textContent || '');
+      const pm = /(\d+(?:\.\d+)?)\s*%/.exec(getPulseHost()?.shadowRoot?.getElementById?.('context-percent')?.textContent || '');
       return pm ? { cascadeId: cid, usedPct: Math.round(Number(pm[1])), compactedCount: 0, streaming, draft } : null;
     };
 
@@ -600,35 +562,27 @@
 
     const evaluateNow = async () => {
       if (destroyed || !cfg.enabled || isHibernated()) return lastSnapshot;
-      renderCardSection();
-      consumePendingBrief();
-      const snap = await sampleSnapshot();
-      const prevCid = lastSnapshot?.cascadeId || '';
+      renderCardSection(); consumePendingBrief();
+      const snap = await sampleSnapshot(), prevCid = lastSnapshot?.cascadeId || '';
       lastSnapshot = snap;
       if (activeShield && prevCid && snap?.cascadeId && snap.cascadeId !== prevCid) releaseShield();
       if (!snap || cfg.threshold === 'off') { stopSilent(); return snap; }
 
-      const th = Number(cfg.threshold), sess = getSess(snap.cascadeId);
-      const isLow = snap.usedPct <= th - 10;
+      const th = Number(cfg.threshold), sess = getSess(snap.cascadeId), isLow = snap.usedPct <= th - 10;
       sess.lowDropStreak = isLow ? sess.lowDropStreak + 1 : 0;
       if (snap.compactedCount > sess.lastCompactedCount || (isLow && sess.lowDropStreak >= 2)) {
         sess.lastCompactedCount = Math.max(sess.lastCompactedCount, snap.compactedCount);
-        sess.autoSentAtPct = null;
-        sess.lowDropStreak = 0;
-        canceledSessions.delete(snap.cascadeId);
+        sess.autoSentAtPct = null; sess.lowDropStreak = 0; canceledSessions.delete(snap.cascadeId);
       }
-
       const inCooldown = Boolean(sess.lastAutoSentAtMs && nowFn() - sess.lastAutoSentAtMs < AUTO_SEND_COOLDOWN_MS);
       if (snap.streaming || snap.draft || snap.usedPct < th || sess.autoSentAtPct !== null || inCooldown || canceledSessions.has(snap.cascadeId)) {
-        stopSilent();
-        return snap;
+        stopSilent(); return snap;
       }
       if (silentTimer) return snap;
 
-      const delayMs = Number.isFinite(Number(options.silentIdleDelayMs)) ? Math.max(0, Number(options.silentIdleDelayMs)) : 450;
-      const settleMs = Number.isFinite(Number(options.scrollSettleMs)) ? Math.max(0, Number(options.scrollSettleMs)) : (options.silentIdleDelayMs === 0 ? 0 : 800);
+      const delayMs = numOpt(options.silentIdleDelayMs, 0, 450);
+      const settleMs = numOpt(options.scrollSettleMs, 0, options.silentIdleDelayMs === 0 ? 0 : 800);
       const targetCid = snap.cascadeId;
-
       const fire = () => {
         silentTimer = null;
         if (destroyed || !cfg.enabled || isHibernated() || isStreaming()) return;
@@ -676,6 +630,20 @@
       }
     }, true);
 
+    const unsubDomBus = () => { if (domBusUnsub) { safe(domBusUnsub); domBusUnsub = null; } };
+    const subDomBus = () => {
+      if (destroyed || !cfg.enabled || options.autoObserve === false || domBusUnsub) return;
+      const bus = win?.__agPrismDomBus || G?.__agPrismDomBus || win?.__agDomBus || G?.__agDomBus;
+      if (!bus || typeof bus.subscribe !== 'function') return;
+      domBusUnsub = bus.subscribe('context-guard', () => {
+        if (!destroyed && cfg.enabled && !isHibernated()) renderCardSection();
+      }, {
+        doc, win, priority: 'low', throttleMs: 120,
+        observeOptions: { childList: true, subtree: true },
+        filter: (m) => !destroyed && cfg.enabled && !isHibernated() && m?.type === 'childList' && !(cardSectionEl && cardSectionEl.isConnected !== false),
+      });
+    };
+
     const stopPoll = () => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } };
     const startPoll = () => {
       stopPoll();
@@ -683,7 +651,7 @@
       pollTimer = setInterval(() => {
         if (destroyed || !cfg.enabled || isHibernated()) { stopPoll(); stopSilent(); return; }
         void evaluateNow();
-      }, Math.max(500, Number(options.pollIntervalMs) || 3000));
+      }, numOpt(options.pollIntervalMs, 500, 3000));
       pollTimer?.unref?.();
     };
 
@@ -691,24 +659,13 @@
     addL(win, 'focus', () => { blurred = false; void evaluateNow(); startPoll(); });
     addL(doc, 'visibilitychange', () => { if (doc?.hidden) { stopPoll(); stopSilent(); } else { blurred = false; void evaluateNow(); startPoll(); } });
 
-    if (options.autoObserve !== false && typeof win?.MutationObserver === 'function' && doc?.body) {
-      let queued = false;
-      cardObserver = new win.MutationObserver(() => {
-        if (destroyed || !cfg.enabled || isHibernated() || queued) return;
-        queued = true;
-        setTimeout(() => { queued = false; if (!destroyed && cfg.enabled && !isHibernated()) renderCardSection(); }, 120);
-      });
-      try { cardObserver.observe(doc.body, { childList: true, subtree: true }); } catch {}
-    }
-
     const sync = (next = {}) => {
       if (destroyed) return;
       if (next.enabled !== undefined) cfg.enabled = Boolean(next.enabled);
-      if (next.compactThreshold !== undefined) cfg.threshold = normalizeThreshold(next.compactThreshold);
+      if (next.compactThreshold !== undefined) cfg.threshold = normTh(next.compactThreshold);
       if (next.lang !== undefined) cfg.lang = String(next.lang || 'auto');
-      if (!cfg.enabled) { stopPoll(); stopSilent(); releaseShield(); detachCardSection(); return; }
-      renderCardSection();
-      startPoll();
+      if (!cfg.enabled) { stopPoll(); stopSilent(); releaseShield(); detachCardSection(); unsubDomBus(); return; }
+      renderCardSection(); subDomBus(); startPoll();
       if (options.autoPoll !== false) void evaluateNow();
     };
 
@@ -717,25 +674,24 @@
       destroyed = true;
       stopPoll(); stopSilent();
       if (clearFillTimer) { clearTimeout(clearFillTimer); clearFillTimer = null; }
-      for (const t of slashTimers) { try { clearTimeout(t); } catch {} }
+      for (const t of slashTimers) safe(() => clearTimeout(t));
       slashTimers.clear();
-      releaseShield(); detachCardSection();
-      try { cardObserver?.disconnect?.(); } catch {}
-      cardObserver = null;
-      while (listeners.length) { try { listeners.pop()(); } catch {} }
+      releaseShield(); detachCardSection(); unsubDomBus();
+      while (listeners.length) safe(() => listeners.pop()());
       sessionState.clear(); canceledSessions.clear();
-      try { if (win && win[OWNER_KEY] === OWNER_TAG) delete win[OWNER_KEY]; } catch {}
+      safe(() => { if (win && win[OWNER_KEY] === OWNER_TAG) delete win[OWNER_KEY]; });
     };
 
     const getDebugState = () => ({
       destroyed, enabled: cfg.enabled, threshold: cfg.threshold, lang: cfg.lang,
       cardMounted: Boolean(cardSectionEl && cardSectionEl.isConnected !== false),
+      domBusSubscribed: Boolean(domBusUnsub),
       silentPending: Boolean(silentTimer),
       scrollShieldActive: Boolean(activeShield?.active),
       lastSnapshot: lastSnapshot ? { ...lastSnapshot } : null,
     });
 
-    if (cfg.enabled) { renderCardSection(); startPoll(); if (options.autoPoll !== false) void evaluateNow(); }
+    if (cfg.enabled) { renderCardSection(); subDomBus(); startPoll(); if (options.autoPoll !== false) void evaluateNow(); }
     return { sync, evaluateNow, triggerSilentCompact, triggerCleanRestart, renderCardSection, getDebugState, destroy };
   }
 

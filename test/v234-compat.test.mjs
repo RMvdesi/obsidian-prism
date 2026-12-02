@@ -449,6 +449,9 @@ test('v2.34.0 follow-up fixes: usage-core stepCount/hours, renderer-proxy 120s d
   assert.equal(processScans, 1);
   nowMs += 70_000;
   await client.discover();
+  assert.equal(processScans, 1);
+  nowMs += 800_000;
+  await client.discover();
   assert.equal(processScans, 2);
   client.dispose();
 
@@ -600,6 +603,13 @@ test('v2.34.0 renderer-proxy perf: WeakRef LS cache, stale fallback rescan, in-f
   assert.equal(r3.ok, true);
   assert.equal(r3.data.userStatus.email, 'rebound@example.com');
   assert.ok(fiberVisits > visitsAfterFirst, 'Failed cached LS call must fall back to Fiber rescan');
+
+  const forced = [];
+  ls2.retrieveUserQuotaSummary = async body => { forced.push(body.forceRefresh); throw Error('stale'); };
+  ls1.retrieveUserQuotaSummary = async body => { forced.push(body.forceRefresh); return {}; };
+  mountedLs = ls1;
+  assert.equal((await vm.runInContext(buildRendererRpcExpression('RetrieveUserQuotaSummary', { forceRefresh: true }), sandbox)).ok, true);
+  assert.deepEqual(forced, [true, undefined]);
 
   let nowMs = 2_000_000;
   let trajCalls = 0;
@@ -1912,6 +1922,38 @@ test('PR #17 Home Studio Quotas: fallback resilience, telemetry-off veto, no dou
         externalReplacementResolve,
         'Ownership check must not overwrite replacement __agPrismMetricsResolve installed during flight'
       );
+    }
+
+    // An old document's finally must leave the new scope's pending refresh intact.
+    {
+      const { doc, storage } = makeQuotaDom();
+      globalThis.document = doc;
+      globalThis.localStorage = storage;
+      const pending = [];
+      globalThis.window = { __agPrismMetricsBridge: { getMetrics: () => new Promise(resolve => pending.push(resolve)) } };
+      const ctl = makeCtl();
+      const tick = () => new Promise(resolve => setImmediate(resolve));
+      const local = ctl.refreshLiveTelemetrySnapshot(true);
+      await tick();
+      globalThis.window.__agPrismScopeKey = 'ssh:host';
+      const rollup = ctl.refreshUsageRollup(true);
+      await tick();
+      assert.equal(pending.length, 2);
+      pending[0]({ quotaContext: 'old', groups: liveGroups });
+      assert.equal(await local, null);
+      const remote = ctl.refreshLiveTelemetrySnapshot(true);
+      await Promise.resolve();
+      assert.equal(pending.length, 2);
+      pending[1]({ quotaContext: 'new', groups: liveGroups });
+      assert.equal((await remote).quotaContext, 'new');
+      await rollup;
+      const switched = ctl.refreshLiveTelemetrySnapshot(true);
+      await tick();
+      pending[2]({ quotaContext: 'next-account', groups: [] });
+      assert.equal(await switched, null);
+      assert.equal(typeof ctl.clearQuota, 'function', 'home-studio-panel must export clearQuota');
+      ctl.clearQuota('explicit-reset');
+      ctl.dispose();
     }
 
     // 2) Healthy external agPulseHost returning valid groups -> adopted directly with 0 fallback calls

@@ -37,9 +37,13 @@ function mkTmp(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
-function runExe(exePath, args, timeoutMs = 20000) {
+function runExe(exePath, args, timeoutMs = 20000, customEnv = null) {
   return new Promise((resolve, reject) => {
-    const child = spawn(exePath, args, { stdio: 'ignore', windowsHide: true });
+    const child = spawn(exePath, args, {
+      stdio: 'ignore',
+      windowsHide: true,
+      env: customEnv || process.env,
+    });
     const timer = setTimeout(() => {
       try { child.kill(); } catch {}
       reject(new Error(`Timeout running ${path.basename(exePath)}`));
@@ -500,10 +504,20 @@ test(
   { skip: process.platform !== 'win32' ? 'Windows-only PE & two-step build verification' : false },
   async () => {
     const tmpDir = mkTmp('prism-twostep-');
+    const watcherExe = path.join(tmpDir, 'step1', 'obsidian-prism-watcher.exe');
+    const installerExe = path.join(tmpDir, 'step2', 'obsidian-prism-installer.exe');
+    const installDir = path.join(tmpDir, 'installed');
+    const cfgDir = path.join(tmpDir, '.gemini', 'config');
+    const pluginDir = path.join(cfgDir, 'plugins', 'obsidian-prism');
+    const testEnv = {
+      ...process.env,
+      APPDATA: path.join(tmpDir, 'appdata'),
+      AG_PRISM_GEMINI_CONFIG_DIR: cfgDir,
+      AG_PRISM_SHORTCUT_DIRS: path.join(tmpDir, 'shortcuts'),
+      PRISM_NO_RELAUNCH_PROMPT: '1',
+    };
+    delete testEnv.AG_CDP_PORT;
     try {
-      const watcherExe = path.join(tmpDir, 'step1', 'obsidian-prism-watcher.exe');
-      const installerExe = path.join(tmpDir, 'step2', 'obsidian-prism-installer.exe');
-
       // Step 1: --watcher-only
       const wRes = buildInstaller({ outputPath: watcherExe, watcherOnly: true });
       assert.equal(wRes.mode, 'watcher-only');
@@ -537,25 +551,28 @@ test(
       assert.equal(pe.i.info, iRes.version);
 
       // Verify installer.exe deploys install-manifest.json and preserves pre-existing custom.css & wallpapers/user.png
-      const installDir = path.join(tmpDir, 'installed');
-      const pluginDir = path.join(tmpDir, 'plugins', 'obsidian-prism');
       fs.mkdirSync(path.join(pluginDir, 'wallpapers'), { recursive: true });
       fs.writeFileSync(path.join(pluginDir, 'custom.css'), '/* win user css */\n', 'utf8');
       fs.writeFileSync(path.join(pluginDir, 'wallpapers', 'user.png'), 'WIN-USER-WP', 'utf8');
       const outJson = path.join(tmpDir, 'install-out.json');
 
-      await runExe(installerExe, [
-        '--silent',
-        '--no-autostart',
-        '--no-kill-legacy',
-        '--no-native-daemon',
-        '--install-dir',
-        installDir,
-        '--plugin-dir',
-        pluginDir,
-        '--out',
-        outJson,
-      ]);
+      await runExe(
+        installerExe,
+        [
+          '--silent',
+          '--no-autostart',
+          '--no-kill-legacy',
+          '--no-native-daemon',
+          '--install-dir',
+          installDir,
+          '--plugin-dir',
+          pluginDir,
+          '--out',
+          outJson,
+        ],
+        25000,
+        testEnv
+      );
 
       const res = JSON.parse(fs.readFileSync(outJson, 'utf8'));
       assert.equal(res.ok, true);
@@ -564,18 +581,39 @@ test(
       assert.equal(fs.existsSync(path.join(pluginDir, 'tools', 'install-plugin.cjs')), true);
       assert.equal(fs.readFileSync(path.join(pluginDir, 'custom.css'), 'utf8'), '/* win user css */\n');
       assert.equal(fs.readFileSync(path.join(pluginDir, 'wallpapers', 'user.png'), 'utf8'), 'WIN-USER-WP');
-
-      // Stop watcher started during install test and wait briefly for Windows handle release
-      const pidFile = path.join(installDir, '.watch.pid');
-      if (fs.existsSync(pidFile)) {
-        const pid = parseInt(fs.readFileSync(pidFile, 'utf8'), 10);
-        if (pid > 0) {
-          try { process.kill(pid); } catch {}
-          await new Promise((r) => setTimeout(r, 200));
-        }
-      }
     } finally {
-      try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {}
+      // Reliably stop the temp installDir watcher via installer --uninstall (StopWatcherInDir matches exact installDir path even before .watch.pid is written, never touching live user watcher)
+      if (fs.existsSync(installerExe) && fs.existsSync(installDir)) {
+        try {
+          await runExe(
+            installerExe,
+            [
+              '--uninstall',
+              '--silent',
+              '--no-autostart',
+              '--install-dir',
+              installDir,
+              '--plugin-dir',
+              pluginDir,
+              '--out',
+              path.join(tmpDir, 'uninstall-cleanup.json'),
+            ],
+            25000,
+            testEnv
+          );
+        } catch {}
+      }
+      try {
+        const pidFile = path.join(installDir, '.watch.pid');
+        if (fs.existsSync(pidFile)) {
+          const pid = parseInt(fs.readFileSync(pidFile, 'utf8'), 10);
+          if (pid > 0) {
+            try { process.kill(pid); } catch {}
+            await new Promise((r) => setTimeout(r, 200));
+          }
+        }
+      } catch {}
+      try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 120 }); } catch {}
     }
   }
 );
@@ -763,6 +801,7 @@ test('DEFAULT_OBSOLETE_PATHS covers retired dead files safely and copyDirRecursi
     'vendor/wallpaper/wallpaper-hud.js',
     'vendor/wallpaper/wallpaper-procedural.js',
     'tools/patch-asar.cjs',
+    'src/channels/inject-runtime-channels.cjs',
   ];
 
   for (const rel of expectedRetired) {
@@ -946,6 +985,76 @@ test('tools/install-plugin.cjs is managed by SYNC_ROOT_FILES and atomic manifest
       computeFileSha256(path.join(ROOT, 'tools', 'install-plugin.cjs')),
       'Deployed tools/install-plugin.cjs SHA-256 must match source repo'
     );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('GAP-2: workbench/app.js, README.en.md, CHANGELOG.md are managed in sync manifest and legacy root CONTRIBUTORS.md is safely purged', async () => {
+  const cdpMod = require(path.join(ROOT, 'cdp.js'));
+
+  // 1) SYNC_ROOT_FILES, collectNativePluginEntries & install-manifest.json include the 3 managed files
+  for (const rel of ['README.en.md', 'CHANGELOG.md', 'workbench/app.js']) {
+    assert.equal(isSafeManagedRelPath(rel), true);
+    assert.equal(isProtectedUserPath(rel, PROTECTED_USER_PATHS), false);
+    assert.equal(shouldExcludeSyncRelPath(rel), false);
+    assert.ok(cdpMod.SYNC_ROOT_FILES.includes(rel), `SYNC_ROOT_FILES must include ${rel}`);
+  }
+  assert.ok(DEFAULT_OBSOLETE_PATHS.includes('CONTRIBUTORS.md'), 'DEFAULT_OBSOLETE_PATHS must include migrated root CONTRIBUTORS.md');
+  assert.equal(isProtectedUserPath('CONTRIBUTORS.md', PROTECTED_USER_PATHS), false);
+  assert.equal(fs.existsSync(path.join(ROOT, 'CONTRIBUTORS.md')), false, 'Root CONTRIBUTORS.md must not exist in active repo');
+  assert.equal(fs.existsSync(path.join(ROOT, 'docs', 'CONTRIBUTORS.md')), true, 'Canonical docs/CONTRIBUTORS.md must remain intact');
+
+  const nativeEntries = collectNativePluginEntries();
+  for (const rel of ['README.en.md', 'CHANGELOG.md', 'workbench/app.js']) {
+    assert.ok(
+      nativeEntries.some((e) => e.name === `native-plugin/${rel}`),
+      `collectNativePluginEntries must include native-plugin/${rel}`
+    );
+  }
+  const wbEntries = nativeEntries.filter((e) => e.name.startsWith('native-plugin/workbench/'));
+  assert.deepEqual(
+    wbEntries.map((e) => e.name),
+    ['native-plugin/workbench/app.js'],
+    'Only managed workbench/app.js should be bundled under workbench/'
+  );
+
+  // 2) installPlugin & copyUpdatedRuntimeFromRepo sync all 3 files, purge stale root CONTRIBUTORS.md, and preserve all protected user assets
+  const tmpDir = mkTmp('prism-gap2-sync-');
+  try {
+    const hostCfgDir = path.join(tmpDir, '.gemini', 'config');
+    const pluginTarget = path.join(hostCfgDir, 'plugins', 'obsidian-prism');
+    fs.mkdirSync(path.join(pluginTarget, 'wallpapers'), { recursive: true });
+    fs.mkdirSync(path.join(pluginTarget, 'backups'), { recursive: true });
+    fs.mkdirSync(path.join(pluginTarget, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(pluginTarget, 'CONTRIBUTORS.md'), '# legacy root contributors\n', 'utf8');
+    fs.writeFileSync(path.join(pluginTarget, 'docs', 'CONTRIBUTORS.md'), '# canonical docs contributors\n', 'utf8');
+    fs.writeFileSync(path.join(pluginTarget, 'config.json'), '{"palette":"warm","keep":true}\n', 'utf8');
+    fs.writeFileSync(path.join(pluginTarget, 'custom.css'), '/* keep custom */\n', 'utf8');
+    fs.writeFileSync(path.join(pluginTarget, 'wallpapers', 'bg.webp'), 'WP-BYTES', 'utf8');
+    fs.writeFileSync(path.join(pluginTarget, 'backups', 'snap.json'), '{"snap":1}\n', 'utf8');
+    fs.writeFileSync(path.join(hostCfgDir, 'obsidian-prism-thought.json'), '{"secret":"keep"}\n', 'utf8');
+
+    const res = await installPluginMod.installPlugin({
+      sourceDir: ROOT,
+      targetDir: pluginTarget,
+      hostConfigDir: hostCfgDir,
+      startDaemon: false,
+      syncShortcuts: false,
+    });
+    assert.equal(res.ok, true);
+    for (const rel of ['README.en.md', 'CHANGELOG.md', 'workbench/app.js']) {
+      const dst = path.join(pluginTarget, ...rel.split('/'));
+      assert.equal(fs.existsSync(dst), true, `installPlugin must deploy ${rel}`);
+      assert.equal(computeFileSha256(dst), computeFileSha256(path.join(ROOT, ...rel.split('/'))));
+    }
+    assert.equal(fs.existsSync(path.join(pluginTarget, 'CONTRIBUTORS.md')), false, 'Legacy root CONTRIBUTORS.md must be purged');
+    assert.equal(fs.readFileSync(path.join(pluginTarget, 'docs', 'CONTRIBUTORS.md'), 'utf8'), '# canonical docs contributors\n');
+    assert.equal(fs.readFileSync(path.join(pluginTarget, 'config.json'), 'utf8'), '{"palette":"warm","keep":true}\n');
+    assert.equal(fs.readFileSync(path.join(pluginTarget, 'custom.css'), 'utf8'), '/* keep custom */\n');
+    assert.equal(fs.readFileSync(path.join(pluginTarget, 'wallpapers', 'bg.webp'), 'utf8'), 'WP-BYTES');
+    assert.equal(fs.readFileSync(path.join(pluginTarget, 'backups', 'snap.json'), 'utf8'), '{"snap":1}\n');
+    assert.equal(fs.readFileSync(path.join(hostCfgDir, 'obsidian-prism-thought.json'), 'utf8'), '{"secret":"keep"}\n');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

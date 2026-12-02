@@ -1639,6 +1639,7 @@ test('security-daemon 24: RetrieveUserQuotaSummary({ forceRefresh: true }) enfor
   let now = 10_000;
   const guard = new QuotaForceRefreshGuard({ cooldownMs: 500, now: () => now });
   assert.equal(guard.cooldownMs, 60_000, 'Cooldown must clamp up to >= 60s');
+  assert.equal(guard.prepare({ forceRefresh: 'true' }).body.forceRefresh, undefined);
   const first = guard.prepare({ forceRefresh: true });
   assert.equal(first.action, 'forward');
   assert.equal(first.body.forceRefresh, true);
@@ -1875,4 +1876,57 @@ test('security-daemon 27: build-common, install-plugin.cjs and copyUpdatedRuntim
   } finally {
     fs.rmSync(dstDir, { recursive: true, force: true });
   }
+});
+
+test('Renderer quota cooldown follows the account and canonical scope across windows and retries', async () => {
+  let now = 100_000;
+  const daemon = new PrismDaemon({ quotaCooldownNow: () => now });
+  const tel = daemon.telemetrySubsystem;
+  const sends = [];
+  function windowEntry(pageId, detectedScopeKey, email) {
+    return { pageId, detectedScopeKey, session: { evaluate: async expr => {
+      if (expr.includes('"method":"GetUserStatus"')) return { ok: true, data: { userStatus: { email } } };
+      sends.push(/"forceRefresh":true/.test(expr));
+      return { ok: true, data: { groups: [] } };
+    } } };
+  }
+  const quota = 'RetrieveUserQuotaSummary';
+  for (const [id, scope, email, calls] of [
+    ['1', 'ssh:HOST', 'a@example.test', 1], ['2', 'ssh:host', 'a@example.test', 1],
+    ['2', 'ssh:host', 'b@example.test', 2], ['3', 'ssh:other', 'b@example.test', 3],
+  ]) {
+    const entry = windowEntry(id, scope, email);
+    const route = { preferredEntry: entry, strictEntry: true };
+    await tel.invokeRendererLsRpc('GetUserStatus', {}, route);
+    const res = await tel.invokeRendererLsRpc(quota, { forceRefresh: true }, route);
+    assert.equal(sends.length, calls);
+    if (id === '2' && calls === 1) assert.equal(res.fetchedAt, 100_000);
+    now += 1000;
+  }
+  assert.deepEqual(sends, [true, true, true]);
+  const sameAccount = windowEntry('4', 'ssh:other', 'b@example.test');
+  const route = { preferredEntry: sameAccount, strictEntry: true };
+  const proxy = new AntigravityClient({
+    quotaGuard: tel._quotaForceRefreshGuard,
+    rendererRpc: (method, body) => tel.invokeRendererLsRpc(method, body, route),
+  });
+  proxy.discover = async () => ({ mode: 'renderer-proxy' });
+  const prepared = tel._quotaForceRefreshGuard.prepare.bind(tel._quotaForceRefreshGuard);
+  let reservations = 0;
+  tel._quotaForceRefreshGuard.prepare = (...args) => { reservations++; return prepared(...args); };
+  try {
+    await proxy.call('GetUserStatus');
+    now += 60_000;
+    await proxy.call(quota, { forceRefresh: true });
+    assert.equal(reservations, 1);
+    assert.equal(sends.pop(), true);
+  } finally { proxy.dispose(); }
+  const client = new AntigravityClient({ rendererRpc: async (_method, body) => {
+    sends.push(body.forceRefresh);
+    if (sends.length === 4) throw new Error('lost renderer');
+    return { groups: [] };
+  } });
+  client.discover = async () => ({ mode: 'renderer-proxy' });
+  try { await client.call(quota, { forceRefresh: true }); } finally { client.dispose(); }
+  assert.deepEqual(sends.slice(3), [true, undefined]);
 });

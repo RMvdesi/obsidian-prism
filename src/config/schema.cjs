@@ -11,6 +11,7 @@ const SIDEBAR_BINDING = '__agPrismSidebarCall';
 const INLINE_DIFF_BINDING = '__agPrismInlineDiffCall';
 const WALLPAPER_BINDING = '__agPrismWallpaperCall';
 const SUGGESTER_BINDING = '__agPrismSuggestCall';
+const PARTITIONS_BINDING = '__agPrismPartitionsCall';
 
 const CANONICAL_LANG_VALUES = Object.freeze(['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']);
 const ON_OFF_VALUES = Object.freeze(['on', 'off']);
@@ -68,12 +69,13 @@ const CONFIG_SCHEMA = Object.freeze({
   compactThreshold: Object.freeze({ type: 'enum', values: Object.freeze(['off', '75', '80', '85', '90']), default: '80' }),
   effortSliderModule: Object.freeze({ type: 'enum', values: AUTO_ON_OFF_VALUES, default: 'auto', coerceBoolToOnOff: true }),
   effortMemory: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', coerceBoolToOnOff: true }),
-  periodicModelPicker: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', coerceBoolToOnOff: true }),
+  periodicModelPicker: Object.freeze({ type: 'enum', values: Object.freeze(['standard', 'keyboard3d', 'off']), default: 'standard', legacyMap: Object.freeze({ on: 'standard', '2d': 'standard', '3d': 'keyboard3d', lowpower: 'standard' }) }),
   thoughtTranslate: Object.freeze({ type: 'enum', values: Object.freeze(['off', 'machine', 'ai']), default: 'off' }),
   thoughtTrigger: Object.freeze({ type: 'enum', values: Object.freeze(['preload', 'expand']), default: 'preload' }),
   homeLayout: Object.freeze({ type: 'enum', values: Object.freeze(['studio', 'classic', 'off']), default: 'studio', aliasPair: 'homeMode', aliasKind: 'string' }),
   homeMode: Object.freeze({ type: 'enum', values: Object.freeze(['studio', 'classic', 'off']), default: 'studio', aliasOf: 'homeLayout' }),
   homeRipple: Object.freeze({ type: 'boolean', default: true, aliasPair: 'ripple', aliasKind: 'boolOnOff' }),
+  homeGlow: Object.freeze({ type: 'boolean', default: true, stringBoolMode: 'notOff' }),
   convRipple: Object.freeze({ type: 'enum', values: Object.freeze(['off', 'subtle', 'medium', 'full']), default: 'off' }),
   ripple: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', aliasOf: 'homeRipple' }),
   composerRestyle: Object.freeze({ type: 'boolean', default: true, aliasPair: 'composer', aliasKind: 'boolOnOff' }),
@@ -86,6 +88,7 @@ const CONFIG_SCHEMA = Object.freeze({
   sidebar: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', aliasOf: 'sidebarRestyle' }),
   sidebarCompact: Object.freeze({ type: 'boolean', default: false, stringBoolMode: 'strictOn' }),
   sidebarNavFold: Object.freeze({ type: 'enum', values: Object.freeze(['off', 'on']), default: 'off', coerceBoolToOnOff: true }),
+  projectPartitions: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'off', coerceBoolToOnOff: true }),
   smoothCaret: Object.freeze({ type: 'boolean', default: true, stringBoolMode: 'notOff' }),
   scrollBottomMotion: Object.freeze({ type: 'enum', values: Object.freeze(['smooth', 'instant']), default: 'smooth' }),
   contextMenu: Object.freeze({ type: 'boolean', default: true, stringBoolMode: 'notOff' }),
@@ -172,9 +175,26 @@ function validateConfigEntry(key, value) {
   return false;
 }
 
+const _autoPerfModeConfigs = new WeakSet();
+
+function isPerformanceModeExplicit(rawConfig) {
+  if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) return false;
+  if (!Object.prototype.hasOwnProperty.call(rawConfig, 'performanceMode')) return false;
+  const raw = rawConfig.performanceMode;
+  if (typeof raw !== 'string') return false;
+  const norm = raw.trim().toLowerCase();
+  return norm === 'performance' || norm === 'eco' || norm === 'balanced' || norm === 'quality';
+}
+
+function wasPerformanceModeAuto(config) {
+  return Boolean(config && typeof config === 'object' && _autoPerfModeConfigs.has(config));
+}
+
 function reconcileConfigAliases(raw) {
   const out = raw && typeof raw === 'object' ? { ...raw } : {};
   const has = (k) => Object.prototype.hasOwnProperty.call(out, k);
+  const rawPerfAuto =
+    has('performanceMode') && typeof out.performanceMode === 'string' && out.performanceMode.trim().toLowerCase() === 'auto';
 
   for (const [primary, alias] of STRING_ALIAS_PAIRS) {
     if (has(primary)) {
@@ -192,13 +212,15 @@ function reconcileConfigAliases(raw) {
     }
   }
 
+  const isFalseLike = (v) =>
+    v === false || (typeof v === 'string' && /^(?:off|false)$/i.test(v.trim()));
   for (const [boolKey, onOffKey] of BOOL_ON_OFF_ALIAS_PAIRS) {
     if (has(boolKey)) {
-      const on = out[boolKey] !== false && out[boolKey] !== 'off';
+      const on = !isFalseLike(out[boolKey]);
       out[boolKey] = on;
       out[onOffKey] = on ? 'on' : 'off';
     } else if (has(onOffKey)) {
-      const on = out[onOffKey] !== 'off' && out[onOffKey] !== false;
+      const on = !isFalseLike(out[onOffKey]);
       out[boolKey] = on;
       out[onOffKey] = on ? 'on' : 'off';
     }
@@ -215,6 +237,24 @@ function reconcileConfigAliases(raw) {
       if (lowCr === 'true' || lowCr === 'on') out.convRipple = 'medium';
       else if (lowCr === 'false' || lowCr === 'off') out.convRipple = 'off';
       else if (lowCr === 'subtle' || lowCr === 'medium' || lowCr === 'full') out.convRipple = lowCr;
+    }
+  }
+
+  if (has('periodicModelPicker')) {
+    const rawPp = out.periodicModelPicker;
+    if (rawPp === true) {
+      out.periodicModelPicker = 'standard';
+    } else if (rawPp === false) {
+      out.periodicModelPicker = 'off';
+    } else if (typeof rawPp === 'string') {
+      const lowPp = rawPp.trim().toLowerCase();
+      if (lowPp === 'true' || lowPp === 'on' || lowPp === '2d' || lowPp === 'lowpower' || lowPp === 'standard') {
+        out.periodicModelPicker = 'standard';
+      } else if (lowPp === '3d' || lowPp === 'keyboard3d') {
+        out.periodicModelPicker = 'keyboard3d';
+      } else if (lowPp === 'false' || lowPp === 'off') {
+        out.periodicModelPicker = 'off';
+      }
     }
   }
 
@@ -251,6 +291,7 @@ function reconcileConfigAliases(raw) {
     }
   }
 
+  if (rawPerfAuto) _autoPerfModeConfigs.add(out);
   return out;
 }
 
@@ -264,10 +305,13 @@ module.exports = {
   INLINE_DIFF_BINDING,
   WALLPAPER_BINDING,
   SUGGESTER_BINDING,
+  PARTITIONS_BINDING,
   CONFIG_SCHEMA,
   DEFAULT_CONFIG,
   VALIDATORS,
   normalizeMascotConfigValue,
   validateConfigEntry,
+  isPerformanceModeExplicit,
+  wasPerformanceModeAuto,
   reconcileConfigAliases,
 };

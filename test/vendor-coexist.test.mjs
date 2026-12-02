@@ -294,14 +294,15 @@ test('Obsidian Prism brand compliance, GPL-3.0 LICENSE, NOTICE, CITATION.cff, TH
   assert.ok(noticesTxt.includes(disclaimer));
   assert.ok(readmeTxt.includes(disclaimer));
 
-  const readmeEnTxt = fs.readFileSync(path.join(ROOT_DIR, 'README.en.md'), 'utf8');
+  const readmeZhTxt = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'README.zh-CN.md'), 'utf8');
+  assert.ok(readmeZhTxt.includes(disclaimer));
   const settingsPanelTxt = fs.readFileSync(path.join(ROOT_DIR, 'settings-panel.js'), 'utf8');
   const settingsPanelMod = require(path.join(ROOT_DIR, 'settings-panel.js'));
   const contributorsTxt = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'CONTRIBUTORS.md'), 'utf8');
 
   const noticeSlugs = extractGithubRepoSlugs(noticesTxt);
   const readmeSlugs = extractGithubRepoSlugs(readmeTxt);
-  const readmeEnSlugs = extractGithubRepoSlugs(readmeEnTxt);
+  const readmeZhSlugs = extractGithubRepoSlugs(readmeZhTxt);
   const settingsSlugs = new Set((settingsPanelMod.UPSTREAM_CREDITS || []).map((c) => c.repo));
   const nineUpstreamSlugs = [
     '0DNANCY/agy-claude-style',
@@ -318,7 +319,7 @@ test('Obsidian Prism brand compliance, GPL-3.0 LICENSE, NOTICE, CITATION.cff, TH
     assert.ok(noticeSlugs.has(slug), `THIRD_PARTY_NOTICES.md must credit ${slug}`);
     assert.ok(noticeFileTxt.includes(slug), `NOTICE must credit ${slug}`);
     assert.ok(readmeSlugs.has(slug), `README.md must credit ${slug}`);
-    assert.ok(readmeEnSlugs.has(slug), `README.en.md must credit ${slug}`);
+    assert.ok(readmeZhSlugs.has(slug), `docs/README.zh-CN.md must credit ${slug}`);
     assert.ok(settingsSlugs.has(slug), `settings-panel.js must credit ${slug}`);
   }
   for (const holder of ['0DNANCY', 'AG Pulse contributors', 'LLYSH-HANNARI', 'Antigravity Chinese Localization Contributors', 'wp3171216237']) {
@@ -2444,7 +2445,11 @@ test('13-provider localization coexistence: slider bilingual effort/model parsin
 
   const omniSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'omni-viewer', 'omni-client.js'), 'utf8');
   for (const [k, v] of EXPECT_NO_TR) {
-    assert.ok(omniSrc.includes(`setAttribute('${k}', '${v}')`), `omni-client markNoTranslate must set ${k}="${v}"`);
+    assert.ok(
+      omniSrc.includes(`setAttribute('${k}', '${v}')`) ||
+      (omniSrc.includes('NO_TRANSLATE_ATTRS') && omniSrc.includes(`['${k}', '${v}']`)),
+      `omni-client markNoTranslate must set ${k}="${v}"`
+    );
   }
   for (const extWidget of ['data-agy-hans-ui', 'agy-theme-switcher', 'agy-theme-menu', 'antigravity-quota-widget', 'antigravity-translation-audit']) {
     assert.ok(omniSrc.includes(extWidget), `omni-client must ignore external localization widget ${extWidget}`);
@@ -2827,4 +2832,253 @@ test('Issue #81: inline-fallback TIER_CSS uses --pt-c instead of --c so external
   } finally {
     ctl.destroy();
   }
+});
+
+test('vendor/pulse-dashboard/inline-fallback.js auto-yields to agy-powertools telemetry triggers in auto mode while respecting explicit on and never hiding external triggers', async () => {
+  for (const triggerTestId of ['agy-context-ring-trigger', 'agy-speed-stats-trigger']) {
+    // 1) Immediate auto-yield when trigger is present in composer toolbar
+    const env = createLightweightDom();
+    const ptTrigger = env.makeEl('button');
+    ptTrigger.setAttribute('data-testid', triggerTestId);
+    env.composerToolbar.appendChild(ptTrigger);
+
+    const ctl = telemetryMod.createTelemetryController({ window: env.win, document: env.doc });
+    try {
+      const stAuto = ctl.sync({ telemetryModule: 'auto', __fallbackDelayMs: 10 });
+      assert.equal(stAuto.yieldedToExternal, true, `auto mode must yield to ${triggerTestId}`);
+      assert.equal(stAuto.hasExternal, true);
+      assert.equal(stAuto.mountedFallback, false);
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(env.doc.getElementById('ag-prism-pulse-bar'), null);
+
+      // 2) Explicit mode="on" mounts built-in bar without hiding or mutating agy-powertools trigger
+      const stOn = ctl.sync({ telemetryModule: 'on' });
+      assert.equal(stOn.mountedFallback, true, `mode="on" must honor explicit user override even with ${triggerTestId}`);
+      assert.equal(stOn.yieldedToExternal, false);
+      assert.ok(env.doc.getElementById('ag-prism-pulse-bar'));
+      assert.equal(ptTrigger.getAttribute('data-ag-prism-hidden'), null, `${triggerTestId} must never be hidden in mode="on"`);
+      assert.equal(ptTrigger.style.getPropertyValue('opacity'), '');
+
+      // 3) mode="off" unmounts built-in bar and leaves agy-powertools trigger completely untouched
+      const stOff = ctl.sync({ telemetryModule: 'off' });
+      assert.equal(stOff.mountedFallback, false);
+      assert.equal(env.doc.getElementById('ag-prism-pulse-bar'), null);
+      assert.equal(ptTrigger.getAttribute('data-ag-prism-hidden'), null, `${triggerTestId} must never be hidden in mode="off"`);
+      assert.equal(ptTrigger.style.getPropertyValue('opacity'), '');
+    } finally {
+      ctl.destroy();
+    }
+  }
+
+  // 4) Late-arriving agy-powertools trigger after fallback already mounted yields immediately via seatObs / refresh
+  const envLate = createLightweightDom();
+  const ctlLate = telemetryMod.createTelemetryController({ window: envLate.win, document: envLate.doc });
+  try {
+    ctlLate.sync({ telemetryModule: 'auto', __fallbackDelayMs: 5 });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(ctlLate.getState().mountedFallback, true);
+
+    const lateTrigger = envLate.makeEl('button');
+    lateTrigger.setAttribute('data-testid', 'agy-context-ring-trigger');
+    envLate.composerToolbar.appendChild(lateTrigger);
+    const seatObs = envLate.observers.find((o) => !o.disconnected);
+    seatObs?.trigger([{ type: 'childList', target: envLate.composerToolbar, addedNodes: [lateTrigger], removedNodes: [] }]);
+    await new Promise((r) => setTimeout(r, 70));
+    assert.equal(ctlLate.getState().mountedFallback, false, 'Late-arriving agy-powertools trigger must cause auto-yield unmount');
+    assert.equal(ctlLate.getState().yieldedToExternal, true);
+    assert.equal(envLate.doc.getElementById('ag-prism-pulse-bar'), null);
+
+    // Hidden trigger must NOT block fallback mounting
+    lateTrigger.hidden = true;
+    await ctlLate.refresh();
+    assert.equal(ctlLate.getState().hasExternal, false);
+    assert.equal(ctlLate.getState().mountedFallback, true);
+  } finally {
+    ctlLate.destroy();
+  }
+});
+
+test('Usage & Speed Monitor coexistence: container & body-mounted #ag-usage-monitor-capsule auto-yields in telemetry auto mode, honors on/off without mutation, ignores hidden capsule, and exempts CSS/slider/omni/ui-runtime', async () => {
+  // 1) Container-mounted (e.g. titlebar) and direct doc.body-mounted #ag-usage-monitor-capsule
+  for (const mountPoint of ['container', 'body']) {
+    const env = createLightweightDom();
+    const capsule = env.makeEl('div');
+    capsule.id = 'ag-usage-monitor-capsule';
+    if (mountPoint === 'container') {
+      const titlebar = env.makeEl('div');
+      titlebar.className = 'titlebar-container';
+      titlebar.appendChild(capsule);
+      env.doc.body.appendChild(titlebar);
+    } else {
+      env.doc.body.appendChild(capsule);
+    }
+
+    const ctl = telemetryMod.createTelemetryController({ window: env.win, document: env.doc });
+    try {
+      const stAuto = ctl.sync({ telemetryModule: 'auto', __fallbackDelayMs: 10 });
+      assert.equal(stAuto.yieldedToExternal, true, `auto mode must yield to ${mountPoint}-mounted #ag-usage-monitor-capsule`);
+      assert.equal(stAuto.hasExternal, true);
+      assert.equal(stAuto.mountedFallback, false);
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(env.doc.getElementById('ag-prism-pulse-bar'), null);
+
+      // Explicit mode="on" mounts built-in bar without hiding or mutating capsule
+      const stOn = ctl.sync({ telemetryModule: 'on' });
+      assert.equal(stOn.mountedFallback, true, `mode="on" must honor explicit user override with ${mountPoint}-mounted capsule`);
+      assert.equal(stOn.yieldedToExternal, false);
+      assert.ok(env.doc.getElementById('ag-prism-pulse-bar'));
+      assert.equal(capsule.getAttribute('data-ag-prism-hidden'), null);
+      assert.equal(capsule.hidden, false);
+      assert.equal(capsule.style.getPropertyValue('opacity'), '');
+      assert.equal(capsule.style.getPropertyValue('position'), '');
+      assert.equal(capsule.style.getPropertyValue('display'), '');
+
+      // mode="off" unmounts built-in bar and leaves capsule untouched
+      const stOff = ctl.sync({ telemetryModule: 'off' });
+      assert.equal(stOff.mountedFallback, false);
+      assert.equal(env.doc.getElementById('ag-prism-pulse-bar'), null);
+      assert.equal(capsule.getAttribute('data-ag-prism-hidden'), null);
+      assert.equal(capsule.hidden, false);
+      assert.equal(capsule.style.getPropertyValue('opacity'), '');
+    } finally {
+      ctl.destroy();
+    }
+  }
+
+  // 2) Hidden capsule (hidden=true or display:none) must NOT trigger auto-yield
+  const envHid = createLightweightDom();
+  const hidCapsule = envHid.makeEl('div');
+  hidCapsule.id = 'ag-usage-monitor-capsule';
+  hidCapsule.hidden = true;
+  envHid.doc.body.appendChild(hidCapsule);
+  const ctlHid = telemetryMod.createTelemetryController({ window: envHid.win, document: envHid.doc });
+  try {
+    const stHid = ctlHid.sync({ telemetryModule: 'auto', __fallbackDelayMs: 10 });
+    assert.equal(stHid.hasExternal, false, 'hidden=true capsule must not count as active external telemetry');
+    assert.equal(stHid.yieldedToExternal, false);
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(ctlHid.getState().mountedFallback, true, 'fallback must mount when capsule is hidden');
+
+    // Un-hiding then setting display:none also does not count as active
+    hidCapsule.hidden = false;
+    await ctlHid.refresh();
+    assert.equal(ctlHid.getState().hasExternal, true);
+    assert.equal(ctlHid.getState().mountedFallback, false, 'visible body-mounted capsule must auto-yield on refresh');
+
+    hidCapsule.style.display = 'none';
+    await ctlHid.refresh();
+    assert.equal(ctlHid.getState().hasExternal, false, 'display:none capsule must not block fallback');
+    assert.equal(ctlHid.getState().mountedFallback, true);
+  } finally {
+    ctlHid.destroy();
+  }
+
+  // 3) Static exemptions in style.css (0 :has()), slider-coexist.js, omni-client.js, ui-runtime.js, and inline-fallback.js
+  const cssSrc = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
+  assert.equal(cssSrc.includes(':has('), false, 'style.css must have strictly 0 :has(');
+  const footerExcl = ':not(#ag-pulse-status-bar):not(#ag-usage-monitor-capsule):not(#ag-usage-monitor-portal)';
+  assert.ok(cssSrc.includes(`&>div:not(:first-child):not(#ag-prism-pulse-bar):not([data-ag-prism-pulse-bar])${footerExcl}{`), 'style.css footer direct-child rule must exempt usage-monitor capsule/portal');
+  assert.ok(cssSrc.includes(`&>div:not(:first-child):not(#ag-prism-pulse-bar):not([data-ag-prism-pulse-bar])${footerExcl}>div.flex{`), 'style.css footer flex-child rule must exempt usage-monitor capsule/portal');
+
+  const sliderSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'effort-slider', 'slider-coexist.js'), 'utf8');
+  assert.ok(sliderSrc.includes(',#ag-usage-monitor-capsule,#ag-usage-monitor-portal'), 'slider-coexist IGNORED_CHAT_SEL must exempt usage-monitor capsule/portal');
+
+  const omniSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'omni-viewer', 'omni-client.js'), 'utf8');
+  assert.ok(omniSrc.includes("'#ag-usage-monitor-capsule'"), 'omni-client STATIC_EXCLUDED_SELECTOR must exempt #ag-usage-monitor-capsule');
+  assert.ok(omniSrc.includes("'#ag-usage-monitor-portal'"), 'omni-client STATIC_EXCLUDED_SELECTOR must exempt #ag-usage-monitor-portal');
+  assert.ok(omniSrc.includes("id === 'ag-usage-monitor-capsule' || id === 'ag-usage-monitor-portal'"), 'omni-client mutation fast-path must exempt usage-monitor capsule/portal');
+
+  const uiRtSrc = fs.readFileSync(path.join(ROOT_DIR, 'ui-runtime.js'), 'utf8');
+  assert.ok(uiRtSrc.includes('#antigravity-translation-audit, #ag-usage-monitor-capsule, #ag-usage-monitor-portal'), 'ui-runtime EXT_ZH_UI_SEL must exempt usage-monitor capsule/portal');
+
+  const fbSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'pulse-dashboard', 'inline-fallback.js'), 'utf8');
+  assert.ok(fbSrc.includes(',#ag-usage-monitor-capsule,#ag-usage-monitor-portal'), 'inline-fallback IGN_S must exempt usage-monitor capsule/portal');
+});
+
+test('PR #166 zero-reflow: telemetryModule=auto preserves external #ag-pulse-status-bar on .agy-home and handles hidden keep-alive .agy-home without getComputedStyle', async () => {
+  const env = createLightweightDom();
+  let computedStyleCalls = 0;
+  env.win.getComputedStyle = () => {
+    computedStyleCalls += 1;
+    return { display: 'block', visibility: 'visible' };
+  };
+
+  const homeWrap = env.makeEl('div');
+  const home = env.makeEl('div');
+  home.className = 'agy-home';
+  const greeting = env.makeEl('div');
+  greeting.setAttribute('data-testid', 'home-greeting');
+  home.appendChild(greeting);
+  homeWrap.appendChild(home);
+  env.doc.body.appendChild(homeWrap);
+
+  const extBar = env.makeEl('div');
+  extBar.id = 'ag-pulse-status-bar';
+  extBar.setAttribute('data-ag-prism-hidden', '1');
+  extBar.style.setProperty('opacity', '0', 'important');
+  env.composerToolbar.appendChild(extBar);
+
+  const ctl = telemetryMod.createTelemetryController({ window: env.win, document: env.doc });
+  try {
+    // 1) Visible .agy-home in auto mode: clears stale hidden marker, never re-hides external bar, never mounts fallback
+    ctl.sync({ telemetryModule: 'auto', __fallbackDelayMs: 5 });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(extBar.getAttribute('data-ag-prism-hidden'), null, 'auto mode must clear/avoid data-ag-prism-hidden on external bar in .agy-home');
+    assert.equal(extBar.style.getPropertyValue('opacity'), '');
+    assert.equal(env.doc.getElementById('ag-prism-pulse-bar'), null, 'auto mode must NOT mount fallback on .agy-home');
+
+    await ctl.refresh();
+    assert.equal(extBar.getAttribute('data-ag-prism-hidden'), null, 'refresh() in auto mode must preserve external bar on .agy-home');
+
+    // Explicit mode="on" on visible .agy-home still hides external bar
+    ctl.sync({ telemetryModule: 'on' });
+    assert.equal(extBar.getAttribute('data-ag-prism-hidden'), '1', 'on mode still hides external bar on visible .agy-home');
+    ctl.sync({ telemetryModule: 'auto', __fallbackDelayMs: 5 });
+    assert.equal(extBar.getAttribute('data-ag-prism-hidden'), null, 'switching back to auto restores external bar on .agy-home');
+
+    // 2) Keep-alive hidden .agy-home variants (hidden / inert / aria-hidden / display:none / visibility:hidden / hidden ancestor)
+    const convView = env.makeEl('div');
+    convView.setAttribute('data-testid', 'conversation-view');
+    convView.appendChild(env.composerToolbar);
+    env.doc.body.appendChild(convView);
+
+    const hideCases = [
+      ['hidden prop', () => { home.hidden = true; }, () => { home.hidden = false; }],
+      ['inert attr', () => { home.setAttribute('inert', ''); }, () => { home.removeAttribute('inert'); }],
+      ['aria-hidden', () => { home.setAttribute('aria-hidden', 'true'); }, () => { home.removeAttribute('aria-hidden'); }],
+      ['style.display=none', () => { home.style.display = 'none'; }, () => { home.style.display = ''; }],
+      ['style.visibility=hidden', () => { home.style.visibility = 'hidden'; }, () => { home.style.visibility = ''; }],
+      ['hidden ancestor', () => { homeWrap.hidden = true; }, () => { homeWrap.hidden = false; }],
+    ];
+    for (const [label, applyHide, clearHide] of hideCases) {
+      applyHide();
+      const stConv = ctl.sync({ telemetryModule: 'auto', __fallbackDelayMs: 5 });
+      assert.equal(stConv.yieldedToExternal, true, `keep-alive .agy-home (${label}) must not block active conversation telemetry`);
+      assert.equal(stConv.hasExternal, true, `keep-alive .agy-home (${label}) must detect active external bar`);
+      clearHide();
+    }
+
+    // 3) Keep-alive hidden .agy-home WITHOUT external bar allows built-in fallback to mount
+    home.hidden = true;
+    extBar.remove();
+    ctl.sync({ telemetryModule: 'auto', __fallbackDelayMs: 5 });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(ctl.getState().mountedFallback, true, 'hidden keep-alive .agy-home must allow built-in fallback when no external bar exists');
+    assert.ok(env.doc.getElementById('ag-prism-pulse-bar'));
+
+    assert.equal(computedStyleCalls, 0, 'isVisH must be strictly zero-reflow (0 getComputedStyle calls)');
+  } finally {
+    ctl.destroy();
+  }
+
+  const fbSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'pulse-dashboard', 'inline-fallback.js'), 'utf8');
+  assert.equal(fbSrc.includes('getComputedStyle'), false, 'inline-fallback.js must never call getComputedStyle');
+
+  const css = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
+  assert.equal(css.includes(':has('), false, 'style.css must have strictly 0 :has(');
+  assert.equal(
+    css.includes('& .agy-home:not(#_) :is(#ag-prism-pulse-bar,[data-ag-prism-pulse-bar],[data-ag-prism-fallback="1"]),&[data-ag-cs-telemetry="on"] .agy-home:not(#_) :is(#ag-pulse-status-bar,[data-ag-pulse-bar]){display:none!important}'),
+    true,
+    'style.css must only hide external pulse bar on .agy-home when telemetry="on"'
+  );
 });

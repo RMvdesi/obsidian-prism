@@ -52,6 +52,7 @@ function createManifest() {
     inlineDiffBinding: cdp.INLINE_DIFF_BINDING,
     wallpaperBinding: cdp.WALLPAPER_BINDING,
     suggesterBinding: cdp.SUGGESTER_BINDING,
+    partitionsBinding: cdp.PARTITIONS_BINDING,
     parts: [...cdp.RUNTIME_PARTS],
     defaultConfig: cdp.DEFAULT_CONFIG,
     validators: VALIDATORS,
@@ -290,6 +291,9 @@ function collectNativePluginEntries(activeConfigFile) {
   walkSubDir('src');
   walkSubDir('vendor');
   walkSubDir('sidecars');
+  for (const sub of Array.isArray(cdp.SYNC_SUBDIRS) ? cdp.SYNC_SUBDIRS : []) {
+    walkSubDir(sub);
+  }
   return entries;
 }
 

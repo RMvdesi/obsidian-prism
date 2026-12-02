@@ -476,9 +476,11 @@ function createInteractiveStageHarness(opts = {}) {
 
   const host = makeElem('div', mockDoc);
   const stage = rig.mountDualMascotStage(host, {
-    camp: 'gemini',
+    camp: opts.camp || 'gemini',
+    mascot: opts.mascot,
     miniPileEnabled: opts.miniPileEnabled ?? true,
     reducedMotion: opts.reducedMotion ?? false,
+    quietAfterMs: opts.quietAfterMs,
   });
 
   const findActorEl = (id) => host.children.find((c) => c.getAttribute?.('data-mascot-id') === id);
@@ -2347,8 +2349,8 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
   const sp = require('../settings-panel.js');
   const i18nLocales = require('../i18n-locales.js');
 
-  // 1. Strict 39 schema keys (37 baseline + darkAura + darkAuraStyle) & 5 mascot presets aligned with src/config/schema.cjs
-  assert.equal(Object.keys(sp.PRISM_SETTINGS_SCHEMA).length, 39, 'PRISM_SETTINGS_SCHEMA must remain strictly 39 keys');
+  // 1. Strict 47 schema keys (aligned with user-facing CONFIG_SCHEMA) & 5 mascot presets aligned with src/config/schema.cjs
+  assert.equal(Object.keys(sp.PRISM_SETTINGS_SCHEMA).length, 47, 'PRISM_SETTINGS_SCHEMA must remain strictly 47 keys');
   assert.deepEqual([...sp.PRISM_SETTINGS_SCHEMA.mascot.allowed], ['crab', 'minis', 'quad', 'quad-minis', 'off']);
 
   // 2. 8-language coverage (including all stage keys), /4 cap copy, zero CJK in en/es/fr/de, and 0 new keys leaked into RUNTIME_UI_KEYS
@@ -3227,4 +3229,428 @@ test('peek 探头姿态深度（PEEK_Y=7）与输入框顶边裁切保护（不�
   assert.ok(peekLine.includes('z-index:8 !important;'), 'peek 规则必须保留 z-index:8 !important');
   assert.ok(peekLine.includes('pointer-events:none !important;'), 'peek 规则必须保留 pointer-events:none !important');
   assert.ok(peekLine.includes('clip-path:inset(-48px -24px 8px -24px)!important;'), 'peek 规则必须通过底部 clip-path 裁切防止压过输入框顶边穿帮');
+});
+
+test('高频 setRimLight 鼠标横扫经像素/强度/方向量化防抖抑制重绘风暴，且静止态心跳跳过冗余重绘', () => {
+  const { doc } = createRigMockDom(760);
+  const hostEl = doc.createElement('div');
+  doc.body.appendChild(hostEl);
+  const stage = rig.mountDualMascotStage(hostEl, {
+    mascot: 'dual',
+    camp: 'gemini',
+    reducedMotion: false,
+  });
+  try {
+    const snap0 = stage.getLayoutSnapshot();
+    const draws0 = snap0.perf.canvasDraws;
+    const catX = snap0.actors.find((a) => a.id === 'cat').x;
+
+    // 1) 在感知区外（距离两只主宠均 > 240px）连续高频扫过 30 次：应触发 0 次 canvasDraws
+    const farX = Math.max(0, catX - 420);
+    for (let i = 0; i < 30; i++) {
+      stage.setRimLight({ active: true, localX: farX + (i % 6) * 3, strength: 0.7, toneKey: 'default', dark: true });
+    }
+    const drawsAfterFar = stage.getLayoutSnapshot().perf.canvasDraws;
+    assert.equal(drawsAfterFar, draws0, 'Out-of-range (>240px) rim-light sweeps must cause 0 canvasDraws');
+
+    // 2) 贴近双主宠上方连续 60 次细粒度横扫（每步 4px）：经量化桶防抖后总重绘次数远低于 60（无 1,561 fillRect 风暴）
+    const startX = Math.max(20, catX - 160);
+    for (let i = 0; i < 60; i++) {
+      stage.setRimLight({ active: true, localX: startX + i * 4, strength: 0.6 + (i % 5) * 0.02, toneKey: 'default', dark: true });
+    }
+    const drawsAfterSweep = stage.getLayoutSnapshot().perf.canvasDraws;
+    const deltaSweep = drawsAfterSweep - drawsAfterFar;
+    assert.ok(deltaSweep >= 1, 'In-range rim-light sweep must still update mascot edge light');
+    assert.ok(deltaSweep <= 22, `Quantized rim-light sweep across 60 moves must stay tightly bounded (<=22 draws), got ${deltaSweep}`);
+
+    // 3) 同一量化桶内微小抖动（+/- 2px, +/- 0.01 强度）触发严格 0 次重绘
+    for (let i = 0; i < 25; i++) {
+      stage.setRimLight({ active: true, localX: startX + 236 + (i % 3), strength: 0.62 + (i % 2) * 0.01, toneKey: 'default', dark: true });
+    }
+    assert.equal(stage.getLayoutSnapshot().perf.canvasDraws, drawsAfterSweep, 'Sub-quantum jitter within same rim bucket must cause 0 redraws');
+
+    // 4) 静止休眠态且关闭 rim-light 时，连续推进心跳应命中静态帧缓存（Zzz 窗口外 0 额外绘制，至多 1 次 Zzz 换相）
+    stage.setRimLight({ active: false, localX: -9999, strength: 0, toneKey: 'default', dark: true });
+    stage.triggerDemo('doze');
+    const drawsBeforeDoze = stage.getLayoutSnapshot().perf.canvasDraws;
+    const skipsBefore = stage.getLayoutSnapshot().perf.canvasSkips;
+    stage.stepTick(1);
+    stage.stepTick(1);
+    stage.stepTick(1);
+    const snapAfterDoze = stage.getLayoutSnapshot();
+    assert.ok(snapAfterDoze.perf.canvasDraws - drawsBeforeDoze <= 2, `Stationary doze 3 ticks must cause at most 1 Zzz phase swap (<=2 draws), got ${snapAfterDoze.perf.canvasDraws - drawsBeforeDoze}`);
+    assert.ok(snapAfterDoze.perf.canvasSkips >= skipsBefore + 4, 'Stationary doze ticks must hit static frame cache');
+  } finally {
+    stage.dispose();
+  }
+});
+
+test('Issue #162: flush mini-crab stacking on large mascots, symmetric stage bounds, and grumpy wake-up on sleeping mascot click', async () => {
+  // 1) Mini-crab stacking height aligns flush to host head (11px mini baseline + step === 27px clawd/cat/dragon, 24px whale)
+  const hStack = createInteractiveStageHarness({ miniPileEnabled: true, reducedMotion: false });
+  hStack.stage.setState({ mascot: 'quad-minis', camp: 'claude' });
+  try {
+    assert.equal(hStack.stage.stackOnto('cowboy', 'clawd'), true);
+    assert.equal(hStack.stage.stackOnto('shades', 'whale'), true);
+    const snap = hStack.stage.getLayoutSnapshot();
+    const cowboy = snap.minis.find((m) => m.id === 'cowboy');
+    const shades = snap.minis.find((m) => m.id === 'shades');
+    assert.equal(cowboy.y, -16, 'Mini-crab on Clawd must sit flush at y=-16 (11+16=27px squashed head)');
+    assert.equal(shades.y, -13, 'Mini-crab on Whale must sit flush at y=-13 (11+13=24px squashed head)');
+
+    // Second mini-crab stacked on top of cowboy still steps by -16
+    assert.equal(hStack.stage.stackOnto('wizard', 'cowboy'), true);
+    const wizard = hStack.stage.getLayoutSnapshot().minis.find((m) => m.id === 'wizard');
+    assert.equal(wizard.y, -32, 'Mini-crab stacked on mini-crab must step by -16 (-16-16=-32)');
+
+    // Drag-drop mini-crab directly onto Whale head at y=-13 snaps cleanly
+    hStack.stage.pullFromStack('shades', 'settle');
+    const shadesFree = hStack.stage.getLayoutSnapshot().minis.find((m) => m.id === 'shades');
+    const whaleSnap = hStack.stage.getLayoutSnapshot().actors.find((a) => a.id === 'whale');
+    const shadesEl = hStack.findMiniEl('shades');
+    shadesEl.dispatch('pointerdown', { clientX: shadesFree.worldCx, clientY: 100 });
+    shadesEl.dispatch('pointermove', { clientX: whaleSnap.worldCx, clientY: 100 - 13 });
+    await new Promise((r) => setTimeout(r, 40));
+    shadesEl.dispatch('pointerup', { clientX: whaleSnap.worldCx, clientY: 100 - 13 });
+    const afterDrop = hStack.stage.getLayoutSnapshot();
+    assert.equal(afterDrop.minis.find((m) => m.id === 'shades').stackedOn, 'whale');
+    assert.equal(afterDrop.minis.find((m) => m.id === 'shades').y, -13);
+  } finally {
+    hStack.stage.dispose();
+  }
+
+  // 2) Unified left & right boundaries between mini-crabs and main actors (including popoverRightWidth reserve)
+  const hBounds = createInteractiveStageHarness({ mascot: 'dual-minis', camp: 'gemini', reducedMotion: false });
+  try {
+    const clawdEl = hBounds.findActorEl('clawd');
+    const miniEl = hBounds.findMiniEl('cowboy');
+    const snap0 = hBounds.stage.getLayoutSnapshot();
+    const clawd0 = snap0.actors.find((a) => a.id === 'clawd');
+    const mini0 = snap0.minis.find((m) => m.id === 'cowboy');
+
+    clawdEl.dispatch('pointerdown', { clientX: clawd0.worldCx, clientY: 100 });
+    clawdEl.dispatch('pointermove', { clientX: clawd0.worldCx - 900, clientY: 100 });
+    const clawdLeft = hBounds.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    assert.equal(clawdLeft.worldCx - 22, 14, 'Main actor left outer bound must align to stageBoundsX().minX=14');
+    clawdEl.dispatch('pointerup', { clientX: clawd0.worldCx - 900, clientY: 100 });
+
+    miniEl.dispatch('pointerdown', { clientX: mini0.worldCx, clientY: 100 });
+    miniEl.dispatch('pointermove', { clientX: mini0.worldCx - 900, clientY: 100 });
+    const miniLeft = hBounds.stage.getLayoutSnapshot().minis.find((m) => m.id === 'cowboy');
+    assert.equal(miniLeft.worldCx - 13, 14, 'Mini-crab left outer bound must align to stageBoundsX().minX=14');
+    miniEl.dispatch('pointerup', { clientX: mini0.worldCx - 900, clientY: 100 });
+
+    hBounds.stage.setState({ popoverRightWidth: 140 });
+    const snapBeforeRight = hBounds.stage.getLayoutSnapshot();
+    const cBR = snapBeforeRight.actors.find((a) => a.id === 'clawd');
+    clawdEl.dispatch('pointerdown', { clientX: cBR.worldCx, clientY: 100 });
+    clawdEl.dispatch('pointermove', { clientX: cBR.worldCx + 900, clientY: 100 });
+    const clawdRight = hBounds.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    assert.equal(clawdRight.worldCx + 22, 550, 'Main actor right outer bound must align to stageBoundsX().maxX=550');
+    clawdEl.dispatch('pointerup', { clientX: cBR.worldCx + 900, clientY: 100 });
+
+    const mBR = hBounds.stage.getLayoutSnapshot().minis.find((m) => m.id === 'cowboy');
+    miniEl.dispatch('pointerdown', { clientX: mBR.worldCx, clientY: 100 });
+    miniEl.dispatch('pointermove', { clientX: mBR.worldCx + 900, clientY: 100 });
+    const miniRight = hBounds.stage.getLayoutSnapshot().minis.find((m) => m.id === 'cowboy');
+    assert.equal(miniRight.worldCx + 13, 550, 'Mini-crab right outer bound must align to stageBoundsX().maxX=550');
+    miniEl.dispatch('pointerup', { clientX: mBR.worldCx + 900, clientY: 100 });
+  } finally {
+    hBounds.stage.dispose();
+  }
+
+  // 3) Clicking a sleeping mascot wakes it up with grumpy reaction ("起床气") and keeps it awake instead of falling right back asleep
+  const hSleep = createInteractiveStageHarness({ miniPileEnabled: false, reducedMotion: false });
+  hSleep.stage.setState({ streaming: true });
+  try {
+    assert.equal(hSleep.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd').pose, 'sleep');
+    const clawdEl = hSleep.findActorEl('clawd');
+    const clawd0 = hSleep.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    clawdEl.dispatch('pointerdown', { clientX: clawd0.worldCx, clientY: 100 });
+    clawdEl.dispatch('pointerup', { clientX: clawd0.worldCx, clientY: 100 });
+
+    const snapWaking = hSleep.stage.getLayoutSnapshot();
+    const clawdWaking = snapWaking.actors.find((a) => a.id === 'clawd');
+    assert.equal(clawdWaking.pose, 'sulk', 'Clicking a sleeping mascot must trigger grumpy wake-up pose');
+    assert.equal(clawdWaking.sym, 'vein', 'Grumpy wake-up must display vein symbol');
+    assert.equal(snapWaking.lastInteraction.type, 'sleepWakeGrumpy');
+
+    await new Promise((r) => setTimeout(r, 1250));
+    const clawdAwake = hSleep.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    assert.equal(clawdAwake.pose, 'idle', 'Woken mascot must stay awake instead of immediately returning to sleep');
+
+    clawdEl.dispatch('pointerdown', { clientX: clawdAwake.worldCx, clientY: 100 });
+    clawdEl.dispatch('pointerup', { clientX: clawdAwake.worldCx, clientY: 100 });
+    const clawdPoke1 = hSleep.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    assert.equal(clawdPoke1.pokeCount, 1, 'Follow-up click while awake must advance normal pokeCount');
+    assert.equal(clawdPoke1.sym, 'spark', 'Follow-up click while awake must emit poke-1 spark symbol');
+
+    // Also verify dozing sleep click wakes with grumpy reaction and clears dozing
+    hSleep.stage.setState({ streaming: false });
+    hSleep.stage.triggerDemo('doze');
+    assert.equal(hSleep.stage.getLayoutSnapshot().dozing, true);
+    const clawdDoze = hSleep.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    clawdEl.dispatch('pointerdown', { clientX: clawdDoze.worldCx, clientY: 100 });
+    clawdEl.dispatch('pointerup', { clientX: clawdDoze.worldCx, clientY: 100 });
+    const snapDozeWake = hSleep.stage.getLayoutSnapshot();
+    assert.equal(snapDozeWake.dozing, false, 'Clicking a dozing mascot must clear dozing state');
+    assert.equal(snapDozeWake.actors.find((a) => a.id === 'clawd').pose, 'sulk');
+    assert.equal(snapDozeWake.actors.find((a) => a.id === 'clawd').sym, 'vein');
+    assert.equal(snapDozeWake.lastInteraction.type, 'sleepWakeGrumpy');
+  } finally {
+    hSleep.stage.dispose();
+  }
+});
+
+test('PR #152: continuous write animation on user typing extends smoothly across camps without breaking rAF zero-redraw cache', async () => {
+  // 1) Gemini camp (working actor = cat): Clawd plays & extends write animation on typing while non-clawd worker nods
+  const h = createInteractiveStageHarness({ mascot: 'dual', camp: 'gemini', miniPileEnabled: false, reducedMotion: false });
+  try {
+    h.stage.onUserType('hello');
+    h.stage.stepTick(1);
+    const snap1 = h.stage.getLayoutSnapshot();
+    const clawd1 = snap1.actors.find((a) => a.id === 'clawd');
+    assert.equal(clawd1.pose, 'write', 'Clawd must enter write pose on typing even under gemini camp');
+    assert.equal(clawd1.sym, 'note', 'Clawd typing write clip must display note symbol');
+
+    // Extend continuously before 1200ms expires: after 800ms type again, at ~1450ms total Clawd must still be writing
+    await new Promise((r) => setTimeout(r, 750));
+    const drawsBeforeExtend = h.stage.getLayoutSnapshot().perf.canvasDraws;
+    h.stage.onUserType(' world');
+    assert.equal(
+      h.stage.getLayoutSnapshot().perf.canvasDraws,
+      drawsBeforeExtend,
+      'Extending active write clip on typing must not force synchronous canvas redraw'
+    );
+    await new Promise((r) => setTimeout(r, 650));
+    const clawdExtended = h.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    assert.equal(clawdExtended.pose, 'write', 'Continuous typing must extend write clip past initial 1200ms window');
+    assert.equal(clawdExtended.sym, 'note', 'Continuous typing must also extend note symbol cleanly');
+
+    // Stop typing > 1250ms: Clawd returns to idle cleanly
+    await new Promise((r) => setTimeout(r, 1300));
+    const clawdDone = h.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    assert.equal(clawdDone.pose, 'idle', 'Clawd must return to idle after typing stops');
+
+    // Stacked Clawd does not trigger write on typing
+    assert.equal(h.stage.stackOnto('clawd', 'cat'), true);
+    h.stage.onUserType('stacked');
+    h.stage.stepTick(1);
+    assert.notEqual(h.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd').pose, 'write');
+  } finally {
+    h.stage.dispose();
+  }
+
+  // 2) Punctuation ? / ! cancels pending type-write and triggers tilt / wow immediately
+  const hPunct = createInteractiveStageHarness({ miniPileEnabled: false, reducedMotion: false });
+  try {
+    hPunct.stage.onUserType('abc');
+    hPunct.stage.onUserType('abc?');
+    hPunct.stage.stepTick(1);
+    const snapQ = hPunct.stage.getLayoutSnapshot();
+    const catQ = snapQ.actors.find((a) => a.id === 'cat');
+    const clawdQ = snapQ.actors.find((a) => a.id === 'clawd');
+    assert.equal(catQ.pose, 'tilt', 'Question mark must trigger tilt on working actor');
+    assert.equal(catQ.sym, 'q');
+    assert.notEqual(clawdQ.pose, 'write', 'Question mark must cancel pending write on Clawd');
+  } finally {
+    hPunct.stage.dispose();
+  }
+});
+
+test('Issue #175: leftReserveWidth / rightReserveWidth keep main mascots, patrol, drag, and mini crabs inside unobstructed runway', () => {
+  const { doc } = createRigMockDom(680);
+  const hostEl = doc.createElement('div');
+  doc.body.appendChild(hostEl);
+  const stage = rig.mountDualMascotStage(hostEl, {
+    mascot: 'quad-minis',
+    camp: 'claude',
+    reducedMotion: false,
+    leftReserveWidth: 320,
+  });
+  try {
+    const snap0 = stage.getLayoutSnapshot();
+    assert.equal(snap0.leftReserveWidth, 320);
+    assert.equal(snap0.rightReserveWidth, 0);
+    for (const a of snap0.actors) {
+      assert.ok(a.worldCx - 22 >= 320, `actor ${a.id} visual left (${a.worldCx - 22}) must stay clear of leftReserveWidth=320`);
+    }
+    for (const mc of snap0.minis) {
+      assert.ok(mc.worldCx - 13 >= 320, `mini ${mc.id} visual left (${mc.worldCx - 13}) must spawn clear of leftReserveWidth=320`);
+    }
+
+    // Patrol ticks must turn around at leftReserveWidth instead of walking into the reserved toolbar zone
+    stage.triggerDemo('walk');
+    for (let i = 0; i < 60; i++) stage.stepTick(1);
+    const snapWalk = stage.getLayoutSnapshot();
+    for (const a of snapWalk.actors) {
+      assert.ok(a.worldCx - 22 >= 320, `patrolling actor ${a.id} visual left (${a.worldCx - 22}) must stay >= 320`);
+    }
+    for (const mc of snapWalk.minis) {
+      assert.ok(mc.worldCx - 13 >= 320, `patrolling mini ${mc.id} visual left (${mc.worldCx - 13}) must stay >= 320`);
+    }
+
+    // Expanding leftReserveWidth dynamically pushes actors & minis right out of newly occupied zone
+    stage.setState({ leftReserveWidth: 420 });
+    const snapExpanded = stage.getLayoutSnapshot();
+    assert.equal(snapExpanded.leftReserveWidth, 420);
+    for (const a of snapExpanded.actors) {
+      assert.ok(a.worldCx - 22 >= 420, `actor ${a.id} visual left (${a.worldCx - 22}) must shift clear of leftReserveWidth=420`);
+    }
+    for (const mc of snapExpanded.minis) {
+      assert.ok(mc.worldCx - 13 >= 420, `mini ${mc.id} visual left (${mc.worldCx - 13}) must shift clear of leftReserveWidth=420`);
+    }
+
+    // Dual-sided reserve constrains all actors & minis into the middle open runway [200, 680 - 180]
+    stage.setState({ leftReserveWidth: 200, rightReserveWidth: 180 });
+    const snapMid = stage.getLayoutSnapshot();
+    assert.equal(snapMid.leftReserveWidth, 200);
+    assert.equal(snapMid.rightReserveWidth, 180);
+    for (const a of snapMid.actors) {
+      assert.ok(a.worldCx - 22 >= 200 && a.worldCx + 22 <= 500, `actor ${a.id} [${a.worldCx - 22}, ${a.worldCx + 22}] must stay inside [200, 500]`);
+    }
+    for (const mc of snapMid.minis) {
+      assert.ok(mc.worldCx - 13 >= 200 && mc.worldCx + 13 <= 500, `mini ${mc.id} [${mc.worldCx - 13}, ${mc.worldCx + 13}] must stay inside [200, 500]`);
+    }
+
+    // Malformed / negative values normalize safely to 0 without NaN corruption
+    stage.setState({ leftReserveWidth: Number.NaN, rightReserveWidth: -40 });
+    const snapCleared = stage.getLayoutSnapshot();
+    assert.equal(snapCleared.leftReserveWidth, 0);
+    assert.equal(snapCleared.rightReserveWidth, 0);
+  } finally {
+    stage.dispose();
+  }
+
+  // Interactive drag clamping respects leftReserveWidth and rightReserveWidth for both main actors and mini crabs
+  const hDrag = createInteractiveStageHarness({ mascot: 'dual-minis', camp: 'claude', reducedMotion: false });
+  try {
+    hDrag.stage.setState({ leftReserveWidth: 320, rightReserveWidth: 0 });
+    const c0 = hDrag.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    const clawdEl = hDrag.findActorEl('clawd');
+    clawdEl.dispatch('pointerdown', { clientX: c0.worldCx, clientY: 100 });
+    clawdEl.dispatch('pointermove', { clientX: c0.worldCx - 900, clientY: 100 });
+    const cLeft = hDrag.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    assert.equal(cLeft.worldCx - 22, 320, 'Dragging main actor left must clamp visual left to leftReserveWidth=320');
+    clawdEl.dispatch('pointerup', { clientX: c0.worldCx - 900, clientY: 100 });
+
+    const m0 = hDrag.stage.getLayoutSnapshot().minis.find((m) => m.id === 'cowboy');
+    const miniEl = hDrag.findMiniEl('cowboy');
+    miniEl.dispatch('pointerdown', { clientX: m0.worldCx, clientY: 100 });
+    miniEl.dispatch('pointermove', { clientX: m0.worldCx - 900, clientY: 100 });
+    const mLeft = hDrag.stage.getLayoutSnapshot().minis.find((m) => m.id === 'cowboy');
+    assert.equal(mLeft.worldCx - 13, 320, 'Dragging mini crab left must clamp visual left to leftReserveWidth=320');
+    miniEl.dispatch('pointerup', { clientX: m0.worldCx - 900, clientY: 100 });
+
+    hDrag.stage.setState({ leftReserveWidth: 0, rightReserveWidth: 300 });
+    const c1 = hDrag.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    clawdEl.dispatch('pointerdown', { clientX: c1.worldCx, clientY: 100 });
+    clawdEl.dispatch('pointermove', { clientX: c1.worldCx + 900, clientY: 100 });
+    const cRight = hDrag.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    assert.equal(cRight.worldCx + 22, 420, 'Dragging main actor right must clamp visual right to w-rightReserveWidth=420');
+    clawdEl.dispatch('pointerup', { clientX: c1.worldCx + 900, clientY: 100 });
+
+    const m1 = hDrag.stage.getLayoutSnapshot().minis.find((m) => m.id === 'cowboy');
+    miniEl.dispatch('pointerdown', { clientX: m1.worldCx, clientY: 100 });
+    miniEl.dispatch('pointermove', { clientX: m1.worldCx + 900, clientY: 100 });
+    const mRight = hDrag.stage.getLayoutSnapshot().minis.find((m) => m.id === 'cowboy');
+    assert.equal(mRight.worldCx + 13, 420, 'Dragging mini crab right must clamp visual right to w-rightReserveWidth=420');
+    miniEl.dispatch('pointerup', { clientX: m1.worldCx + 900, clientY: 100 });
+  } finally {
+    hDrag.stage.dispose();
+  }
+});
+
+test('MRI Top 5: focused quiet-idle prunes redundant skeletal/lighting evals (evalSkips), halts timer after quiet sleep, and wakes in 0ms on pointer/type/stream/grumpy-click', async () => {
+  const h = createInteractiveStageHarness({
+    mascot: 'crab',
+    camp: 'gemini',
+    miniPileEnabled: false,
+    reducedMotion: false,
+    quietAfterMs: 420,
+  });
+  try {
+    // 1) Active idle static ticks skip redundant skeletal + lighting evaluation before buildClipLayers / evalActorHabLight
+    const s0 = h.stage.getLayoutSnapshot();
+    assert.equal(s0.perf.timerIntervalMs, 100);
+    const draws0 = s0.perf.canvasDraws;
+    const evalSkips0 = s0.perf.evalSkips;
+    h.stage.stepTick(1);
+    h.stage.stepTick(1);
+    const s1 = h.stage.getLayoutSnapshot();
+    assert.ok(s1.perf.evalSkips > evalSkips0, `Unchanged idle ticks must prune skeletal/lighting evals (evalSkips ${evalSkips0} -> ${s1.perf.evalSkips})`);
+    assert.equal(s1.perf.canvasDraws, draws0, 'Static idle ticks must cause 0 redundant canvasDraws');
+
+    // 2) Entering doze keeps 400ms Zzz animation initially, then halts timer to 0Hz after quietAfterMs while preserving visible canvas (no VRAM wipe)
+    h.stage.triggerDemo('doze');
+    assert.equal(h.stage.getLayoutSnapshot().dozing, true);
+    assert.equal(h.stage.getLayoutSnapshot().perf.timerIntervalMs, 400, 'Fresh doze keeps 400ms Zzz cadence');
+    assert.equal(h.stage.getLayoutSnapshot().perf.quietPaused, false);
+
+    // Wait past quietAfterMs (420ms) + 1 doze heartbeat (400ms) -> timer halts to 0Hz
+    const deadline = Date.now() + 1800;
+    while (Date.now() < deadline && h.stage.getLayoutSnapshot().perf.timerIntervalMs !== 0) {
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    const sQuiet = h.stage.getLayoutSnapshot();
+    assert.equal(sQuiet.dozing, true, 'Quiet sleep preserves dozing state');
+    assert.equal(sQuiet.perf.quietPaused, true, 'Quiet sleep sets quietPaused=true');
+    assert.equal(sQuiet.perf.timerIntervalMs, 0, 'Quiet sleep must halt interval timer to 0Hz');
+    assert.equal(sQuiet.perf.timerPaused, true);
+    assert.equal(sQuiet.perf.vramReclaimed, false, 'Focused quiet sleep must keep visible sleeping canvas intact (no VRAM wipe)');
+    const tickAtQuiet = sQuiet.actors[0].tick;
+    await new Promise((r) => setTimeout(r, 240));
+    assert.equal(h.stage.getLayoutSnapshot().actors[0].tick, tickAtQuiet, 'Zero ticks may fire during focused quiet sleep');
+
+    // 3) Event wake-up #1: pointerenter wakes in 0ms
+    h.host.dispatch('pointerenter');
+    const sPointerWake = h.stage.getLayoutSnapshot();
+    assert.equal(sPointerWake.dozing, false);
+    assert.equal(sPointerWake.perf.quietPaused, false);
+    assert.equal(sPointerWake.perf.timerIntervalMs, 100, 'pointerenter must wake from quiet sleep to 100ms in 0ms');
+
+    // 4) Event wake-up #2: AI streaming setState({ streaming: true }) wakes from quiet sleep in 0ms
+    h.stage.triggerDemo('doze');
+    const d2 = Date.now() + 1800;
+    while (Date.now() < d2 && h.stage.getLayoutSnapshot().perf.timerIntervalMs !== 0) {
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    assert.equal(h.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
+    h.stage.setState({ streaming: true });
+    const sStreamWake = h.stage.getLayoutSnapshot();
+    assert.equal(sStreamWake.dozing, false, 'AI streaming must exit dozing immediately');
+    assert.equal(sStreamWake.perf.timerIntervalMs, 100, 'AI streaming must restore 100ms heartbeat in 0ms');
+    assert.equal(sStreamWake.actors.find((a) => a.id === 'cat').pose, 'write');
+    h.stage.setState({ streaming: false });
+
+    // 5) Event wake-up #3: user typing wakes from quiet sleep in 0ms
+    h.stage.triggerDemo('doze');
+    const d3 = Date.now() + 1800;
+    while (Date.now() < d3 && h.stage.getLayoutSnapshot().perf.timerIntervalMs !== 0) {
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    assert.equal(h.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
+    h.stage.onUserType('hello');
+    assert.equal(h.stage.getLayoutSnapshot().perf.timerIntervalMs, 100, 'onUserType must restore 100ms heartbeat in 0ms');
+
+    // 6) Event wake-up #4: clicking a quiet-sleeping mascot still preserves #162/#163 grumpy wake-up ("起床气")
+    h.stage.triggerDemo('doze');
+    const d4 = Date.now() + 1800;
+    while (Date.now() < d4 && h.stage.getLayoutSnapshot().perf.timerIntervalMs !== 0) {
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    assert.equal(h.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
+    const clawdQuiet = h.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    const clawdEl = h.findActorEl('clawd');
+    clawdEl.dispatch('pointerdown', { clientX: clawdQuiet.worldCx, clientY: 100 });
+    clawdEl.dispatch('pointerup', { clientX: clawdQuiet.worldCx, clientY: 100 });
+    const sGrumpy = h.stage.getLayoutSnapshot();
+    assert.equal(sGrumpy.dozing, false);
+    assert.equal(sGrumpy.perf.timerIntervalMs, 100, 'Grumpy wake-up click must restore 100ms heartbeat in 0ms');
+    assert.equal(sGrumpy.actors.find((a) => a.id === 'clawd').pose, 'sulk', 'Quiet-sleeping mascot click must still trigger sulk pose');
+    assert.equal(sGrumpy.actors.find((a) => a.id === 'clawd').sym, 'vein', 'Quiet-sleeping mascot click must still show vein symbol');
+    assert.equal(sGrumpy.lastInteraction.type, 'sleepWakeGrumpy');
+  } finally {
+    h.stage.dispose();
+  }
 });
