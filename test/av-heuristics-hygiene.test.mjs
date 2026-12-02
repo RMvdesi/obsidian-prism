@@ -546,6 +546,7 @@ test(
           '    return true;',
           '  }',
           '  static void Main(string[] args) {',
+          '    Console.OutputEncoding = System.Text.Encoding.UTF8;',
           '    string uniPath = args[0];',
           '    string noArgsPath = args[1];',
           '    string ansiPath = args[2];',
