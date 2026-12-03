@@ -1358,3 +1358,99 @@ print(before, try pipeCount())
   const [before, after] = counts.split(/\s+/).map(Number);
   assert.equal(after, before, 'open pipe descriptors before and after repeated queries: ' + counts);
 });
+
+test('macOS Watcher listPages reuses shared URLSession and drains watchloop autoreleasepool', () => {
+  const cdpSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'CdpClient.swift'), 'utf8');
+  const watcherSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'macos', 'Watcher', 'main.swift'), 'utf8');
+
+  // 1) listPages reuses a shared ephemeral URLSession with proxy and URLCache disabled
+  const sessionMatch = cdpSwift.match(/private static let listPagesSession:\s*URLSession\s*=\s*\{[\s\S]*?\n    \}\(\)/);
+  assert.ok(sessionMatch, 'CdpClient.swift must define shared private static let listPagesSession: URLSession');
+  assert.ok(sessionMatch[0].includes('cfg.connectionProxyDictionary = [:]'), 'listPagesSession must bypass system proxy');
+  assert.ok(sessionMatch[0].includes('cfg.urlCache = nil'), 'listPagesSession must disable URLCache');
+  assert.ok(
+    sessionMatch[0].includes('cfg.requestCachePolicy = .reloadIgnoringLocalCacheData'),
+    'listPagesSession must ignore local cache data'
+  );
+
+  const listPagesMatch = cdpSwift.match(/static func listPages\(port: Int\) throws -> \[CdpPageInfo\] \{[\s\S]*?\n    \}/);
+  assert.ok(listPagesMatch, 'CdpClient.swift must define static func listPages(port: Int)');
+  assert.ok(listPagesMatch[0].includes('listPagesSession.dataTask('), 'listPages must reuse listPagesSession');
+  assert.ok(!listPagesMatch[0].includes('URLSession(configuration:'), 'listPages must not allocate a new URLSession per call');
+
+  // 2) Watcher main watch loop wraps each iteration in autoreleasepool
+  const loopMatch = watcherSwift.match(/let runMainWatchLoop:\s*\(\)\s*->\s*Void\s*=\s*\{[\s\S]*?while !isExiting\(\)\s*\{[\s\S]{0,200}autoreleasepool\s*\{/);
+  assert.ok(loopMatch, 'Watcher/main.swift runMainWatchLoop must wrap each while !isExiting() iteration in autoreleasepool');
+});
+
+test('macOS Watcher repeated listPages probes do not leak Mach ports', { skip: process.platform !== 'darwin' }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-port-leak-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  // Allocate and close an ephemeral loopback port so probes fail fast with ECONNREFUSED
+  const closedPort = await new Promise((resolve, reject) => {
+    const srv = http.createServer();
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close((err) => (err ? reject(err) : resolve(port)));
+    });
+    srv.on('error', reject);
+  });
+
+  const common = path.join(ROOT_DIR, 'installer/macos/Common');
+  const sources = ['MiniJson', 'CdpClient', 'LaunchGuard', 'RuntimeChannels']
+    .map(name => path.join(common, name + '.swift'));
+  const driver = path.join(dir, 'main.swift');
+  const binary = path.join(dir, 'probe');
+  fs.writeFileSync(driver, `
+import Foundation
+import Darwin
+
+func machPortCount() -> Int {
+    var names: mach_port_name_array_t?
+    var namesCount: mach_msg_type_number_t = 0
+    var types: mach_port_type_array_t?
+    var typesCount: mach_msg_type_number_t = 0
+    let kr = mach_port_names(mach_task_self_, &names, &namesCount, &types, &typesCount)
+    precondition(kr == KERN_SUCCESS)
+    if let names = names {
+        vm_deallocate(mach_task_self_, vm_address_t(bitPattern: names), vm_size_t(namesCount) * vm_size_t(MemoryLayout<mach_port_name_t>.size))
+    }
+    if let types = types {
+        vm_deallocate(mach_task_self_, vm_address_t(bitPattern: types), vm_size_t(typesCount) * vm_size_t(MemoryLayout<mach_port_type_t>.size))
+    }
+    return Int(namesCount)
+}
+
+let port = ${closedPort}
+let q = DispatchQueue(label: "test.watchloop")
+let done = DispatchSemaphore(value: 0)
+var before = 0
+var after = 0
+
+q.async {
+    // Warm up the shared URLSession before measuring steady-state port count.
+    autoreleasepool { _ = try? CdpHelper.listPages(port: port) }
+    Thread.sleep(forTimeInterval: 0.2)
+    before = machPortCount()
+    for _ in 0..<60 {
+        autoreleasepool {
+            _ = try? CdpHelper.listPages(port: port)
+        }
+    }
+    Thread.sleep(forTimeInterval: 0.2)
+    after = machPortCount()
+    done.signal()
+}
+
+done.wait()
+print(before, after)
+`);
+  execFileSync('xcrun', ['swiftc', '-swift-version', '5', ...sources, driver, '-o', binary]);
+  const counts = execFileSync(binary, { encoding: 'utf8', timeout: 20000 }).trim();
+  const [before, after] = counts.split(/\s+/).map(Number);
+  assert.ok(
+    after - before <= 10,
+    `Mach ports grew excessively after 60 listPages probes: before=${before}, after=${after}`
+  );
+});

@@ -691,6 +691,8 @@ final class WatcherApp {
 
         let runMainWatchLoop: () -> Void = { [self] in
             while !isExiting() {
+            // Drain autoreleased Foundation/CFNetwork objects on every poll iteration.
+            autoreleasepool {
             stateLock.lock()
             var isManualInFlight = manualArchiveInFlight
             stateLock.unlock()
@@ -761,7 +763,7 @@ final class WatcherApp {
                     }
                 }
                 _ = exitSem.wait(timeout: .now() + .milliseconds(750))
-                continue
+                return
             }
             if yieldingToDaemon {
                 yieldingToDaemon = false
@@ -883,6 +885,7 @@ final class WatcherApp {
             }
 
             _ = exitSem.wait(timeout: .now() + .seconds(2))
+            }
             }
         }
 

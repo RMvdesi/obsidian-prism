@@ -477,22 +477,27 @@ enum CdpHelper {
         return nil
     }
 
+    // Reuse a cache-free ephemeral URLSession for /json/list probes to avoid per-poll session and Mach port leaks.
+    private static let listPagesSession: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.connectionProxyDictionary = [:]
+        cfg.urlCache = nil
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.timeoutIntervalForRequest = 2.0
+        cfg.timeoutIntervalForResource = 2.0
+        return URLSession(configuration: cfg)
+    }()
+
     static func listPages(port: Int) throws -> [CdpPageInfo] {
         guard let url = URL(string: "http://127.0.0.1:\(port)/json/list") else {
             throw CdpError("Invalid CDP HTTP URL")
         }
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.connectionProxyDictionary = [:]
-        cfg.timeoutIntervalForRequest = 2.0
-        cfg.timeoutIntervalForResource = 2.0
-        let session = URLSession(configuration: cfg)
-        defer { session.finishTasksAndInvalidate() }
 
         let sem = DispatchSemaphore(value: 0)
         var fetchedData: Data?
         var fetchedError: Error?
 
-        let task = session.dataTask(with: url) { data, _, err in
+        let task = listPagesSession.dataTask(with: url) { data, _, err in
             fetchedData = data
             fetchedError = err
             sem.signal()
