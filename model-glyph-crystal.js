@@ -233,6 +233,21 @@
     const clearPanelRowGlyphs = (r = docOf()) => qa(r, '.ag-cs-panel-row-glyph').forEach((n) => n.remove());
     const isPanelRowSelected = (r) => !r ? false : ga(r, 'data-selected') === 'true' || ga(r, 'aria-checked') === 'true' || ga(r, 'data-state') === 'checked' || (ha(r, A_MS) ? ga(r, A_MS) === 'true' : clHas(r, 'text-foreground') && !clHas(r, 'text-secondary-foreground'));
 
+    // 仅探测行首首个有效元素是否已是宿主原生图标，避免与原生图标并排重复显示
+    const hasNativeLeadingIcon = (el, depth = 0) => {
+      const kids = el?.childNodes?.length ? el.childNodes : el?.children;
+      if (!kids || depth > 2) return false;
+      for (const n of kids) {
+        if (n.nodeType === 3) { if (String(n.nodeValue || '').trim()) return false; continue; }
+        if ((n.nodeType && n.nodeType !== 1) || clHas(n, 'ag-cs-model-glyph')) continue;
+        const tag = String(n.tagName || '').toUpperCase();
+        if (tag === 'SVG' || tag === 'IMG') return true;
+        if (qs(n, 'svg, img') && !String(n.textContent || '').trim()) return true;
+        return hasNativeLeadingIcon(n, depth + 1);
+      }
+      return false;
+    };
+
     const syncPanelRowGlyphs = (p) => {
       if (!p) return;
       for (const r of qa(p, '[role="menuitem"], [role="option"], button')) {
@@ -242,6 +257,7 @@
         const i = parseModelLabelInfo(lbl), sel = isPanelRowSelected(r);
         let fc = null; if (r.children) for (const c of r.children) if (!clHas(c, 'ag-cs-model-glyph')) { fc = c; break; }
         const tp = fc && (qs(fc, '[data-testid="model-selector-effort-group"]') || /\bflex\b|\bitems-center\b/.test(String(fc.className || ''))) ? fc : r;
+        if (hasNativeLeadingIcon(tp) || (tp !== r && hasNativeLeadingIcon(r))) { clearPanelRowGlyphs(r); continue; }
         let g = qs(r, '.ag-cs-panel-row-glyph'), cr = false;
         if (!g) { g = mk('span', 'ag-cs-model-glyph ag-cs-panel-row-glyph'); sa(g, A_NI); sa(g, A_AH, 'true'); sa(g, A_OW, '1'); cr = true; }
         if (g[K_PE] !== tp || tp.firstChild !== g) tp.insertBefore(g, tp.firstChild);

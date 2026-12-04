@@ -510,6 +510,8 @@ html[data-ag-cs-style][data-ag-cs-accent="mono"] .ag-cs-model-glyph{--glyph-colo
 @keyframes ag-g-pp{0%{transform:scale(.82)}65%{transform:scale(1.16)}100%{transform:scale(1)}}
 .ag-cs-model-glyph.ag-cs-panel-row-glyph{width:15px;height:15px;margin-right:2px}
 .ag-cs-model-glyph.ag-cs-panel-row-glyph svg{width:15px;height:15px}
+[data-testid="model-selector-panel"] .ag-cs-panel-row-glyph+span[data-icon]:empty{display:none!important}
+[data-testid="model-selector-panel"] :is([role="menuitem"],[role="menuitemradio"],[role="option"]) .ag-cs-panel-row-glyph{margin-right:0!important}
 :is(.agy-overlay-item,[data-testid="model-selector-panel"] :is([role="menuitem"],[role="option"],button)):where(:not([data-selected="true"],[aria-checked="true"],[data-state="checked"],:hover)) .ag-cs-panel-row-glyph{opacity:.82;filter:none}
 :is(.agy-overlay-item,[data-testid="model-selector-panel"] :is([role="menuitem"],[role="option"],button)):hover .ag-cs-panel-row-glyph{opacity:1;transform:scale(1.05)}
 html[data-ag-cs-style]{

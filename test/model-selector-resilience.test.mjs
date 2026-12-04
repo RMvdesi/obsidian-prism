@@ -1871,3 +1871,92 @@ test('Scenario 12 (Issue #80 / v2.35.1 nested Orchestrator L3 inside L2): L2 nev
   assert.equal(l2Pos3.hasAttribute('data-ag-cs-model-submenu'), false);
   assert.equal(sharedL3.hasAttribute('data-ag-cs-orch-l3'), false);
 });
+
+
+test('模型面板行图标去重：宿主已有原生 svg/img 时跳过并清理重复行图标，空 data-icon 占位仍正常插入', () => {
+  const env = createSimEnv();
+  const { panel, listWrap } = env.makePanel();
+
+  // A. 宿主已有原生 svg 图标（真实宿主: 行首 <svg class="lucide ...">）
+  const rowNativeSvg = env.makeEl('div', { attrs: { role: 'menuitem' }, className: 'agy-overlay-item' });
+  const groupA = env.makeEl('span', { className: 'flex items-center gap-1.5 min-w-0 flex-1 truncate' });
+  groupA.appendChild(env.makeEl('svg'));
+  groupA.appendChild(env.makeText('Gemini 4 Neon (High)'));
+  rowNativeSvg.appendChild(groupA);
+
+  // B. 宿主无原生图标，仅输出 16px 空占位 <span data-icon="">（Orchestrator 行根因）
+  const rowEmptyIcon = env.makeEl('div', { attrs: { role: 'menuitem' }, className: 'agy-overlay-item' });
+  const groupB = env.makeEl('span', { className: 'flex items-center gap-1.5 min-w-0 flex-1 truncate' });
+  groupB.appendChild(env.makeEl('span', { attrs: { 'data-icon': '' }, className: 'inline-block shrink-0' }));
+  groupB.appendChild(env.makeText('Gemini 4 Argon (High)'));
+  rowEmptyIcon.appendChild(groupB);
+
+  // C. 旧版本已插入的重复行图标必须被清理
+  const rowStrayGlyph = env.makeEl('div', { attrs: { role: 'menuitem' }, className: 'agy-overlay-item' });
+  const groupC = env.makeEl('span', { className: 'flex items-center gap-1.5 min-w-0 flex-1 truncate' });
+  groupC.appendChild(env.makeEl('span', { className: 'ag-cs-model-glyph ag-cs-panel-row-glyph' }));
+  groupC.appendChild(env.makeEl('svg'));
+  groupC.appendChild(env.makeText('Claude Opus 4.6 (High)'));
+  rowStrayGlyph.appendChild(groupC);
+
+  listWrap.appendChild(rowNativeSvg);
+  listWrap.appendChild(rowEmptyIcon);
+  listWrap.appendChild(rowStrayGlyph);
+  env.body.appendChild(panel);
+
+  const prevDoc = globalThis.document;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCaf = globalThis.cancelAnimationFrame;
+  globalThis.document = env.doc;
+  globalThis.requestAnimationFrame = env.win.requestAnimationFrame.bind(env.win);
+  globalThis.cancelAnimationFrame = env.win.cancelAnimationFrame.bind(env.win);
+
+  const ctl = mgc.createModelGlyphCrystalController({
+    animatedIcons: null,
+    crystalPrismCore: { mountCrystalPrismBar() { return { step() {}, isIdle: () => true, setPointerClient() {}, setReduceMotion() {}, wake() {}, dispose() {} }; } },
+    isDestroyed: () => false,
+    isComposerRestyleEnabled: () => true,
+    isZh: () => true,
+    isDarkTheme: () => true,
+    motionReduced: () => false,
+    getMinFrameGapMs: () => 0,
+    canMountRealCanvas: () => false,
+    getLastPointerPos: () => null,
+    setAttrIfChanged: (el, k, v) => el.setAttribute(k, v),
+  });
+
+  try {
+    ctl.syncModelSelectorPanel({ isOrchestrator: true, brand: 'antigravity', tier: 'auto' });
+
+    assert.equal(
+      rowNativeSvg.querySelector('.ag-cs-panel-row-glyph'),
+      null,
+      'Row already carrying a host-native svg icon must not receive a duplicate prism glyph',
+    );
+    assert.ok(
+      rowEmptyIcon.querySelector('.ag-cs-panel-row-glyph'),
+      'Row without a host icon (empty data-icon placeholder only) must still mount the prism glyph',
+    );
+    assert.equal(
+      rowStrayGlyph.querySelector('.ag-cs-panel-row-glyph'),
+      null,
+      'Stale duplicate prism glyph must be cleared when the host provides its own leading icon',
+    );
+  } finally {
+    ctl.teardownCrystalMount();
+    globalThis.document = prevDoc;
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCaf;
+  }
+
+  // CSS 契约：隐藏空占位并归零行图标右外边距，保证图标与文字间距等于宿主原生 6px
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  assert.ok(
+    cssSrc.includes('[data-testid="model-selector-panel"] .ag-cs-panel-row-glyph+span[data-icon]:empty{display:none!important}'),
+    'style.css must hide the empty host data-icon placeholder right after the prism row glyph',
+  );
+  assert.ok(
+    cssSrc.includes('[data-testid="model-selector-panel"] :is([role="menuitem"],[role="menuitemradio"],[role="option"]) .ag-cs-panel-row-glyph{margin-right:0!important}'),
+    'style.css must zero the prism row glyph right margin inside model panel rows',
+  );
+});
