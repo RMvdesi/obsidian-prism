@@ -149,13 +149,11 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
     else if (s) for (const k in s) { const h = +k; if (h >= 0 && h < 24) t[h] += toNum(s[k]); }
   };
 
-  const hGrid = (dayTotalsMap, nowDate) => {
+  const hGrid = (dayTotalsMap, nowDate, rangeDays) => {
     const today = nowDate ? new Date(nowDate.getTime()) : new Date();
     today.setHours(0, 0, 0, 0);
-    const start = new Date(today);
-    start.setDate(start.getDate() - 181);
-    start.setDate(start.getDate() - start.getDay());
-    const cells = [];
+    const start = new Date(today), dN = toNum(rangeDays), cells = [];
+    start.setDate(start.getDate() - (dN > 0 ? dN - 1 : 119));
     let peak = 0;
     for (const cur = new Date(start); cur <= today; cur.setDate(cur.getDate() + 1)) {
       const key = hDayK(cur), tokens = toNum(dayTotalsMap[key]);
@@ -345,7 +343,7 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
         calls: totC, tokens: totT, mainTokens: mT, subagentTokens: subT, totalInput: totIn, cacheReadTokens: totCR,
         cacheHitRate: totIn > 0 ? totCR / totIn : null, activeDays: actD.size,
         peakHour: hS > 0 ? fmtHH(bH, zh) : null, model: models[0]?.id || null,
-        grid: hGrid(dTot, nowD), funBook, models,
+        grid: hGrid(dTot, nowD, rObj.days), funBook, models,
         modelDays: Object.keys(dMod).filter((dk) => dk >= cSt).sort().map((dk) => ({ date: dk, models: dMod[dk] })),
         workspaces,
       };
