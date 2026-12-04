@@ -78,6 +78,50 @@
     return st === 2 || st === 'RUNNING' || st === 'CASCADE_RUN_STATUS_RUNNING' || Boolean(s.notFullyIdle || s.hasRunningSubagents || s.hasActiveChildren);
   }
 
+  function extractReactText(node, depth = 0) {
+    if (depth > 4 || node == null || typeof node === 'boolean') return '';
+    if (isStr(node) || typeof node === 'number') return String(node).trim();
+    if (isArr(node)) {
+      for (let i = 0; i < node.length; i++) {
+        const text = extractReactText(node[i], depth + 1);
+        if (text) return text;
+      }
+      return '';
+    }
+    return isObj(node) && node.props && 'children' in node.props ? extractReactText(node.props.children, depth + 1) : '';
+  }
+
+  function extractAddProjectEntrypoints(addBtn) {
+    if (!addBtn) return [];
+    let fiber = findFiber(addBtn);
+    let directClick = isFn(fiber?.memoizedProps?.onClick) ? fiber.memoizedProps.onClick : null;
+    for (let depth = 0; depth < 18 && fiber; depth++, fiber = fiber.return) {
+      if (!directClick && isFn(fiber.memoizedProps?.onClick)) directClick = fiber.memoizedProps.onClick;
+      const popoverChildren = fiber.child?.memoizedProps?.children;
+      const rawItems = isArr(popoverChildren) && isArr(popoverChildren[1]?.props?.children) ? popoverChildren[1].props.children : null;
+      if (rawItems && rawItems.length) {
+        const entrypoints = [];
+        for (let i = 0; i < rawItems.length; i++) {
+          const inner = rawItems[i]?.props?.children?.props || rawItems[i]?.props;
+          const label = inner && isFn(inner.onClick) ? extractReactText(inner.children) : '';
+          if (label) {
+            entrypoints.push({
+              label,
+              disabled: Boolean(inner.disabled),
+              tooltipText: String(inner.tooltipText || ''),
+              onClick: inner.onClick,
+            });
+          }
+        }
+        if (entrypoints.length) return entrypoints;
+      }
+      if (fiber.memoizedProps && 'addProjectTooltipId' in fiber.memoizedProps) break;
+    }
+    return directClick
+      ? [{ label: ga(addBtn, 'aria-label') || '', disabled: Boolean(addBtn.disabled), tooltipText: '', onClick: directClick }]
+      : [];
+  }
+
   function extractProjectCallbacksFromRow(rowEl) {
     let f = findFiber(qs(rowEl, 'button[aria-haspopup="menu"]'));
     for (let d = 0; d < 22 && f; d++, f = f.return) {
@@ -132,19 +176,11 @@
     let pmsUnsub = null;
     let disposed = false;
     let snapInitialized = false;
-    let lastSummariesRef = null;
-    let lastProjectsRef = null;
-    let lastPathname = '';
-    let changeTimer = 0;
-    let changePending = false;
-    let lastNotifyAt = 0;
-    let patchedVirt = null;
-    let origVirtSetOptions = null;
-    let virtBaseMargin = 0;
-    let activeScrollMargin = 0;
-    let observedMarginRoot = null;
-    let observedMarginList = null;
-    let marginResizeObs = null;
+    let lastSummariesRef = null, lastProjectsRef = null, lastPathname = '', lastNewProjOpen = false, watchNewProject = false;
+    let changeTimer = 0, changePending = false, lastNotifyAt = 0;
+    let patchedVirt = null, origVirtSetOptions = null, virtBaseMargin = 0, activeScrollMargin = 0;
+    let observedMarginRoot = null, observedMarginList = null, marginResizeObs = null;
+    let cachedAddProjectEntrypoints = [], pendingNewProject = null, pendingNewProjectTimer = 0;
     const nativeCallbacksByProject = new Map();
 
     function readSnapshotRefs() {
@@ -152,7 +188,8 @@
       const summariesRef = st?.trajectorySummaries?.summaries || st?.conversation?.summaries || null;
       const projectsRef = safe(() => services?.core?.projectManagementService?.projectsStateProvider?.getState?.()) || null;
       const pathname = String(win?.location?.pathname || '');
-      return { summariesRef, projectsRef, pathname };
+      const newProjOpen = watchNewProject ? Boolean(st?.newProject?.isOpen) : false;
+      return { summariesRef, projectsRef, pathname, newProjOpen };
     }
 
     function syncSnapshotRefs() {
@@ -160,6 +197,7 @@
       lastSummariesRef = cur.summariesRef;
       lastProjectsRef = cur.projectsRef;
       lastPathname = cur.pathname;
+      lastNewProjOpen = cur.newProjOpen;
       snapInitialized = true;
     }
 
@@ -171,13 +209,15 @@
         snapInitialized &&
         cur.summariesRef === lastSummariesRef &&
         cur.projectsRef === lastProjectsRef &&
-        cur.pathname === lastPathname
+        cur.pathname === lastPathname &&
+        cur.newProjOpen === lastNewProjOpen
       ) {
         return;
       }
       lastSummariesRef = cur.summariesRef;
       lastProjectsRef = cur.projectsRef;
       lastPathname = cur.pathname;
+      lastNewProjOpen = cur.newProjOpen;
       snapInitialized = true;
 
       const now = Date.now();
@@ -559,8 +599,83 @@
       return applyVirtualizerScrollMargin(listEl, rootEl);
     }
 
+    function captureAddProjectEntrypoints(listEl) {
+      const addBtn = qs(listEl, '[data-testid="sidebar-add-project-button"]') || qs(doc, '[data-testid="sidebar-add-project-button"]');
+      if (!addBtn) return cachedAddProjectEntrypoints;
+      const items = extractAddProjectEntrypoints(addBtn);
+      if (items.length) cachedAddProjectEntrypoints = items;
+      return cachedAddProjectEntrypoints;
+    }
+
+    function getAddProjectEntrypoints(listEl) {
+      const fresh = captureAddProjectEntrypoints(listEl);
+      if (fresh.length) return fresh;
+      const addBtn = qs(listEl, '[data-testid="sidebar-add-project-button"]') || qs(doc, '[data-testid="sidebar-add-project-button"]');
+      return addBtn ? [{ label: ga(addBtn, 'aria-label') || '', disabled: Boolean(addBtn.disabled), tooltipText: '', onClick: () => addBtn.click() }] : [];
+    }
+
+    function isNewProjectDialogOpen() {
+      probe();
+      return Boolean(safe(() => store?.getState?.()?.newProject?.isOpen));
+    }
+
+    function clearPendingNewProject(onlyPartId = '') {
+      if (onlyPartId && pendingNewProject?.partId !== onlyPartId) return;
+      pendingNewProject = null;
+      if (pendingNewProjectTimer) { clearTimeout(pendingNewProjectTimer); pendingNewProjectTimer = 0; }
+      watchNewProject = false;
+    }
+
+    function armPendingNewProjectTimer(delayMs) {
+      if (pendingNewProjectTimer) clearTimeout(pendingNewProjectTimer);
+      pendingNewProjectTimer = setTimeout(() => {
+        pendingNewProjectTimer = 0;
+        if (!disposed && pendingNewProject) clearPendingNewProject();
+      }, delayMs);
+      pendingNewProjectTimer?.unref?.();
+    }
+
+    function armPendingNewProject(partId, entrypoint) {
+      if (!partId || !isFn(entrypoint?.onClick)) return false;
+      const knownIds = new Set(readProjects().projects.map((p) => p.id));
+      pendingNewProject = { partId, knownIds, startedAt: Date.now(), sawOpen: false, graceUntil: 0 };
+      watchNewProject = true;
+      lastNewProjOpen = isNewProjectDialogOpen();
+      armPendingNewProjectTimer(120000);
+      safe(() => entrypoint.onClick());
+      if (pendingNewProject && isNewProjectDialogOpen()) pendingNewProject.sawOpen = true;
+      return true;
+    }
+
+    function reconcilePendingNewProject(projects) {
+      if (!pendingNewProject) return null;
+      const now = Date.now();
+      if (isNewProjectDialogOpen()) {
+        pendingNewProject.sawOpen = true;
+        if (pendingNewProject.graceUntil) {
+          pendingNewProject.graceUntil = 0;
+          armPendingNewProjectTimer(Math.max(100, 120000 - (now - pendingNewProject.startedAt)));
+        }
+      } else if (pendingNewProject.sawOpen && !pendingNewProject.graceUntil) {
+        pendingNewProject.graceUntil = now + 4000;
+        armPendingNewProjectTimer(4000);
+      }
+      const created = (projects || []).find((p) => p?.id && p.id !== 'outside-of-project' && !pendingNewProject.knownIds.has(p.id));
+      if (created) {
+        const assignment = { projectId: created.id, partId: pendingNewProject.partId };
+        clearPendingNewProject();
+        return assignment;
+      }
+      if (now - pendingNewProject.startedAt >= 120000 || (pendingNewProject.graceUntil > 0 && now >= pendingNewProject.graceUntil)) {
+        clearPendingNewProject();
+      }
+      return null;
+    }
+
     function dispose() {
       disposed = true;
+      clearPendingNewProject();
+      cachedAddProjectEntrypoints = [];
       restoreVirtualizerMargin();
       if (changeTimer) { clearTimeout(changeTimer); changeTimer = 0; }
       changePending = false;
@@ -570,10 +685,7 @@
     }
 
     return {
-      probe,
-      readProjects,
-      readConversationsByProject,
-      getActiveCascadeId,
+      probe, readProjects, readConversationsByProject, getActiveCascadeId,
       navigateToConversation: (cascadeId) => {
         if (!cascadeId) return;
         const href = `/c/${encodeURIComponent(cascadeId)}`;
@@ -583,21 +695,13 @@
         if (!projectId) return;
         navigateViaHost([{ to: '/', search: { project: projectId } }], `/?project=${encodeURIComponent(projectId)}`);
       },
-      captureCallbacksFromRow,
-      captureAllNativeProjectCallbacks,
-      getNativeProjectCallbacks,
-      isConversationOpenInPane,
-      archiveConversation,
-      unarchiveConversation,
-      togglePinConversation,
-      setConversationUnread,
-      renameConversation,
-      stopConversation,
-      deleteConversation,
-      splitConversation,
-      copyText,
-      syncScrollMargin,
-      dispose,
+      captureAddProjectEntrypoints, getAddProjectEntrypoints,
+      armPendingNewProject, clearPendingNewProject, reconcilePendingNewProject,
+      captureCallbacksFromRow, captureAllNativeProjectCallbacks, getNativeProjectCallbacks,
+      isConversationOpenInPane, archiveConversation, unarchiveConversation,
+      togglePinConversation, setConversationUnread, renameConversation,
+      stopConversation, deleteConversation, splitConversation,
+      copyText, syncScrollMargin, dispose,
     };
   }
 
@@ -667,17 +771,9 @@
   }
 
   const hostApi = {
-    CHANGE_THROTTLE_MS,
-    normalizeUriKey,
-    parseTsMs,
-    isVisibleConversation,
-    isRunningConversation,
-    extractProjectCallbacksFromRow,
-    findSidebarVirtualizer,
-    measurePartitionMarginOffset,
-    normalizePartitionsState,
-    buildPartitionsRenderSig,
-    createHostBridge,
+    CHANGE_THROTTLE_MS, normalizeUriKey, parseTsMs, isVisibleConversation, isRunningConversation,
+    extractAddProjectEntrypoints, extractProjectCallbacksFromRow, findSidebarVirtualizer,
+    measurePartitionMarginOffset, normalizePartitionsState, buildPartitionsRenderSig, createHostBridge,
   };
   G.__agPrismProjectPartitionsHost = hostApi;
   if (typeof window !== 'undefined') window.__agPrismProjectPartitionsHost = hostApi;
