@@ -17,8 +17,9 @@ test('Issue #257: enhanced model panel locks width safely on desktop & 360px nar
   const rule = css.match(/\[data-testid='model-selector-panel'\]\.ces-ag-panel-enhanced\{([^}]+)\}/);
   assert.ok(rule, 'enhanced model panel rule must exist');
   const declarations = rule[1];
-  assert.match(declarations, /(?:^|;)width:min\(478px,calc\(100vw - 24px\)\)!important(?:;|$)/);
-  assert.match(declarations, /(?:^|;)max-width:calc\(100vw - 24px\)!important(?:;|$)/);
+  assert.match(declarations, /(?:^|;)width:min\(320px,calc\(100vw - 24px\)\)!important(?:;|$)/);
+  assert.match(declarations, /(?:^|;)min-width:min\(100%,calc\(100vw - 24px\)\)!important(?:;|$)/);
+  assert.match(declarations, /(?:^|;)max-width:min\(100%,calc\(100vw - 24px\)\)!important(?:;|$)/);
   assert.match(declarations, /(?:^|;)box-sizing:border-box!important(?:;|$)/);
   assert.match(declarations, /(?:^|;)overflow-x:hidden!important(?:;|$)/);
   assert.match(declarations, /(?:^|;)max-height:26rem!important(?:;|$)/);
