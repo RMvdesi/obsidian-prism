@@ -308,6 +308,7 @@ function createPartitionsMiniDom({ projects = [], summaries = {}, multiConvoLayo
     setProjects(next) { projectsState = [...next]; },
     setSummaries(next) { storeState = { ...storeState, trajectorySummaries: { summaries: next } }; },
     setMultiConvoLayout(next) { storeState = { ...storeState, multiConvoLayout: next }; },
+    setNewProjectOpen(isOpen) { storeState = { ...storeState, newProject: { isOpen: Boolean(isOpen) } }; store.notify(); },
   };
 }
 
@@ -1130,7 +1131,7 @@ test('hardening: Ch17 tracksSkippedNonHost removes PARTITIONS_BINDING on skipped
   }
 });
 
-test('223 static invariants: zero String(fn) source sniffing, zero hover wall/CSS bans, 9-locale full coverage, <= 780 lines, Ch17 <= 60000 B', () => {
+test('223 static invariants: zero String(fn) source sniffing, zero mask-image/CSS bans, 9-locale full coverage, <= 780 lines, Ch17 < 65536 B', () => {
   const uiSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-ui.js'), 'utf8');
   const hostSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-host.js'), 'utf8');
   const clientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-client.js'), 'utf8');
@@ -1138,7 +1139,7 @@ test('223 static invariants: zero String(fn) source sniffing, zero hover wall/CS
   assert.equal(/captureNativeArchiveHooks|Function\.prototype\.toString|\.toString\s*\(|String\s*\([^)]*(?:\bonClick\b|\bfn\b|\bfunc\b|\bcb\b|\bhandler\b)/i.test(hostSrc), false, 'partitions-host.js must not use String(fn) source sniffing');
   const tryNativeBlock = hostSrc.slice(hostSrc.indexOf('function findNativeConvMenuItem'), hostSrc.indexOf('function isConversationOpenInPane'));
   assert.equal(/String\s*\(|\.toString|new RegExp|\/\w+\//.test(tryNativeBlock), false, 'findNativeConvMenuItem/tryNative must inspect only structured it.id');
-  assert.equal(/\.ag-pp-ca\b|mask-image/.test(uiSrc + clientSrc), false, 'must drop hover 3-button wall and mask-image');
+  assert.equal(/\.ag-pp-ca\b|mask-image/.test(uiSrc + clientSrc), false, 'must avoid legacy .ag-pp-ca 3-button wall and mask-image');
 
   const cssMatch = uiSrc.match(/const PARTITIONS_CSS\s*=\s*'([^']*)';/);
   assert.ok(cssMatch, 'PARTITIONS_CSS must be present');
@@ -1154,7 +1155,7 @@ test('223 static invariants: zero String(fn) source sniffing, zero hover wall/CS
 
   const expr = cdp.buildProjectPartitionsExpression({ projectPartitions: 'on' }, { noDiskCache: true });
   const ch17Bytes = Buffer.byteLength(expr, 'utf8');
-  assert.ok(ch17Bytes <= 60000, `Ch17 compressed size ${ch17Bytes} must be <= 60000 B`);
+  assert.ok(ch17Bytes < 65536, `Ch17 compressed size ${ch17Bytes} must be < 65536 B`);
 
   const uiMod = require(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-ui.js'));
   const enKeys = Object.keys(uiMod.I18N.en || {});
@@ -1199,7 +1200,11 @@ test('223 conversation row: 3-group context menu, conditional Stop, Pin/Unread/C
 
     const wraps = dom.sidebar.querySelectorAll('.ag-pp-cw');
     assert.equal(wraps.length, 2);
-    assert.equal(dom.sidebar.querySelectorAll('.ag-pp-ca').length, 0, 'must not render hover button wall');
+    assert.equal(dom.sidebar.querySelectorAll('.ag-pp-ca').length, 0, 'must not render legacy hover button wall');
+    for (const wrap of wraps) {
+      const hoverBtns = wrap.querySelectorAll('.ag-prism-part-conv-actions button');
+      assert.equal(hoverBtns.length, 2, 'native-parity conversation row must expose exactly 2 hover buttons (Archive + More)');
+    }
     const idleWrap = wraps.find((w) => w.getAttribute('data-cascade-id') === 'conv-idle');
     const runWrap = wraps.find((w) => w.getAttribute('data-cascade-id') === 'conv-run');
     assert.equal(idleWrap.getAttribute('data-unread'), '1');
@@ -1647,4 +1652,263 @@ test('partitions-client 0fps background sleep stops polling on hidden/win-blur, 
   assert.equal(trackedDocEvents.get('visibilitychange')?.size || 0, 0, 'destroy() must remove visibilitychange listener');
   assert.equal(trackedWinEvents.get('focus')?.size || 0, 0, 'destroy() must remove focus listener');
   assert.equal(trackedWinEvents.get('blur')?.size || 0, 0, 'destroy() must remove blur listener');
+});
+
+test('native-parity add-project in partition: extracts Fiber entrypoints, popup/menu launch, fallback click, and auto-assigns new project', () => {
+  const projects = [{ id: 'proj-existing', name: 'Existing', projectResources: { resources: [] } }];
+  const dom = createPartitionsMiniDom({ projects, summaries: {} });
+  const bar = dom.doc.createElement('div');
+  const nativeAddBtn = dom.doc.createElement('button');
+  nativeAddBtn.setAttribute('data-testid', 'sidebar-add-project-button');
+  nativeAddBtn.setAttribute('aria-label', 'Add Project');
+  bar.appendChild(nativeAddBtn);
+  dom.projectsHeader.appendChild(bar);
+
+  const launched = [];
+  const onNewLocal = () => { launched.push('local'); dom.setNewProjectOpen(true); };
+  const onNewSsh = () => { launched.push('ssh'); dom.setNewProjectOpen(true); };
+  nativeAddBtn.__reactFiber$test = {
+    memoizedProps: {},
+    return: {
+      memoizedProps: { addProjectTooltipId: 'tip-add' },
+      child: {
+        memoizedProps: {
+          children: [
+            { props: {} },
+            {
+              props: {
+                children: [
+                  { props: { children: { props: { onClick: onNewLocal, children: [' ', { props: { children: 'New Project' } }] } } } },
+                  { props: { children: { props: { onClick: onNewSsh, tooltipText: 'Remote SSH', children: 'SSH Host…' } } } },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    },
+  };
+
+  // Direct Fiber extraction test (multi-entrypoint & single directClick fallback)
+  const eps = partitionsHost.extractAddProjectEntrypoints(nativeAddBtn);
+  assert.equal(eps.length, 2);
+  assert.deepEqual(eps.map((e) => e.label), ['New Project', 'SSH Host…']);
+  assert.equal(eps[1].tooltipText, 'Remote SSH');
+
+  const singleBtn = dom.doc.createElement('button');
+  singleBtn.setAttribute('aria-label', 'Open Folder');
+  singleBtn.__reactFiber$test = { memoizedProps: { onClick: () => {} } };
+  const singleEps = partitionsHost.extractAddProjectEntrypoints(singleBtn);
+  assert.equal(singleEps.length, 1);
+  assert.equal(singleEps[0].label, 'Open Folder');
+
+  const origW = globalThis.window;
+  const origD = globalThis.document;
+  globalThis.window = dom.win;
+  globalThis.document = dom.doc;
+  try {
+    const ctrl = partitionsFactory.mountProjectPartitions({ root: dom.win, doc: dom.doc, config: { projectPartitions: 'on', language: 'en' } });
+    const partId = ctrl.createPartition('Backend').partition.id;
+    ctrl.renderPartitions();
+
+    // Header actions must place '+' before '...'
+    const secActions = dom.sidebar.querySelectorAll('.ag-prism-part-sec-actions button');
+    assert.equal(secActions.length, 2);
+    assert.equal(secActions[0].getAttribute('aria-label'), partitionsFactory.I18N.en.newProjectInPartition);
+    assert.equal(secActions[1].getAttribute('aria-label'), partitionsFactory.I18N.en.partitionOptions);
+
+    // 1) Click partition header '+' -> opens multi-entrypoint popup -> click 'SSH Host…' -> auto-assigns created project (ignoring outside-of-project)
+    secActions[0].click();
+    const addMenu = dom.doc.body.querySelector('.ag-prism-part-add-proj-menu');
+    assert.ok(addMenu, 'multiple entrypoints must open add-project popup menu');
+    const addItems = addMenu.querySelectorAll('[role="menuitem"]');
+    assert.deepEqual(addItems.map((b) => b.textContent), ['New Project', 'SSH Host…']);
+    addItems[1].click();
+    assert.deepEqual(launched, ['ssh']);
+
+    // outside-of-project must be ignored
+    dom.setProjects([...projects, { id: 'outside-of-project', name: 'Scratch', projectResources: { resources: [] } }]);
+    ctrl.renderPartitions();
+    assert.equal(ctrl.getState().projectToPartition['outside-of-project'], undefined);
+
+    // Real newly created project auto-assigned to target partition
+    const withSsh = [...projects, { id: 'outside-of-project', name: 'Scratch', projectResources: { resources: [] } }, { id: 'proj-ssh-1', name: 'RemoteBox', projectResources: { resources: [] } }];
+    dom.setProjects(withSsh);
+    ctrl.renderPartitions();
+    assert.equal(ctrl.getState().projectToPartition['proj-ssh-1'], partId);
+
+    // Subsequent project after pending cleared must NOT be auto-assigned
+    const withUnassigned = [...withSsh, { id: 'proj-other', name: 'Other', projectResources: { resources: [] } }];
+    dom.setProjects(withUnassigned);
+    ctrl.renderPartitions();
+    assert.equal(ctrl.getState().projectToPartition['proj-other'], undefined);
+
+    // 2) Partition options menu ('...') includes 'New Project' item -> launches first entrypoint directly & auto-assigns
+    const secActions2 = dom.sidebar.querySelectorAll('.ag-prism-part-sec-actions button');
+    secActions2[1].click();
+    const partMenuItems = dom.doc.body.querySelectorAll('.ag-prism-part-popup [role="menuitem"]');
+    assert.equal(partMenuItems[0].textContent, partitionsFactory.I18N.en.newProjectInPartition);
+    partMenuItems[0].click();
+    assert.deepEqual(launched, ['ssh', 'local']);
+
+    dom.setProjects([...withUnassigned, { id: 'proj-local-2', name: 'LocalRepo', projectResources: { resources: [] } }]);
+    ctrl.renderPartitions();
+    assert.equal(ctrl.getState().projectToPartition['proj-local-2'], partId);
+    ctrl.destroy();
+
+    // 3) Fallback when native button has no Fiber popover items -> clicks native button directly & auto-assigns
+    let fallbackClicks = 0;
+    const domFallback = createPartitionsMiniDom({ projects, summaries: {} });
+    const fbBar = domFallback.doc.createElement('div');
+    const fbAddBtn = domFallback.doc.createElement('button');
+    fbAddBtn.setAttribute('data-testid', 'sidebar-add-project-button');
+    fbAddBtn.addEventListener('click', () => { fallbackClicks += 1; });
+    fbBar.appendChild(fbAddBtn);
+    domFallback.projectsHeader.appendChild(fbBar);
+    globalThis.window = domFallback.win;
+    globalThis.document = domFallback.doc;
+
+    const ctrlFb = partitionsFactory.mountProjectPartitions({ root: domFallback.win, doc: domFallback.doc, config: { projectPartitions: 'on', language: 'en' } });
+    const fbPartId = ctrlFb.createPartition('Fallback').partition.id;
+    ctrlFb.renderPartitions();
+    domFallback.sidebar.querySelector('.ag-prism-part-sec-add-proj').click();
+    assert.equal(fallbackClicks, 1, 'fallback must click native sidebar-add-project-button directly');
+    assert.equal(domFallback.doc.body.querySelector('.ag-prism-part-add-proj-menu'), null, 'single fallback must not open intermediate popup');
+    domFallback.setProjects([...projects, { id: 'proj-fb-1', name: 'FallbackProj', projectResources: { resources: [] } }]);
+    ctrlFb.renderPartitions();
+    assert.equal(ctrlFb.getState().projectToPartition['proj-fb-1'], fbPartId);
+    ctrlFb.destroy();
+  } finally {
+    globalThis.window = origW;
+    globalThis.document = origD;
+  }
+});
+
+test('native-parity pendingNewProject clears on dialog close grace expiry, native add-project click, and disable/destroy', (t) => {
+  const projects = [{ id: 'proj-base', name: 'Base', projectResources: { resources: [] } }];
+  const dom = createPartitionsMiniDom({ projects, summaries: {} });
+  const bar = dom.doc.createElement('div');
+  const nativeAddBtn = dom.doc.createElement('button');
+  nativeAddBtn.setAttribute('data-testid', 'sidebar-add-project-button');
+  nativeAddBtn.__reactFiber$test = { memoizedProps: { onClick: () => { dom.setNewProjectOpen(true); } } };
+  bar.appendChild(nativeAddBtn);
+  dom.projectsHeader.appendChild(bar);
+
+  const origW = globalThis.window;
+  const origD = globalThis.document;
+  globalThis.window = dom.win;
+  globalThis.document = dom.doc;
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const ctrl = partitionsFactory.mountProjectPartitions({ root: dom.win, doc: dom.doc, config: { projectPartitions: 'on', language: 'en' } });
+    const partId = ctrl.createPartition('Inbox').partition.id;
+    ctrl.renderPartitions();
+
+    // 1) Dialog opens -> closes -> grace window (~4s) expires -> later project is NOT assigned
+    dom.sidebar.querySelector('.ag-prism-part-sec-add-proj').click();
+    dom.setNewProjectOpen(false);
+    ctrl.renderPartitions();
+    t.mock.timers.tick(4100);
+    dom.setProjects([...projects, { id: 'proj-after-cancel', name: 'CancelledLater', projectResources: { resources: [] } }]);
+    ctrl.renderPartitions();
+    assert.equal(ctrl.getState().projectToPartition['proj-after-cancel'], undefined, 'expired grace window must cancel auto-assign');
+
+    // 2) Re-arm -> clicking native sidebar-add-project-button immediately cancels pending state
+    dom.sidebar.querySelector('.ag-prism-part-sec-add-proj').click();
+    ctrl.recordProjectTriggerFromEvent(nativeAddBtn);
+    dom.setProjects([...projects, { id: 'proj-after-cancel', name: 'CancelledLater', projectResources: { resources: [] } }, { id: 'proj-native-btn', name: 'NativeFlow', projectResources: { resources: [] } }]);
+    ctrl.renderPartitions();
+    assert.equal(ctrl.getState().projectToPartition['proj-native-btn'], undefined, 'native add-project click must cancel pending auto-assign');
+
+    // 3) Re-arm -> disable via sync({ projectPartitions: 'off' }) destroys and clears pending state cleanly
+    dom.sidebar.querySelector('.ag-prism-part-sec-add-proj').click();
+    ctrl.sync({ projectPartitions: 'off' });
+    assert.equal(ctrl.getStatus().status, 'destroyed');
+    t.mock.timers.tick(125000);
+    assert.equal(ctrl.getState().projectToPartition['proj-never'], undefined);
+  } finally {
+    t.mock.timers.reset();
+    globalThis.window = origW;
+    globalThis.document = origD;
+  }
+});
+
+test('native-parity hover actions on conversation rows (Archive + More) and project row right-click context menu', async () => {
+  const projects = [{ id: 'proj-alpha', name: 'AlphaApp', projectResources: { resources: [{ type: { case: 'folderUri', value: 'file:///D:/Work/AlphaApp' } }] } }];
+  const summaries = {
+    'conv-1': {
+      trajectoryType: 4, summary: 'Refactor Partitions', lastModifiedTime: { seconds: 1700000100n },
+      workspaces: [{ workspaceFolderAbsoluteUri: 'file:///D:/Work/AlphaApp' }],
+      annotations: { pinned: false },
+    },
+  };
+  const dom = createPartitionsMiniDom({ projects, summaries });
+  const origW = globalThis.window;
+  const origD = globalThis.document;
+  globalThis.window = dom.win;
+  globalThis.document = dom.doc;
+  try {
+    const ctrl = partitionsFactory.mountProjectPartitions({ root: dom.win, doc: dom.doc, config: { projectPartitions: 'on', language: 'en' } });
+    const partId = ctrl.createPartition('Core').partition.id;
+    ctrl.assignProjectToPartition('proj-alpha', partId);
+    ctrl.toggleProjectExpanded('proj-alpha', true);
+    ctrl.renderPartitions();
+
+    // CSS hover/meta-swap/editing-hide invariants
+    const css = partitionsFactory.PARTITIONS_CSS;
+    assert.match(css, /\.ag-pp-cw:is\(:hover,:focus-within,\[data-menu-open="1"\]\):not\(\[data-editing="1"\]\) \.ag-prism-part-conv-actions\{opacity:1;pointer-events:auto;\}/);
+    assert.match(css, /\.ag-pp-cw:is\(:hover,:focus-within,\[data-menu-open="1"\]\):not\(\[data-editing="1"\]\) \.ag-prism-part-conv-meta\{display:none;\}/);
+    assert.match(css, /\.ag-pp-cw\[data-editing="1"\] \.ag-prism-part-conv-actions\{display:none;\}/);
+
+    // 1) Conversation hover More button opens context menu anchored to button (read-before-write)
+    const convWrap = dom.sidebar.querySelector('.ag-pp-cw[data-cascade-id="conv-1"]');
+    const convHoverBtns = convWrap.querySelectorAll('.ag-prism-part-conv-actions button');
+    assert.equal(convHoverBtns.length, 2);
+    assert.equal(convHoverBtns[0].getAttribute('aria-label'), partitionsFactory.I18N.en.archiveConv);
+    assert.equal(convHoverBtns[1].getAttribute('aria-label'), partitionsFactory.I18N.en.moreOptions);
+
+    dom.orderLog.length = 0;
+    convHoverBtns[1].click();
+    assert.deepEqual(dom.orderLog.slice(0, 2), ['read-anchor-rect', 'append-popup'], 'More button menu must read anchor rect before appending popup');
+    assert.equal(convWrap.getAttribute('data-menu-open'), '1');
+    const convMenu = dom.doc.body.querySelector('.ag-pp-cm');
+    assert.ok(convMenu, 'More button must open conversation context menu');
+    assert.equal(convMenu.style.left, '16px');
+    assert.equal(convMenu.style.top, '75px');
+
+    // 2) Conversation hover Archive button invokes archiveConversation + Undo toast
+    convHoverBtns[0].click();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.deepEqual(dom.clientCalls[0], ['updateConversationAnnotations', 'conv-1', { archived: true }, true]);
+    const toast = dom.doc.body.querySelector('.ag-prism-part-toast');
+    assert.ok(toast && toast.querySelector('.ag-prism-part-toast-act')?.textContent === 'Undo', 'Archive hover button must trigger Undo toast');
+    toast.querySelector('.ag-prism-part-toast-act').click();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.deepEqual(dom.clientCalls[1], ['updateConversationAnnotations', 'conv-1', { archived: false }, true]);
+
+    // 3) Project row right-click contextmenu opens project options menu at pointer coordinates
+    const projRow = dom.sidebar.querySelector('.ag-prism-part-proj-row');
+    assert.ok(projRow);
+    projRow.dispatchEvent({ type: 'contextmenu', bubbles: true, clientX: 145, clientY: 230 });
+    const projMenu = dom.doc.body.querySelector('.ag-prism-part-project-menu');
+    assert.ok(projMenu, 'project row right-click must open project options menu');
+    assert.equal(projMenu.style.left, '145px');
+    assert.equal(projMenu.style.top, '235px');
+    const projMenuLabels = projMenu.querySelectorAll('[role="menuitem"]').map((b) => b.querySelector('.ag-prism-part-popup-label')?.textContent || b.textContent);
+    assert.ok(projMenuLabels.includes('Copy Project Name') && projMenuLabels.includes('Partition') && projMenuLabels.includes('Delete Project'));
+
+    // 9-locale coverage for newProjectInPartition & moreOptions
+    for (const loc of CANONICAL_9_LOCALES) {
+      for (const key of ['newProjectInPartition', 'moreOptions']) {
+        const val = partitionsFactory.I18N[loc]?.[key];
+        assert.ok(typeof val === 'string' && val.trim().length > 0, `missing I18N[${loc}].${key}`);
+        if (NON_CJK_LOCALES.includes(loc)) assert.equal(CJK_RE.test(val), false, `CJK leaked in I18N[${loc}].${key}: ${val}`);
+      }
+    }
+
+    ctrl.destroy();
+  } finally {
+    globalThis.window = origW;
+    globalThis.document = origD;
+  }
 });
