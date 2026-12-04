@@ -2111,3 +2111,105 @@ test('Scenario 13 (Antigravity 2.36.0 Orchestrator default pref vs orchestratorD
     guard.stop();
   }
 });
+
+test('Scenario 14 (View Usage hover/click regression after mouseenter/mouseover capture): paired mouseenter and child pointerenter keep 300ms hover timer alive, emit both PointerEvent and MouseEvent, and pointerdown before 300ms emits immediately', async () => {
+  const env = createSimEnv();
+  class FakePointerEvent {
+    constructor(type, init = {}) {
+      this.type = type;
+      this.kind = 'pointer';
+      Object.assign(this, init);
+    }
+  }
+  class FakeMouseEvent {
+    constructor(type, init = {}) {
+      this.type = type;
+      this.kind = 'mouse';
+      Object.assign(this, init);
+    }
+  }
+  env.win.PointerEvent = FakePointerEvent;
+  env.win.MouseEvent = FakeMouseEvent;
+
+  const neonHigh = { label: 'Gemini 4 Neon (High)', modelId: 'gemini-4-neon-high', value: 1532 };
+  const neonMed = { label: 'Gemini 4 Neon (Medium)', modelId: 'gemini-4-neon-medium', value: 1533 };
+  const selectorCtx = {
+    effortIndex: new Map([['gemini-4-neon', new Map([['medium', neonMed], ['high', neonHigh]])]]),
+    modelOptions: [neonMed, neonHigh],
+    selectedModel: neonHigh,
+  };
+
+  const trigger = env.makeTrigger('Gemini 4 Neon', 'High');
+  env.body.appendChild(trigger);
+  const { panel, listWrap } = env.makePanel();
+  env.addGroupRow(listWrap, 'Gemini 4 Neon', 'High');
+  const viewUsageRow = env.makeEl('div', {
+    attrs: { role: 'menuitem', 'aria-haspopup': 'menu' },
+    className: 'agy-overlay-item',
+  });
+  const labelSpan = env.makeEl('span', { text: '查看用量明细' });
+  viewUsageRow.appendChild(labelSpan);
+  panel.appendChild(viewUsageRow);
+  env.body.appendChild(panel);
+  env.attachFiberChain(panel, { selectorCtx, convId: 'conv-usage-14', globalModelCtx: { setModelConfigByLabelForConversation() {} } });
+
+  const agObs = upstreamLib.installAntigravityObserver({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+  });
+
+  const received = [];
+  for (const type of ['pointerenter', 'pointerover', 'pointermove', 'mouseenter', 'mouseover', 'mousemove', 'pointerdown']) {
+    viewUsageRow.addEventListener(type, (ev) => {
+      received.push({ type: ev.type, kind: ev.kind || 'plain' });
+    });
+  }
+
+  // Subcase A: hover with paired pointerenter + mouseenter + child pointerenter must NOT reset 300ms timer
+  viewUsageRow.dispatchEvent(new FakePointerEvent('pointerenter', { clientX: 40, clientY: 50, pointerId: 1, pointerType: 'mouse' }));
+  await new Promise((r) => setTimeout(r, 20));
+  viewUsageRow.dispatchEvent(new FakeMouseEvent('mouseenter', { clientX: 40, clientY: 50 }));
+  await new Promise((r) => setTimeout(r, 20));
+  labelSpan.dispatchEvent(new FakePointerEvent('pointerenter', { clientX: 42, clientY: 52, pointerId: 1, pointerType: 'mouse' }));
+  assert.equal(received.length, 0, 'View Usage hover events must be held during 300ms debounce');
+
+  await new Promise((r) => setTimeout(r, 340));
+  assert.deepEqual(
+    received.map((e) => `${e.kind}:${e.type}`),
+    [
+      'pointer:pointerenter',
+      'pointer:pointerover',
+      'pointer:pointermove',
+      'mouse:mouseenter',
+      'mouse:mouseover',
+      'mouse:mousemove',
+    ],
+    '300ms timer must complete despite paired mouseenter/child pointerenter and emit both PointerEvent and MouseEvent'
+  );
+
+  // Subcase B: clicking View Usage before 300ms must immediately emit enter/over/move and let pointerdown pass unstopped
+  panel.__cesAgResetUsageHover();
+  received.length = 0;
+  viewUsageRow.dispatchEvent(new FakePointerEvent('pointerenter', { clientX: 45, clientY: 55, pointerId: 1, pointerType: 'mouse' }));
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(received.length, 0, 'Immediate hover before 300ms should still be debounced until click');
+  const pdEv = new FakePointerEvent('pointerdown', { clientX: 45, clientY: 55, pointerId: 1, pointerType: 'mouse', button: 0 });
+  viewUsageRow.dispatchEvent(pdEv);
+  assert.equal(pdEv._stopped, false, 'pointerdown on View Usage must not be stopped');
+  assert.deepEqual(
+    received.map((e) => `${e.kind}:${e.type}`),
+    [
+      'pointer:pointerenter',
+      'pointer:pointerover',
+      'pointer:pointermove',
+      'mouse:mouseenter',
+      'mouse:mouseover',
+      'mouse:mousemove',
+      'pointer:pointerdown',
+    ],
+    'pointerdown before 300ms must flush PointerEvent + MouseEvent hover sequence prior to pointerdown'
+  );
+
+  agObs.stop();
+});

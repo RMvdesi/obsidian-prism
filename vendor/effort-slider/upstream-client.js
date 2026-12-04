@@ -1971,7 +1971,16 @@ if (!target || typeof target.closest !== "function") return null;
 var r = target.closest(_S_ER + ',[role="menuitem"][' + _A_EG + '="1"]');
 return r && panel.contains(r) && !r.matches?.(_S_MO) ? r : null;
 }
-function onMdC(ev) { if (rKeep(ev.target)) { ev.preventDefault(); _stp(ev); } }
+function onMdC(ev) {
+var uTr = fUsg(ev.target);
+if (uTr && !uOk) {
+if (uTm) { clearTimeout(uTm); uTm = null; }
+uEl = uTr;
+try { uTr.addEventListener("pointerleave", rstUsg, { once: true }); uTr.addEventListener("mouseleave", rstUsg, { once: true }); } catch {}
+_emitUsg(uTr, ev.clientX, ev.clientY, ev.pointerId || 1, ev.pointerType || "mouse");
+}
+if (rKeep(ev.target)) { ev.preventDefault(); _stp(ev); }
+}
 function onUpC(ev) { if (rKeep(ev.target)) _stp(ev); }
 function onKdC(ev) { if (ev.key === "ArrowRight" && fEg(ev.target)) { ev.preventDefault(); _stp(ev); } }
 function onCkC(ev) {
@@ -1998,35 +2007,38 @@ if (dt && /^(?:View Usage|Usage$|查看用量)/.test(dt) && !/Claude|Gemini|GPT/
 return item && item !== panel && panel.contains(item) && uRe.test((item.textContent || "").trim()) ? item : null;
 }
 var rstUsg = () => { if (uTm) { clearTimeout(uTm); uTm = null; } uOk = false; uEl = null; };
-function onPeC(ev) {
-if (uSyn) return;
-if (fEg(ev.target)) { rstUsg(); _stp(ev); return; }
-var trigger = fUsg(ev.target);
-if (!trigger) { rstUsg(); return; }
-if (uOk && uEl === trigger) return;
-_stp(ev); rstUsg(); uEl = trigger;
-try { trigger.addEventListener("pointerleave", rstUsg, { once: true }); trigger.addEventListener("mouseleave", rstUsg, { once: true }); } catch {}
-var cx = ev.clientX, cy = ev.clientY, pid = ev.pointerId || 1, pt = ev.pointerType || "mouse";
-uTm = setTimeout(() => {
-uTm = null;
-if (trigger && panel.contains(trigger)) {
+function _emitUsg(trigger, cx, cy, pid, pt) {
+if (!trigger || !panel.contains(trigger)) return;
 uOk = true; uSyn = true;
 try {
 var PE = win?.PointerEvent || (typeof PointerEvent !== "undefined" ? PointerEvent : null);
 var ME = win?.MouseEvent || (typeof MouseEvent !== "undefined" ? MouseEvent : null);
 var EV = win?.Event || (typeof Event !== "undefined" ? Event : null);
 if (_isF(PE)) [["pointerenter", false], ["pointerover", true], ["pointermove", true]].forEach((it) => trigger.dispatchEvent(new PE(it[0], { bubbles: it[1], cancelable: true, pointerId: pid, pointerType: pt, clientX: cx, clientY: cy })));
-else if (_isF(ME)) trigger.dispatchEvent(new ME("mouseenter", { bubbles: false, cancelable: true, clientX: cx, clientY: cy }));
-else if (_isF(EV)) trigger.dispatchEvent(new EV("pointerenter", { bubbles: false, cancelable: true }));
+if (_isF(ME)) [["mouseenter", false], ["mouseover", true], ["mousemove", true]].forEach((it) => trigger.dispatchEvent(new ME(it[0], { bubbles: it[1], cancelable: true, clientX: cx, clientY: cy })));
+else if (!_isF(PE) && _isF(EV)) trigger.dispatchEvent(new EV("pointerenter", { bubbles: false, cancelable: true }));
 } catch {} finally { uSyn = false; }
 }
-}, 300);
+function onPeC(ev) {
+if (uSyn) return;
+if (fEg(ev.target)) { rstUsg(); _stp(ev); return; }
+var trigger = fUsg(ev.target);
+if (!trigger) { rstUsg(); return; }
+if ((uOk || uTm) && uEl === trigger) { if (!uOk) _stp(ev); return; }
+_stp(ev); rstUsg(); uEl = trigger;
+try { trigger.addEventListener("pointerleave", rstUsg, { once: true }); trigger.addEventListener("mouseleave", rstUsg, { once: true }); } catch {}
+var cx = ev.clientX, cy = ev.clientY, pid = ev.pointerId || 1, pt = ev.pointerType || "mouse";
+uTm = setTimeout(() => { uTm = null; _emitUsg(trigger, cx, cy, pid, pt); }, 300);
 }
 function onPoC(ev) {
 if (uSyn) return;
 if (fEg(ev.target)) { if (uOk || uTm) rstUsg(); _stp(ev); return; }
-if (!fUsg(ev.target)) { if (uOk || uTm) rstUsg(); return; }
-if (!uOk) _stp(ev);
+var trigger = fUsg(ev.target);
+if (!trigger) { if (uOk || uTm) rstUsg(); return; }
+if (!uOk) {
+if (!uTm || uEl !== trigger) onPeC(ev);
+else _stp(ev);
+}
 }
 function onPouC(ev) {
 if (uSyn) return;
