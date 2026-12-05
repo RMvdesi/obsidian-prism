@@ -8,7 +8,7 @@
   const toNum = (v) => { const t = typeof v, n = t === 'number' || t === 'bigint' || t === 'string' ? Number(v) : 0; return isFin(n) ? n : 0; };
   const markNoTr = (e) => { if (e?.setAttribute) for (const s of 'translate=no,data-no-translate=true,data-ag-localization-skip=true,data-agy-no-translate=true,data-antigravity-zh-skip=1,data-ag-no-i18n='.split(',')) { const p = s.split('='); e.setAttribute(p[0], p[1]); } return e; };
 
-  const STUDIO_EXTRA_CSS = '.ag-cs-home-panel' + '-body{display:flex;flex-direction:column;gap:12px;box-sizing:border-box;flex:auto;min-height:0;padding:14px;overflow:hidden auto}.' + 'ag-cs-home-panel' + '-head{flex-wrap:wrap;row-gap:8px}.ag-cs-home-tab,.ag-cs-home-range{white-space:nowrap}.ag-cs-home-ws-select{color-scheme:inherit}.ag-cs-home-ws-select option{background:var(--card,#141418);color:var(--foreground,#F2F2F5);}.agy-home{--_a:var(--ag-cs-accent);--_b:1px solid var(--_kb)}.ag-cs-hs-tg,.ag-cs-home-local-note{font-size:11px}.ag-cs-hs-tg{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border:var(--_b);border-radius:6px;background:var(--_tb);color:var(--foreground);font-family:inherit;font-weight:500;white-space:nowrap;cursor:pointer;&:hover{background:var(--ag-cs-hover-wash)}&[aria-pressed="true"]{color:var(--_a);border-color:color-mix(in srgb,currentColor 32%,#0000);background:color-mix(in srgb,currentColor 11%,#0000)}& svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}}:is(.ag-cs-home-ws-select,.ag-cs-hs-tg,.ag-cs-quota-refresh):focus-visible{outline:2px solid var(--_a);outline-offset:1px}.ag-cs-home-local-note{line-height:1.4;color:var(--muted-foreground);opacity:.86;padding-top:8px;border-top:var(--_b)}html :is(.ag-cs-home-chart-seg,.ag-cs-home-model-swatch)[data-ag-mc]{background-color:var(--_mc-d);}:is(html[data-ag-cs-theme="light"],html>body:is(.theme-light,.light-theme,.light)) :is(.ag-cs-home-chart-seg,.ag-cs-home-model-swatch)[data-ag-mc]{background-color:var(--_mc-l);}';
+  const STUDIO_EXTRA_CSS = '.ag-cs-home-panel-body{display:flex;flex-direction:column;gap:12px;box-sizing:border-box;flex:auto;min-height:0;padding:14px;overflow:hidden auto}.ag-cs-home-ws-select option{background:var(--card);color:var(--foreground)}.agy-home{--_a:var(--ag-cs-accent)}:is(.ag-cs-home-ws-select,.ag-cs-hs-tg):focus-visible{outline:2px solid var(--_a)}[data-ag-mc]{background-color:var(--_mc-d);}[data-ag-cs-theme="light"] [data-ag-mc]{background-color:var(--_mc-l);}.ag-cs-home-heat[data-range="30d"]{grid-template-rows:repeat(3,1fr);gap:5px}.ag-cs-home-heat[data-range="7d"]{grid-template-rows:1fr;gap:6px}.ag-cs-home-heat[data-range="7d"] span{max-height:56px}.ag-h-split{display:grid;grid-template-columns:1.6fr 1fr;border-block:1px solid var(--_kd);margin:2px -14px 0}@media (max-width:620px){.ag-h-split{grid-template-columns:1fr}.ag-h-right{border-left:0;border-top:1px solid var(--_kd)}}.ag-h-left,.ag-h-right,.ag-h-ql,.ag-h-qr{display:flex;flex-direction:column}.ag-h-left,.ag-h-right{padding:14px 16px;min-width:0}.ag-h-left{gap:12px}.ag-h-ql{gap:14px;margin:auto 0}.ag-h-right{justify-content:space-between;gap:14px;border-left:1px solid var(--_kd)}.ag-h-sub,.ag-h-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.ag-h-sub{align-items:baseline}.ag-h-row{justify-content:space-between;gap:8px;min-width:0}.ag-h-qr .ag-h-row{flex-wrap:nowrap}.ag-h-ht{font:600 20px/28px "Noto Serif SC",serif;color:var(--foreground)}.ag-h-sub,.ag-h-ft,.ag-h-qs,.ag-h-qe,.ag-cs-home-local-note{font-size:11.5px;color:var(--muted-foreground)}.ag-h-split .ag-cs-home-stat,.ag-h-ft .ag-cs-home-stat{display:inline-flex;align-items:baseline;gap:4px}.ag-h-sub .ag-cs-home-stat-value,.ag-h-right .ag-cs-home-stat-value,.ag-h-qv{font:500 12px/16px var(--ag-cs-mono-stack);color:var(--foreground)}.ag-h-qv{display:inline-flex;gap:5px;flex:none;font-weight:600}.ag-h-sub .ag-cs-home-stat-sub,.ag-h-right .ag-cs-home-stat-sub,.ag-h-ft .ag-cs-home-stat-sub{display:inline;margin:0;font-size:11px;line-height:16px;overflow:visible;opacity:.76}.ag-h-qn{color:var(--foreground);font-size:12.5px;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis}.ag-h-qn,.ag-h-qv,.ag-h-qs,.ag-h-qbt{white-space:nowrap}.ag-h-qs{display:inline-flex;align-items:center;gap:5px;font-size:11px}.ag-h-qd{width:6px;height:6px;border-radius:50%;background:#34D399}[data-pace="tight"] .ag-h-qd{background:#FBBF24}[data-pace="low"] .ag-h-qd{background:#F87171}.ag-h-qr{gap:6px}.ag-h-qe{font-weight:400;font-size:11px}.ag-h-qb{height:5px;border-radius:999px;background:var(--_kd);overflow:hidden}.ag-h-qfl{display:block;height:100%;border-radius:999px;background:#60A5FA}[data-quota-kind="gemini_pro"] .ag-h-qfl{background:#A78BFA}[data-quota-kind="gemini_flash"] .ag-h-qfl{background:#2DD4BF}[data-warn="1"] .ag-h-qfl{background:#FBBF24}[data-warn="2"] .ag-h-qfl{background:#F87171}.ag-h-qbt{border:0;background:0 0;padding:0;color:var(--ag-cs-accent);font:500 11.5px inherit;cursor:pointer}.ag-h-ft{font-size:11px;opacity:.85}';
 
   const pH = (s) => s.split(' ').map((p) => p.split('/').map((x) => '#' + x));
   const [P_GM, P_CL, P_GP, P_DS, P_OV] = '4F8BFF/2563EB 22D3EE/0891B2 818CF8/4F46E5 2DD4BF/0D9488 93C5FD/1E40AF|F59E0B/D97706 FB7185/E11D48 F97316/C2410C FBBF24/B45309 F43F5E/BE123C|34D399/059669 A3E635/65A30D 4ADE80/16A34A 5EEAD4/0F766E|A78BFA/7C3AED E879F9/C026D3 C084FC/9333EA F472B6/DB2777|38BDF8/0284C7 EC4899/BE185D 84CC16/4D7C0F FB923C/EA580C C4B5FD/6D28D9 FACC15/CA8A04 14B8A6/115E59 94A3B8/475569'.split('|').map(pH);
@@ -499,58 +499,63 @@ tr|alt ajan|token||giriş|çıkış|Düşük Kota|Azalıyor|Yeterli|Sırada ne v
 
     const dAct = (k, v, on) => (on ? { [k]: v, 'data-active': '' } : { [k]: v });
 
+    const qPace = (minR, ui, qFb) => minR > 1 ? ['idle', '—'] : minR <= 0.15 ? ['low', ui.quotaLow || qFb[5]] : minR <= 0.35 ? ['tight', ui.quotaTight || qFb[6]] : ['ok', ui.quotaHealthy || qFb[7]];
+    const U = usageCore;
+    const qWins = (grp) => {
+      const out = [], qWin = U.quotaWindows;
+      let minR = 2;
+      for (const [wk, b] of qWin ? qWin(grp) : []) {
+        const fc = U.quotaForecast(b, wk);
+        if (!fc) continue;
+        const rem = isFin(fc.remaining) ? Math.max(0, Math.min(1, fc.remaining)) : 0;
+        if (rem < minR) minR = rem;
+        out.push([wk, fc, rem]);
+      }
+      return [out, minR];
+    };
+
     const renderQuotasView = (panel, lang, ui) => {
-      const fmtTok = usageCore.formatCompactTokens, qWin = usageCore.quotaWindows, wrap = dv(QC + 'wrap');
-      const refreshBtn = bt(QC + 'refresh', quotaPending ? ui.thinkingEllipsis || 'Loading…' : ui.refreshBtnTitle || 'Refresh', () => {
+      const fmtTok = U.formatCompactTokens, qWin = U.quotaWindows, wrap = dv(QC + 'wrap');
+      const rb = bt(QC + 'refresh', quotaPending ? '…' : ui.refreshBtnTitle || 'Refresh', () => {
         const now = Date.now();
         if (quotaPending || inCooldown(lastManualRefreshAt, 5000, now)) return;
         lastManualRefreshAt = lastQuotaTabTriggerAt = now;
         void refreshLiveTelemetrySnapshot(true);
       });
-      refreshBtn.disabled = !!quotaPending;
-      ap(wrap, ap(dv(QC + 'toolbar'), sp('', ui.quotaPoolsTitle || 'Model Quota Pools Remaining'), refreshBtn));
+      rb.disabled = !!quotaPending;
+      ap(wrap, ap(dv(QC + 'toolbar'), sp('', ui.quotaPoolsTitle), rb));
       const groups = (liveQuotaSnap?.groups || []).filter((g) => g && (!qWin || qWin(g).length > 0));
-      if (!groups.length) return ap(panel, ap(wrap, dv(HC + 'models-empty', quotaPending ? ui.quotaLoading || 'Loading…' : ui.quotaEmptyHint || 'Waiting for live quota snapshot…')));
+      if (!groups.length) return ap(panel, ap(wrap, dv(HC + 'models-empty', quotaPending ? ui.quotaLoading || 'Loading…' : ui.quotaEmptyHint || 'No quota')));
       const grid = dv(QC + 'grid'), qUsage = liveQuotaSnap?.usage?.quotaWindows, qFb = studioFb(lang);
       for (const grp of groups) {
-        const card = dv(QC + 'card', { 'data-quota-kind': usageCore.quotaGroupKind?.(grp) || 'other' }), wins = [];
-        let minRem = 2;
-        for (const [wk, bucket] of qWin ? qWin(grp) : []) {
-          const fc = usageCore.quotaForecast?.(bucket, wk);
-          if (!fc) continue;
-          const rem = isFin(fc.remaining) ? Math.max(0, Math.min(1, fc.remaining)) : 0;
-          if (rem < minRem) minRem = rem;
-          wins.push([wk, fc, rem]);
-        }
-        const b = minRem > 1 ? ['idle', '—'] : minRem <= 0.15 ? ['low', ui.quotaLow || qFb[5]] : minRem <= 0.35 ? ['tight', ui.quotaTight || qFb[6]] : ['ok', ui.quotaHealthy || qFb[7]];
-        ap(card, ap(dv(QC + 'card-head'), sp(QC + 'name', usageCore.quotaGroupLabel?.(grp, lang) || grp.name || grp.id), sp(QC + 'pace', b[1], { 'data-pace': b[0] })));
+        const card = dv(QC + 'card', { 'data-quota-kind': U.quotaGroupKind(grp) }), [wins, minRem] = qWins(grp), b = qPace(minRem, ui, qFb);
+        ap(card, ap(dv(QC + 'card-head'), sp(QC + 'name', U.quotaGroupLabel(grp, lang)), sp(QC + 'pace', b[1], { 'data-pace': b[0] })));
         for (const [wk, fc, rem] of wins) {
-          const eta = fc.resetInMs > 0 && usageCore.shortEta ? ` · ${usageCore.shortEta(fc.resetInMs, lang)}` : '', solid = mk('i', 'ag-cs-qbar-solid');
+          const eta = fc.resetInMs > 0 ? ` · ${U.shortEta(fc.resetInMs, lang)}` : '', solid = mk('i', 'ag-cs-qbar-solid');
           solid.style.width = `${(rem * 100).toFixed(1)}%`;
-          ap(card, ap(dv(QC + 'win', rem <= 0.35 ? { 'data-warn': rem <= 0.15 ? '2' : '1' } : null), ap(dv(QC + 'win-row'), sp(QC + 'win-lbl', wk === 'weekly' ? ui.weeklyLabel || 'Weekly' : ui.fiveHourLabel || '5h'), sp(QC + 'win-val', `${Math.round(rem * 100)}%${eta}`)), ap(dv(QC + 'bar'), solid)));
+          ap(card, ap(dv(QC + 'win', rem <= 0.35 ? { 'data-warn': rem <= 0.15 ? '2' : '1' } : null), ap(dv(QC + 'win-row'), sp(QC + 'win-lbl', wk === 'weekly' ? ui.weeklyLabel : '5h'), sp(QC + 'win-val', `${Math.round(rem * 100)}%${eta}`)), ap(dv(QC + 'bar'), solid)));
         }
-        const tok = qUsage?.[grp.id]?.totalTokens;
-        if (tok > 0) ap(card, dv(QC + 'foot', `${fmtTok(tok)} tok`));
+        if (qUsage?.[grp.id]?.totalTokens > 0) ap(card, dv(QC + 'foot', `${fmtTok(qUsage[grp.id].totalTokens)} tok`));
         ap(grid, card);
       }
       ap(panel, ap(wrap, grid));
     };
 
     const renderHomePanel = (force = false) => {
-      if (isDestroyed() || !usageCore) return;
+      if (isDestroyed() || !U) return;
       const panel = ensurePanelSeat();
       if (!panel) return;
-      const fmtTok = usageCore.formatCompactTokens, fmtCnt = usageCore.formatHomeCount, fmtD = usageCore.homeShortDate;
+      const fmtTok = U.formatCompactTokens, fmtCnt = U.formatHomeCount, fmtD = U.homeShortDate;
       const lang = normStudioLang(getLang()), ui = uiText(lang), fb = studioFb(lang), skeleton = !usageHasData;
       const aggKey = `${usageDataEpoch}|${usageRecords.size}|${activeRange}|${activeWorkspace}|${+includeArchived}|${lang}|${bookPick}`;
       if (!cachedAggData || cachedAggKey !== aggKey) {
-        cachedAggData = usageCore.aggregateUsageRollup([...usageRecords.values()], activeRange, bookPick, lang, undefined, { workspace: activeWorkspace, includeArchived });
+        cachedAggData = U.aggregateUsageRollup([...usageRecords.values()], activeRange, bookPick, lang, undefined, { workspace: activeWorkspace, includeArchived });
         cachedAggKey = aggKey;
       }
       const data = cachedAggData, dm = data.model || '—', wsList = Array.isArray(data.workspaces) ? data.workspaces : [];
       if (activeWorkspace !== 'all' && wsList.length && !wsList.some((w) => w.id === activeWorkspace)) { activeWorkspace = 'all'; return renderHomePanel(true); }
-      const isQuotasTab = activeTab === 'quotas', arch = toNum(data.archivedSessions), hasArch = !!(data.hasArchived || arch > 0);
-      const renderKey = [curScope, lang, activeTab, activeRange, activeWorkspace, +includeArchived, +hasArch, +modelsExpanded, +skeleton, isQuotasTab ? `${+!!quotaPending}:${quotaEpoch}` : 0, usageRecords.size, data.sessions, arch, data.calls, data.tokens, data.subagentTokens || 0, data.cacheHitRate?.toFixed(3) ?? '-', data.activeDays, dm].join('|');
+      const isQ = activeTab === 'quotas', arch = toNum(data.archivedSessions), hasArch = !!(data.hasArchived || arch > 0);
+      const renderKey = [curScope, lang, activeTab, activeRange, activeWorkspace, +includeArchived, +hasArch, +modelsExpanded, +skeleton, `${+!!quotaPending}:${quotaEpoch}`, usageRecords.size, data.sessions, arch, data.calls, data.tokens, data.subagentTokens || 0, data.cacheHitRate?.toFixed(3) ?? '-', data.activeDays, dm].join('|');
       if (!force && renderKey === lastPanelRenderKey && panel.childElementCount > 0) return;
       lastPanelRenderKey = renderKey;
 
@@ -575,11 +580,11 @@ tr|alt ajan|token||giriş|çıkış|Düşük Kota|Azalıyor|Yeterli|Sırada ne v
 
         const scL = 'homeScopeAll,homeScopeActive,homeScopeActiveCount,homeScopeArchivedCount,homeLocalOnlyTag,homeLocalScopeNote,homeScopeHistoryNote'.split(',').map((k, i) => ui[k] || fb[11 + i]);
         const headRight = dv(HC + 'head-right');
-        if (!isQuotasTab) {
+        if (!isQ) {
           if (wsList.length) {
-            const sel = mk('select', HC + 'ws-select', { 'data-ag-cs-ws-filter': '1', 'aria-label': ui.workspaceFilterAria || 'Workspace filter' });
+            const sel = mk('select', HC + 'ws-select', { 'data-ag-cs-ws-filter': '1', 'aria-label': ui.workspaceFilterAria || 'Workspace' });
             const addOpt = (v, t) => { const o = mk('option', '', t); o.value = v; ap(sel, o); };
-            addOpt('all', ui.workspaceAll || 'All Projects');
+            addOpt('all', ui.workspaceAll || 'All');
             for (const ws of wsList) addOpt(ws.id, `${detectedCurrentWorkspace && ws.id === detectedCurrentWorkspace ? '● ' : ''}${ws.id} (${fmtTok(ws.tokens)})`);
             sel.value = activeWorkspace;
             sel.addEventListener('change', () => { activeWorkspace = sel.value || 'all'; renderHomePanel(); });
@@ -592,49 +597,52 @@ tr|alt ajan|token||giriş|çıkış|Düşük Kota|Azalıyor|Yeterli|Sırada ne v
             ap(headRight, tg);
           }
           const ranges = dv(HC + 'ranges');
-          for (const r of usageCore.HOME_RANGES) ap(ranges, bt(HC + 'range', usageCore.homeRangeLabel?.(r, lang) || r.labelEn, () => { activeRange = r.id; renderHomePanel(); }, dAct('data-range', r.id, activeRange === r.id)));
+          for (const r of U.HOME_RANGES) ap(ranges, bt(HC + 'range', U.homeRangeLabel?.(r, lang) || r.labelEn, () => { activeRange = r.id; renderHomePanel(); }, dAct('data-range', r.id, activeRange === r.id)));
           ap(headRight, ranges);
         }
         ap(panel, ap(dv(HC + 'panel-head'), headLeft, headRight));
-        if (isQuotasTab) return renderQuotasView(panel, lang, ui);
+        if (isQ) return renderQuotasView(panel, lang, ui);
 
         const makeLocalNote = () => dv(HC + 'local-note', scL[5], { 'data-local-scope-note': '1' });
-        const ac = fmtCnt(toNum(data.activeSessions)), ar = fmtCnt(arch), arSplit = arch > 0 ? `${scL[2]} ${ac} · ${scL[3]} ${ar}` : '', sS = arSplit || (!includeArchived ? scL[1] : ''), stC = HC + 'stat', skA = skeleton ? { 'data-skeleton': '' } : null, fmt = usageCore.homeShortDateFormat(lang);
+        const ac = fmtCnt(toNum(data.activeSessions)), ar = fmtCnt(arch), arSplit = arch > 0 ? `${scL[2]} ${ac} · ${scL[3]} ${ar}` : '', sS = arSplit || (!includeArchived ? scL[1] : ''), stC = HC + 'stat', skA = skeleton ? { 'data-skeleton': '' } : null, fmt = U.homeShortDateFormat(lang);
         if (activeTab === 'overview') {
-          const stats = dv(stC + 's'), cacheVal = isFin(data.cacheHitRate) ? usageCore.fmtPct(data.cacheHitRate * 100, 1) : '—';
-          const cacheTitle = isFin(data.cacheHitRate) ? `${ui.cacheRead || 'Cache'}: ${fmtTok(data.cacheReadTokens || 0)} / ${fmtTok(data.totalInput || 0)}${data.peakHour ? ` · ${data.peakHour}` : ''}` : data.peakHour || '—';
-          const subTok = toNum(data.subagentTokens), subSes = toNum(data.subagentSessions), subPct = data.tokens > 0 && subTok > 0 ? Math.round((subTok / data.tokens) * 100) : 0;
-          const uL = 'subagentsUnit,tokenUnit,swarmBadge'.split(',').map((k, i) => ui[k] || fb[i]);
-          const swarmSub = subTok > 0 ? (isFn(ui.swarmSplitSub) ? ui.swarmSplitSub(100 - subPct, subPct) : `Main ${100 - subPct}% · ${uL[2]} ${subPct}%`) : '';
-          const sT = `${data.sessions}${subSes > 0 ? ` + ${subSes} ${uL[0]}` : ''}${arSplit ? ` (${arSplit})` : ''}`;
-          const sTip = arch > 0 && scL[6] ? `${sT} · ${scL[6]}` : sT;
+          if (!liveQuotaSnap) refreshLiveTelemetrySnapshot();
+          const cV = isFin(data.cacheHitRate) ? U.fmtPct(data.cacheHitRate * 100, 1) : '—';
+          const subTok = toNum(data.subagentTokens), subSes = toNum(data.subagentSessions), subPct = data.tokens > 0 && subTok > 0 ? Math.round((subTok / data.tokens) * 100) : 0, uL = 'subagentsUnit,tokenUnit,swarmBadge'.split(',').map((k, i) => ui[k] || fb[i]);
+          const swS = subTok > 0 ? (isFn(ui.swarmSplitSub) ? ui.swarmSplitSub(100 - subPct, subPct) : `Main ${100 - subPct}% · ${uL[2]} ${subPct}%`) : '', sT = `${data.sessions}${subSes > 0 ? ` + ${subSes} ${uL[0]}` : ''}${arSplit ? ` (${arSplit})` : ''}`;
+          const mkSt = (k, p, vt, tt = vt, stx) => {
+            const c = sp(stC, { 'data-stat': k, ...skA }), v = sp(stC + '-value', skeleton ? '' : vt), sE = !skeleton && stx ? sp(stC + '-sub', stx) : null;
+            if (!skeleton) { v.title = tt; if (sE) sE.title = tt; }
+            return ap(c, p && sp('', p + ' '), v, sE);
+          };
 
-          for (const [k, lb, vt, tt, stx] of [
-            ['sessions', ui.kpiSessions || 'Sessions', fmtCnt(data.sessions), sTip, sS],
-            ['calls', ui.kpiCalls || 'Messages', fmtCnt(data.calls), data.calls],
-            ['tokens', ui.kpiTokens || 'Total tokens', fmtTok(data.tokens), `${fmtCnt(data.tokens)} ${uL[1]}${swarmSub ? ` (${swarmSub})` : ''} · ${scL[5]}`, swarmSub || scL[4]],
-            ['days', ui.kpiDays || 'Active days', fmtCnt(data.activeDays), data.activeDays],
-            ['cache', ui.kpiCacheHit || 'Cache Hit Rate', cacheVal, cacheTitle !== '—' ? `${cacheTitle} · ${scL[5]}` : scL[5], scL[4]],
-            ['model', ui.kpiFavModel || 'Favorite model', dm, dm],
-          ]) {
-            const cell = dv(stC, { 'data-stat': k, ...skA }), val = sp(stC + '-value', skeleton ? '' : vt), sEl = !skeleton && stx ? sp(stC + '-sub', stx) : null;
-            if (!skeleton) { val.title = tt; if (sEl) sEl.title = tt; }
-            ap(stats, ap(cell, sp(stC + '-label', lb), val, sEl));
-          }
-          ap(panel, stats);
-
-          const heat = dv(HC + 'heat', { ...skA, 'data-local-only': '1', 'aria-label': scL[5] }), heatFrag = isFn(d?.createDocumentFragment) ? d.createDocumentFragment() : heat;
-          for (const c of data.grid.cells) {
-            const lv = c.level, tip = skeleton ? '' : `${fmtD(fmt, c.date)} — ${fmtTok(c.tokens)} ${uL[1]}`;
-            ap(heatFrag, sp(HC + 'heat-cell', skeleton ? { 'data-level': lv } : { 'data-level': lv, 'data-tip': tip, 'aria-label': tip }));
-          }
-          if (heatFrag !== heat) ap(heat, heatFrag);
+          const heat = dv(HC + 'heat', { ...skA, 'data-local-only': '1', 'data-range': activeRange, 'aria-label': scL[5] }), hF = isFn(d?.createDocumentFragment) ? d.createDocumentFragment() : heat;
+          for (const c of data.grid.cells) { const lv = c.level, tip = skeleton ? '' : `${fmtD(fmt, c.date)} — ${fmtTok(c.tokens)} ${uL[1]}`; ap(hF, sp(HC + 'heat-cell', skeleton ? { 'data-level': lv } : { 'data-level': lv, 'data-tip': tip, 'aria-label': tip })); }
+          if (hF !== heat) ap(heat, hF);
           ap(heat, heatTipEl = markNoTr(sp(HC + 'heat-hint', { 'aria-hidden': 'true' })));
           heat.addEventListener('mouseover', (ev) => { const t = ev.target?.closest?.('.' + HC + 'heat-cell'); if (t) showHeatTip(t, heat); });
           heat.addEventListener('mouseleave', hideHeatTip);
-          ap(panel, heat, data.funBook ? sp(HC + 'fun', data.funBook) : null, makeLocalNote());
+
+          const hs = 'ag-h-', dH = (c, ...a) => dv(hs + c, ...a), sH = (c, ...a) => sp(hs + c, ...a), rH = (...a) => ap(dH('row'), ...a), zT = (lang[0] === 'z' ? '5h 配额|同步|检视' : '5h Pools|Sync|Inspect').split('|');
+          const kL = 'Tokens,Calls,CacheHit,Days,Sessions'.split(',').map((k) => ui['kpi' + k]), qL = dH('ql');
+          let minR = 2;
+          for (const g of (liveQuotaSnap?.groups || []).slice(0, 3)) {
+            const [ws, m] = qWins(g), pk = ws.find((x) => x[0][0] !== 'w') || ws[0];
+            if (!pk) continue;
+            const [, fc, rem] = pk, fl = sH('qfl');
+            if (m < minR) minR = m;
+            fl.style.width = `${Math.round(rem * 100)}%`;
+            ap(qL, ap(dH('qr', { 'data-quota-kind': U.quotaGroupKind(g) }), rH(sH('qn', U.quotaGroupLabel(g, lang)), ap(sH('qv'), sp('', `${Math.round(rem * 100)}%`), sH('qe', U.shortEta(fc.resetInMs, lang) || 'OK'))), ap(dH('qb'), fl)));
+          }
+          const pK = qPace(minR > 1 ? 0.9 : minR, ui, fb);
+          qL.childElementCount || ap(qL, bt(hs + 'qbt', zT[1], () => refreshLiveTelemetrySnapshot(true)));
+          ap(panel,
+            ap(dH('split'),
+              ap(dH('left'), heat, sH('ht', data.funBook || fmtTok(data.tokens)), ap(dH('sub'), mkSt('tokens', kL[0], fmtTok(data.tokens), `${fmtCnt(data.tokens)} · ${scL[5]}`, swS || scL[4]), sp('', '·'), mkSt('calls', kL[1], fmtCnt(data.calls)), sp('', '·'), mkSt('model', '', dm))),
+              ap(dH('right'), rH(sH('qn', zT[0]), ap(sH('qs', { 'data-pace': pK[0] }), sH('qd'), sp('', pK[1]))), qL, rH(mkSt('cache', kL[2], cV, scL[5], scL[4]), bt(hs + 'qbt', zT[2], () => renderHomePanel(activeTab = 'quotas'))))),
+            ap(dH('row ' + hs + 'ft'), ap(dH('sub'), mkSt('days', kL[3], fmtCnt(data.activeDays)), sp('', '·'), mkSt('sessions', kL[4], fmtCnt(data.sessions), sT, sS)), makeLocalNote()));
         } else {
-          const models = data.models || [], emptyMsg = ui.noModelUsage || 'No model usage data yet';
+          const models = data.models || [], emptyMsg = ui.noModelUsage || 'No usage yet';
           if (!models.length) return ap(panel, dv(HC + 'models-empty', !includeArchived && arch > 0 ? `${emptyMsg} (${scL[3]} ${ar})` : emptyMsg), makeLocalNote());
           const ids = models.map((m) => m.id), columns = data.modelDays || [];
           for (const col of columns) for (const id in col.models || {}) ids.push(id);
@@ -643,7 +651,7 @@ tr|alt ajan|token||giriş|çıkış|Düşük Kota|Azalıyor|Yeterli|Sırada ne v
           if (columns.length) {
             let peak = 0, peakIdx = -1;
             const dayTotals = columns.map((col, ci) => { let sum = 0; for (const k in col.models) sum += col.models[k]; if (sum > peak) { peak = sum; peakIdx = ci; } return sum; });
-            const top = usageCore.axisMax(peak), cC = HC + 'chart-', plot = dv(cC + 'plot'), bars = dv(cC + 'bars');
+            const top = U.axisMax(peak), cC = HC + 'chart-', plot = dv(cC + 'plot'), bars = dv(cC + 'bars');
             for (const at of [1, 0.75, 0.5, 0.25, 0]) { const tick = sp(cC + 'tick', top > 0 ? fmtTok(top * at) : ''); tick.style.bottom = `${at * 100}%`; ap(plot, tick); }
             for (let ci = 0; ci < columns.length; ci++) {
               const col = columns[ci], dayTotal = dayTotals[ci], colEl = sp(cC + 'col');
@@ -672,12 +680,12 @@ tr|alt ajan|token||giriş|çıkış|Düşük Kota|Azalıyor|Yeterli|Sırada ne v
             ap(panel, ap(dv(HC + 'chart'), plot, axis));
             G.requestAnimationFrame?.(() => {
               if (isDestroyed() || !axis.isConnected) return;
-              const labels = columns.map((c) => fmtD(fmt, c.date)), ticks = usageCore.homeChartTicks(labels.map((l) => Math.max(32, l.length * 6.5)), plot.clientWidth || 420);
+              const labels = columns.map((c) => fmtD(fmt, c.date)), ticks = U.homeChartTicks(labels.map((l) => Math.max(32, l.length * 6.5)), plot.clientWidth || 420);
               runGuardedMut(() => { clrEl(axis); for (const tk of ticks) { const lb = sp(cC + 'label', labels[tk.index]); lb.style.left = `${tk.left}px`; ap(axis, lb); } });
             });
           }
 
-      const totalAll = models.reduce((s, m) => s + m.tokens, 0), rowCap = usageCore.HOME_MODEL_ROWS, shown = modelsExpanded ? models : models.slice(0, rowCap), mC = HC + 'model', listEl = dv(mC + 's');
+      const totalAll = models.reduce((s, m) => s + m.tokens, 0), rowCap = U.HOME_MODEL_ROWS, shown = modelsExpanded ? models : models.slice(0, rowCap), mC = HC + 'model', listEl = dv(mC + 's');
       for (const m of shown) {
         const row = dv(mC), inp = (m.input || 0) + (m.cacheRead || 0) + (m.cacheWrite || 0);
         row.title = `${m.id} · ${m.sessions} ${ui.sessionsUnit || 'sessions'}${m.tokens > 0 && m.subagentTokens > 0 ? ` · ${ui.swarmBadge || fb[2]} ${Math.round((m.subagentTokens / m.tokens) * 100)}%` : ''}`;
