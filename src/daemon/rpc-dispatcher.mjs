@@ -210,9 +210,9 @@ async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
   const input = parsed?.input && typeof parsed.input === 'object' ? parsed.input : {};
   const action = parsed?.action || input.action || 'get-config';
 
-  let result;
+  let svc = null, result;
   try {
-    const svc = await rpc.channelOrchestrator.ensureThoughtService();
+    svc = await rpc.channelOrchestrator.ensureThoughtService();
     if (!svc) result = { ok: false, error: 'thought_service_unavailable' };
     else if (action === 'get-config') result = svc.getSanitizedConfig();
     else if (action === 'save-config') result = svc.saveConfig(input);
@@ -284,7 +284,7 @@ async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
   }
   logThoughtFailure(rpc, action, result);
   const saved = action === 'save-config' && result?.ok;
-  if (saved) refreshLlmCacheFromLegacy(rpc, rpc.getCdp?.()?.readConfig?.()?.features?.ai === false ? 'off' : undefined);
+  if (saved) refreshLlmCacheFromLegacy(rpc, rpc.getCdp?.()?.readConfig?.()?.features?.ai === false ? 'off' : undefined, input, svc?.configFile);
   if (!entry.session.closed) {
     await sendFireAndForgetEval(entry.session, `window.__agPrismThoughtResolve && window.__agPrismThoughtResolve(${Number(reqId) | 0}, ${formatJsonArgForEval(result)})`, executionContextId);
   }

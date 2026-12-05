@@ -17,10 +17,15 @@ const peClient = require('../vendor/prompt-enhancer/prompt-enhancer-client.js');
 import {
   PromptEnhancerService,
   isReasoningModel,
+  buildEnhancementSystemPrompt,
+  stripPromptAsterisks,
   cleanEnhancedOutput,
+  extractUrls,
+  restoreMissingUrls,
   detectOutputIssue,
   sanitizeEnhancerTurns,
 } from '../vendor/prompt-enhancer/enhancer-service.mjs';
+import { createLlmProfilesService } from '../src/daemon/llm-profiles-service.mjs';
 
 function createMockDom({ initialText = '', cascadeId = 'cid-alpha', language = 'en' } = {}) {
   const listeners = [];
@@ -728,4 +733,391 @@ test('Ch23 P1-3 regression: domBus filter and onDomMutations short-circuit Lexic
   doc.querySelectorAll = origQsa;
   rt.destroy();
   realBus.dispose(doc, win);
+});
+
+test('PromptEnhancerService allows Fake-IP DNS under active proxy and thought save-config syncs network-proxy store', async (t) => {
+  const { ThoughtTranslatorService } = await import('../vendor/thought-translator/translator-service.mjs');
+  const { RpcDispatcher } = await import('../src/daemon/rpc-dispatcher.mjs');
+  const { THOUGHT_BINDING } = await import('../src/daemon/constants.mjs');
+  const { readProxySnapshotSync } = await import('../src/daemon/network-proxy-store.mjs');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pe-proxy-fakeip-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const proxiedPaths = [];
+  const proxyServer = http.createServer((req, res) => {
+    proxiedPaths.push(`${req.method} ${req.url}`);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { content: 'Enhanced prompt via proxy.' } }] }));
+  });
+  await new Promise((resolve) => proxyServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => proxyServer.close(resolve)));
+  const proxyPort = proxyServer.address().port;
+
+  // 1) Thought save-config syncs proxyMode + customProxyUrl to obsidian-prism-proxy.json
+  const thoughtFile = path.join(tmpDir, 'obsidian-prism-thought.json');
+  fs.writeFileSync(path.join(tmpDir, 'obsidian-prism-proxy.json'), JSON.stringify({
+    version: 1,
+    proxyMode: 'auto',
+    customProxyUrl: '',
+  }), 'utf8');
+  const thoughtSvc = new ThoughtTranslatorService({
+    configDir: tmpDir,
+    configFile: thoughtFile,
+    cacheFile: path.join(tmpDir, 'cache.json'),
+  });
+  t.after(() => thoughtSvc.dispose?.());
+
+  const entry = {
+    mainFrameId: 'MAIN-F1',
+    hasFrameTree: true,
+    sidebarHostVerified: true,
+    contextFrames: new Map([[11, { frameId: 'MAIN-F1', type: 'default', isDefault: true, docGen: 1 }]]),
+    session: { closed: false, async send() { return { result: { value: true } }; } },
+  };
+  const disp = new RpcDispatcher({
+    getCdp: () => ({ readConfig: () => ({ features: { ai: true } }) }),
+    sessionRegistry: { sessions: new Map([[1, entry]]) },
+    channelOrchestrator: { ensureThoughtService: async () => thoughtSvc },
+  });
+  await disp.handleBindingCall(entry, {
+    name: THOUGHT_BINDING,
+    payload: JSON.stringify({
+      id: 1,
+      action: 'save-config',
+      input: { proxyMode: 'custom', customProxyUrl: `http://127.0.0.1:${proxyPort}` },
+    }),
+    executionContextId: 11,
+  });
+  const proxySnap = readProxySnapshotSync({ thoughtConfigFile: thoughtFile });
+  assert.equal(proxySnap.proxyMode, 'custom');
+  assert.equal(proxySnap.customProxyUrl, `http://127.0.0.1:${proxyPort}`);
+
+  // 2) PromptEnhancerService allows 198.18.x.x Fake-IP when proxy is active without failing DNS pinning check
+  const peSvc = new PromptEnhancerService({
+    configDir: tmpDir,
+    legacyConfigDir: tmpDir,
+    getEnabled: () => true,
+    dnsLookup: async () => [{ address: '198.18.0.164', family: 4 }],
+    proxyResolver: async () => new URL(`http://127.0.0.1:${proxyPort}`),
+  });
+  t.after(() => peSvc.dispose?.());
+  peSvc._llmProfilesService.saveProfile({
+    id: 'relay',
+    name: 'Relay',
+    protocol: 'openai-compat',
+    baseUrl: 'http://203.0.113.20/v1',
+    apiKey: 'sk-test-proxy-fakeip-key-1234',
+    defaultModel: 'gpt-4o',
+    useProxy: true,
+    allowInsecureHttp: true,
+    enabled: true,
+  });
+  const enhRes = await peSvc.enhance({
+    prompt: 'Refine this prompt',
+    profileId: 'relay',
+    model: 'gpt-4o',
+  });
+  assert.equal(enhRes.ok, true, `Expected enhance via proxy+Fake-IP to succeed, got: ${JSON.stringify(enhRes)}`);
+  assert.equal(enhRes.enhanced, 'Enhanced prompt via proxy.');
+  assert.ok(proxiedPaths.some((p) => p.includes('/v1/chat/completions')));
+});
+
+test('discoverPairs deduplicates nested composer roots by editor while keeping split-view composers separate', () => {
+  const { doc, win, rootBox, editor, footer } = createMockDom({ initialText: '', language: 'zh-CN' });
+  editor.remove();
+  rootBox.className = 'surface-composer';
+  const innerWrap = doc.createElement('div');
+  innerWrap.setAttribute('data-testid', 'composer-editor');
+  const lexEd = doc.createElement('div');
+  lexEd.setAttribute('data-lexical-editor', 'true');
+  lexEd.setAttribute('contenteditable', 'true');
+  innerWrap.appendChild(lexEd);
+  rootBox.appendChild(innerWrap);
+  footer.className = 'agy-composer-footer';
+
+  const rt = peClient.createRuntime({ win, doc, config: { enabled: true, lang: 'zh-CN' } });
+  assert.equal(rt.getDebugState().entryCount, 1);
+  assert.equal(doc.querySelectorAll('[data-testid="prism-prompt-enhancer-controls"]').length, 1);
+  assert.equal(doc.querySelectorAll('[data-testid="prism-prompt-enhancer-btn"]').length, 1);
+  assert.ok(footer.querySelector('[data-testid="prism-prompt-enhancer-controls"]'));
+  assert.equal(innerWrap.querySelector('[data-testid="prism-prompt-enhancer-controls"]'), null);
+
+  // Separate split-view composer still gets its own button
+  const root2 = doc.createElement('div');
+  root2.className = 'surface-composer';
+  const ed2 = doc.createElement('div');
+  ed2.setAttribute('contenteditable', 'true');
+  const foot2 = doc.createElement('div');
+  foot2.className = 'agy-composer-footer';
+  root2.appendChild(ed2);
+  root2.appendChild(foot2);
+  doc.body.appendChild(root2);
+
+  rt.sync();
+  assert.equal(rt.getDebugState().entryCount, 2);
+  assert.equal(doc.querySelectorAll('[data-testid="prism-prompt-enhancer-btn"]').length, 2);
+  assert.ok(foot2.querySelector('[data-testid="prism-prompt-enhancer-controls"]'));
+  rt.destroy();
+});
+
+test('writeEditor uses native Lexical commands and never falls back to duplicate textContent injection after execCommand succeeds', async () => {
+  // 1) Lexical __lexicalEditor path: discrete SELECT_ALL -> REMOVE_TEXT -> CONTROLLED_TEXT_INSERTION, 0 execCommand/input
+  const h1 = createMockDom({ initialText: '', language: 'zh-CN' });
+  h1.editor.remove();
+  const lexEd = h1.doc.createElement('div');
+  delete lexEd.value;
+  lexEd.setAttribute('data-lexical-editor', 'true');
+  lexEd.setAttribute('contenteditable', 'true');
+  lexEd.innerText = '原始\n草稿';
+  lexEd.textContent = '原始草稿';
+  const dispatched = [];
+  const cmdSelect = { type: 'SELECT_ALL_COMMAND' };
+  const cmdRemove = { type: 'REMOVE_TEXT_COMMAND' };
+  const cmdInsert = { type: 'CONTROLLED_TEXT_INSERTION_COMMAND' };
+  let discreteUpdates = 0;
+  let execCalls = 0;
+  let syntheticInputs = 0;
+  lexEd.addEventListener('input', () => { syntheticInputs += 1; });
+  h1.win.InputEvent = class MockInputEvent { constructor(type, init = {}) { this.type = type; Object.assign(this, init); } };
+  h1.doc.createRange = () => ({ selectNodeContents() {} });
+  h1.win.getSelection = () => ({ removeAllRanges() {}, addRange() {} });
+  h1.doc.execCommand = () => { execCalls += 1; return true; };
+  lexEd.__lexicalEditor = {
+    _commands: new Map([[cmdSelect, []], [cmdRemove, []], [cmdInsert, []]]),
+    focus() {},
+    update(fn, opts) {
+      if (opts?.discrete) discreteUpdates += 1;
+      fn();
+    },
+    dispatchCommand(cmd, payload) {
+      dispatched.push([cmd.type, payload]);
+      if (cmd === cmdInsert) {
+        lexEd.innerText = String(payload);
+        lexEd.textContent = String(payload).replace(/\n+/g, '');
+      }
+    },
+  };
+  h1.rootBox.appendChild(lexEd);
+
+  let sentPrompt = '';
+  h1.win.__agPrismPromptEnhancerCall = (raw) => {
+    const req = JSON.parse(raw);
+    sentPrompt = req.payload?.prompt || '';
+    setTimeout(() => h1.win.__agPrismPromptEnhancerResolve(req.id, { ok: true, enhanced: '第一行\n\n- 列表项' }), 5);
+  };
+  const rt1 = peClient.createRuntime({ win: h1.win, doc: h1.doc, config: { enabled: true, lang: 'zh-CN' } });
+  const r1 = await rt1.triggerEnhancement();
+  assert.equal(r1.ok, true);
+  assert.equal(sentPrompt, '原始\n草稿');
+  assert.equal(discreteUpdates, 1);
+  assert.deepEqual(dispatched, [
+    ['SELECT_ALL_COMMAND', undefined],
+    ['REMOVE_TEXT_COMMAND', undefined],
+    ['CONTROLLED_TEXT_INSERTION_COMMAND', '第一行\n\n- 列表项'],
+  ]);
+  assert.equal(execCalls, 0);
+  assert.equal(syntheticInputs, 0);
+  const u1 = rt1.restoreDraft();
+  assert.equal(u1.ok, true);
+  assert.equal(lexEd.innerText, '原始\n草稿');
+  rt1.destroy();
+
+  // 2) execCommand('insertText') path on multiline contenteditable where textContent drops newlines: must NOT rewrite textContent
+  const h2 = createMockDom({ initialText: '', language: 'zh-CN' });
+  h2.editor.remove();
+  const ce = h2.doc.createElement('div');
+  delete ce.value;
+  ce.setAttribute('contenteditable', 'true');
+  ce.innerText = '草稿正文';
+  let textContentSetterCalls = 0;
+  let storedTextContent = '草稿正文';
+  Object.defineProperty(ce, 'textContent', {
+    get: () => storedTextContent,
+    set: (v) => { textContentSetterCalls += 1; storedTextContent = String(v); },
+  });
+  let ceSyntheticInputs = 0;
+  ce.addEventListener('input', () => { ceSyntheticInputs += 1; });
+  h2.win.InputEvent = class MockInputEvent { constructor(type, init = {}) { this.type = type; Object.assign(this, init); } };
+  h2.doc.createRange = () => ({ selectNodeContents() {} });
+  h2.win.getSelection = () => ({ removeAllRanges() {}, addRange() {} });
+  const execSeq = [];
+  h2.doc.execCommand = (cmd, _ui, val) => {
+    execSeq.push(cmd);
+    if (cmd === 'insertText') {
+      ce.innerText = String(val);
+      storedTextContent = String(val).replace(/\n+/g, '');
+      return true;
+    }
+    return true;
+  };
+  h2.rootBox.appendChild(ce);
+  h2.win.__agPrismPromptEnhancerCall = (raw) => {
+    const req = JSON.parse(raw);
+    setTimeout(() => h2.win.__agPrismPromptEnhancerResolve(req.id, { ok: true, enhanced: '第一段\n\n- 第二段' }), 5);
+  };
+  const rt2 = peClient.createRuntime({ win: h2.win, doc: h2.doc, config: { enabled: true, lang: 'zh-CN' } });
+  const r2 = await rt2.triggerEnhancement();
+  assert.equal(r2.ok, true);
+  assert.deepEqual(execSeq, ['selectAll', 'insertText']);
+  assert.equal(textContentSetterCalls, 0, 'Must not fall back to overwriting textContent after execCommand succeeds');
+  assert.equal(ceSyntheticInputs, 0, 'Must not dispatch synthetic input event after execCommand succeeds');
+  rt2.destroy();
+});
+
+test('Ch23 hardening: URL CJK boundary, in-place truncated URL fix, glob protection, lang guard, and 60s default timeout', async (t) => {
+  // 1. CJK adjacent to URL must not be swallowed, and truncated query/hash must be restored in place
+  const origWithCjk = '请查看https://example.com/docs/api?v=2#auth的说明';
+  assert.deepEqual(extractUrls(origWithCjk), ['https://example.com/docs/api?v=2#auth']);
+  const restored = restoreMissingUrls(origWithCjk, '请参考 (https://example.com/docs/api) 进行接口调试。');
+  assert.equal(restored, '请参考 (https://example.com/docs/api?v=2#auth) 进行接口调试。');
+
+  // 2. Glob patterns preserved while markdown emphasis and bullets are cleaned
+  const globInput = '* 检查 `**keep**` 和 src/**/*.ts 以及 **/*.mjs，注意 **重点** 和 *细节*';
+  assert.equal(
+    stripPromptAsterisks(globInput),
+    '- 检查 `**keep**` 和 src/**/*.ts 以及 **/*.mjs，注意 重点 和 细节'
+  );
+
+  // 3. System prompt must not emit contradictory Lang clause; detectOutputIssue catches language-mismatch both ways
+  const sysPrompt = buildEnhancementSystemPrompt('debug', { lang: 'zh-CN', includeRecentContext: true });
+  assert.equal(/Lang:/i.test(sysPrompt), false);
+  assert.equal(
+    detectOutputIssue('请帮我排查登录接口为什么返回五百错误', 'Please investigate why the login endpoint returns HTTP 500 errors.'),
+    'language-mismatch'
+  );
+  assert.equal(
+    detectOutputIssue('Please investigate why the login endpoint returns HTTP 500 errors.', '请排查登录接口返回五百错误的原因并给出修复方案。'),
+    'language-mismatch'
+  );
+  assert.equal(
+    detectOutputIssue('로그인 오류 원인을 조사해 주세요', 'Please investigate why the login endpoint returns HTTP 500 errors.'),
+    'language-mismatch'
+  );
+
+  // 4. Service enhances with paired recentContext (maxTurns = recentContextCount * 2) and emits warning on language-mismatch
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pe-harden-'));
+  let capturedUserMsg = '';
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      const body = JSON.parse(raw || '{}');
+      capturedUserMsg = String(body?.messages?.find((m) => m.role === 'user')?.content || '');
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        choices: [{ message: { content: 'Please debug the authentication handler thoroughly and inspect server logs.' } }],
+      }));
+    });
+  });
+  t.after(async () => {
+    await new Promise((r) => server.close(r));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}/v1`;
+
+  const svc = new PromptEnhancerService({ configDir: tmpDir, legacyConfigDir: tmpDir, getEnabled: () => true });
+  svc._llmProfilesService.saveProfile({
+    id: 'p1', name: 'P1', protocol: 'openai-compat', baseUrl: base, apiKey: 'sk-test-harden-1234', defaultModel: 'gpt-4o', enabled: true,
+  });
+  const enhRes = await svc.enhance({
+    prompt: '请帮我排查登录接口为什么突然报错了',
+    profileId: 'p1',
+    model: 'gpt-4o',
+    includeRecentContext: true,
+    recentContextCount: 1,
+    turns: [
+      { role: 'user', text: '旧问题' },
+      { role: 'assistant', text: '旧回答' },
+      { role: 'user', text: '当前用户提问' },
+      { role: 'assistant', text: '当前助手回答' },
+    ],
+  });
+  assert.equal(enhRes.ok, true);
+  assert.equal(enhRes.warning, 'language-mismatch');
+  assert.ok(capturedUserMsg.includes('[user]\n当前用户提问'), 'recentContextCount=1 must keep paired user turn');
+  assert.ok(capturedUserMsg.includes('[assistant]\n当前助手回答'), 'recentContextCount=1 must keep paired assistant turn');
+  assert.equal(capturedUserMsg.includes('旧提问') || capturedUserMsg.includes('旧问题'), false);
+
+  // 5. Default timeout in llm-profiles-service is 60000ms
+  const profilesSvc = createLlmProfilesService({ configDir: tmpDir, legacyConfigDir: tmpDir });
+  const saved = profilesSvc.saveProfile({
+    id: 'p-default-timeout', name: 'Default Timeout', protocol: 'openai-compat', baseUrl: base, apiKey: 'sk-test-123456', defaultModel: 'gpt-4o',
+  });
+  assert.equal(saved.profile.timeoutMs, 60000);
+});
+
+test('Ch23 client guards: missing-tokens / language-mismatch open preview instead of overwriting, and extractContext pairs turns & filters noise', async () => {
+  const { win, doc, editor } = createMockDom({ initialText: 'Fix `src/app.js` bug', language: 'en' });
+  const convView = doc.querySelector('[data-testid="conversation-view"]');
+
+  // Replace default single message with noisy reasoning + streaming + paired rounds + >1200 char assistant reply
+  convView.querySelector('[data-testid="user-message-bubble"]')?.remove();
+
+  const addBubble = (tid, text, extraAttr = null) => {
+    const d = doc.createElement('div');
+    d.setAttribute('data-testid', tid);
+    if (extraAttr) d.setAttribute(extraAttr[0], extraAttr[1]);
+    d.textContent = text;
+    convView.appendChild(d);
+    return d;
+  };
+  addBubble('user-message-bubble', 'Round 1 user');
+  addBubble('agent-response', 'Round 1 assistant');
+  addBubble('user-message-bubble', 'Round 2 user');
+  const reasonWrap = doc.createElement('div');
+  reasonWrap.setAttribute('data-message-type', 'reasoning');
+  const reasonInner = doc.createElement('div');
+  reasonInner.setAttribute('data-testid', 'agent-response');
+  reasonInner.textContent = 'Internal chain of thought';
+  reasonWrap.appendChild(reasonInner);
+  convView.appendChild(reasonWrap);
+
+  const longMid = 'X'.repeat(1300);
+  addBubble('agent-response', `HEAD_MARKER ${longMid} TAIL_MARKER`);
+  addBubble('agent-response', 'Streaming partial output', ['aria-busy', 'true']);
+
+  let sentPayload = null;
+  let mockRes = { ok: true, enhanced: 'Fix bug cleanly', tokensPreserved: false, warning: 'missing-tokens' };
+  win.__agPrismPromptEnhancerCall = (jsonStr) => {
+    const req = JSON.parse(jsonStr);
+    if (req.action === 'enhance') {
+      sentPayload = req.payload;
+      queueMicrotask(() => win.__agPrismPromptEnhancerResolve(req.id, mockRes));
+    }
+  };
+
+  const rt = peClient.createRuntime({
+    win, doc, config: { enabled: true, lang: 'en', includeRecentContext: true, recentContextCount: 1 },
+  });
+
+  // Case A: missing-tokens must open preview panel and NOT overwrite editor
+  const r1 = await rt.triggerEnhancement({ preview: false });
+  assert.equal(r1.ok, true);
+  assert.equal(r1.preview, true);
+  assert.equal(r1.warning, 'missing-tokens');
+  assert.equal(editor.value, 'Fix `src/app.js` bug');
+  assert.ok(doc.querySelector('[data-testid="prism-prompt-enhancer-panel"]'));
+  assert.match(doc.querySelector('[data-testid="prism-prompt-enhancer-notice"]').textContent, /identifiers may have changed/i);
+
+  // Verify extractContext skipped reasoning & streaming, paired Round 2, and preserved head+tail of >1200 chars
+  assert.equal(sentPayload.recentContext.length, 2);
+  assert.equal(sentPayload.recentContext[0].text, 'Round 2 user');
+  assert.ok(sentPayload.recentContext[1].text.startsWith('HEAD_MARKER'));
+  assert.ok(sentPayload.recentContext[1].text.endsWith('TAIL_MARKER'));
+  assert.equal(sentPayload.recentContext[1].text.includes('Internal chain of thought'), false);
+  assert.equal(sentPayload.recentContext[1].text.includes('Streaming partial output'), false);
+
+  // Case B: language-mismatch also opens preview panel instead of silently replacing
+  doc.querySelector('[data-testid="prism-prompt-enhancer-close"]').click();
+  mockRes = { ok: true, enhanced: '请修复这个问题', tokensPreserved: true, warning: 'language-mismatch' };
+  const r2 = await rt.triggerEnhancement({ preview: false });
+  assert.equal(r2.ok, true);
+  assert.equal(r2.preview, true);
+  assert.equal(r2.warning, 'language-mismatch');
+  assert.equal(editor.value, 'Fix `src/app.js` bug');
+  assert.match(doc.querySelector('[data-testid="prism-prompt-enhancer-notice"]').textContent, /Output language differs/i);
+
+  rt.destroy();
 });
