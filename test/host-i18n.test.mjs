@@ -5073,3 +5073,246 @@ test('#1801 P1-1: host-i18n skips sync addedNode.querySelector on conversation p
     inst.destroy();
   }
 });
+
+test('Attribute conflict circuit breaker: prevents infinite synchronous microtask ping-pong with external localizers (mode=off & mode=on)', () => {
+  const domBusMod = require('../src/runtime/dom-bus.js');
+  const revMod = require('../vendor/host-i18n/reverse-patterns.js');
+  const dict = {
+    exact: { Settings: '设置', Search: '搜索', Save: '保存', Copy: '复制', Close: '关闭', Expand: '展开', Collapse: '收起' },
+    patterns: [],
+  };
+
+  function createMicrotaskEnv() {
+    let now = 1000;
+    let timerSeq = 1;
+    const observers = [];
+    const microtasks = [];
+    const timers = new Map();
+
+    const emitAttr = (rec) => {
+      for (const obs of observers) {
+        if (!obs.active) continue;
+        if (rec.type === 'attributes' && obs.opts?.attributes) {
+          if (Array.isArray(obs.opts.attributeFilter) && !obs.opts.attributeFilter.includes(rec.attributeName)) continue;
+          obs.records.push(rec);
+          if (!obs.pending) {
+            obs.pending = true;
+            microtasks.push(() => {
+              obs.pending = false;
+              if (obs.active && obs.records.length) obs.cb(obs.records.splice(0, obs.records.length), obs);
+            });
+          }
+        }
+      }
+    };
+
+    class MicroMO {
+      constructor(cb) { this.cb = cb; this.active = false; this.records = []; this.pending = false; this.opts = null; observers.push(this); }
+      observe(target, opts) { this.target = target; this.opts = opts || {}; this.active = true; }
+      disconnect() { this.active = false; this.records.length = 0; }
+      takeRecords() { return this.records.splice(0, this.records.length); }
+    }
+
+    function mkEl(tag, attrs = {}) {
+      const map = new Map(Object.entries(attrs));
+      const el = {
+        nodeType: 1, tagName: String(tag).toUpperCase(), isConnected: true, className: '', childNodes: [], children: [],
+        parentElement: null, parentNode: null, firstChild: null, nextSibling: null,
+        getAttribute: (k) => (map.has(k) ? map.get(k) : null),
+        hasAttribute: (k) => map.has(k),
+        setAttribute: (k, v) => {
+          const prev = map.get(k);
+          const next = String(v);
+          map.set(k, next);
+          if (prev !== next) emitAttr({ type: 'attributes', target: el, attributeName: k });
+        },
+        removeAttribute: (k) => map.delete(k),
+        closest: () => null, matches: () => false, querySelector: () => null, querySelectorAll: () => [],
+        addEventListener: () => {}, removeEventListener: () => {},
+      };
+      return el;
+    }
+
+    const append = (parent, child) => {
+      child.parentElement = child.parentNode = parent;
+      if (parent.childNodes.length) parent.childNodes[parent.childNodes.length - 1].nextSibling = child;
+      else parent.firstChild = child;
+      parent.childNodes.push(child);
+      if (child.nodeType === 1) parent.children.push(child);
+      return child;
+    };
+
+    const html = mkEl('HTML');
+    const body = append(html, mkEl('BODY'));
+    const doc = {
+      documentElement: html, body, hidden: false, readyState: 'complete',
+      addEventListener: () => {}, removeEventListener: () => {},
+      querySelector: () => null, querySelectorAll: () => [],
+    };
+    const setTimeoutFn = (fn, ms = 0) => { const id = timerSeq++; timers.set(id, { fn, at: now + ms }); return id; };
+    const clearTimeoutFn = (id) => { timers.delete(id); };
+    const rafFn = (fn) => setTimeoutFn(fn, 16);
+    const cancelRafFn = (id) => clearTimeoutFn(id);
+    const win = {
+      document: doc, MutationObserver: MicroMO,
+      requestAnimationFrame: rafFn, cancelAnimationFrame: cancelRafFn,
+      addEventListener: () => {}, removeEventListener: () => {},
+      __agPrismHostI18nReversePatterns: revMod,
+      __agDomBus: domBusMod, __agPrismDomBus: domBusMod,
+    };
+
+    const drainMicrotasks = (limit = 200) => {
+      let ticks = 0;
+      while (microtasks.length > 0 && ticks < limit) {
+        microtasks.shift()();
+        ticks += 1;
+      }
+      return { ticks, remaining: microtasks.length };
+    };
+
+    const drainAllTimers = (maxRounds = 20) => {
+      let rounds = 0;
+      let totalTicks = drainMicrotasks().ticks;
+      while (timers.size > 0 && rounds < maxRounds) {
+        let nextId = null;
+        let nextTask = null;
+        for (const [id, t] of timers.entries()) {
+          if (!nextTask || t.at < nextTask.at) { nextId = id; nextTask = t; }
+        }
+        timers.delete(nextId);
+        now = Math.max(now + 1, nextTask.at);
+        nextTask.fn();
+        const m = drainMicrotasks();
+        assert.equal(m.remaining, 0, 'Microtask queue must terminate without infinite ping-pong');
+        totalTicks += m.ticks;
+        rounds += 1;
+      }
+      return { rounds, totalTicks };
+    };
+
+    return {
+      doc, win, body, mkEl, append, MicroMO,
+      nowFn: () => now, setTimeoutFn, clearTimeoutFn, rafFn, cancelRafFn,
+      drainMicrotasks, drainAllTimers,
+      dispose: () => domBusMod.dispose(doc, win),
+    };
+  }
+
+  // 1) mode="off" + hostile external observer (like agy-powertools native-i18n.js) on button[title] and input[placeholder]
+  for (const spec of [
+    { tag: 'BUTTON', attr: 'title', zh: '设置', en: 'Settings' },
+    { tag: 'INPUT', attr: 'placeholder', zh: '搜索', en: 'Search' },
+  ]) {
+    const env = createMicrotaskEnv();
+    let syncCalls = 0;
+    env.win.__agyLocalization = { language: 'zh-CN' };
+    env.win.__agPrism = { sync: () => { syncCalls += 1; } };
+    const target = env.append(env.body, env.mkEl(spec.tag, { [spec.attr]: spec.zh }));
+
+    let extReverts = 0;
+    const extObs = new env.MicroMO((records) => {
+      for (const r of records) {
+        if (r.type === 'attributes' && r.attributeName === spec.attr && r.target.getAttribute(spec.attr) === spec.en) {
+          extReverts += 1;
+          r.target.setAttribute(spec.attr, spec.zh);
+        }
+      }
+    });
+    extObs.observe(env.doc, { attributes: true, subtree: true, attributeFilter: ['placeholder', 'title', 'aria-label'] });
+
+    const inst = runtime.mountHostI18n({
+      root: env.win, doc: env.doc, dict, mode: 'off',
+      nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn,
+      rafFn: env.rafFn, cancelRafFn: env.cancelRafFn,
+    });
+    try {
+      const firstMicro = env.drainMicrotasks(100);
+      assert.equal(firstMicro.remaining, 0, `${spec.tag}[${spec.attr}] must not deadlock inside initial microtask checkpoint`);
+      assert.ok(firstMicro.ticks < 20, `Expected bounded initial microtask ticks, got ${firstMicro.ticks}`);
+
+      const settled = env.drainAllTimers(15);
+      assert.ok(settled.rounds <= 4, `Expected <= 4 retry rounds before off-blocked, got ${settled.rounds}`);
+      assert.equal(extReverts, 3, 'External observer should only revert 3 times before circuit breaker trips');
+      const st = inst.getStatus();
+      assert.equal(st.status, 'off-blocked');
+      assert.equal(st.reason, 'external-override-blocked');
+      assert.equal(st.detectedProvider, 'agy-powertools');
+      assert.equal(st.blockedCount, 1);
+      assert.equal(st.restoredCount, 0);
+      assert.ok(syncCalls >= 1, 'off-blocked must notify window.__agPrism.sync()');
+    } finally {
+      inst.destroy();
+      env.dispose();
+    }
+  }
+
+  // 2) mode="on" single-node attribute ping-pong breaks cleanly after 3 strikes; 5-node ping-pong trips global conflict-breaker
+  {
+    const env = createMicrotaskEnv();
+    const btn = env.append(env.body, env.mkEl('BUTTON', { title: 'Settings' }));
+    let extReverts = 0;
+    const extObs = new env.MicroMO((records) => {
+      for (const r of records) {
+        if (r.type === 'attributes' && r.attributeName === 'title' && r.target.getAttribute('title') === '设置') {
+          extReverts += 1;
+          r.target.setAttribute('title', 'Settings');
+        }
+      }
+    });
+    extObs.observe(env.doc, { attributes: true, subtree: true, attributeFilter: ['title'] });
+
+    const inst = runtime.mountHostI18n({
+      root: env.win, doc: env.doc, dict, mode: 'on',
+      nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn,
+      rafFn: env.rafFn, cancelRafFn: env.cancelRafFn,
+    });
+    try {
+      const m = env.drainMicrotasks(100);
+      assert.equal(m.remaining, 0, 'mode="on" attribute ping-pong must not deadlock microtask queue');
+      assert.equal(extReverts, 3, 'Single-node attribute conflict must trip exemption after 3 strikes');
+      assert.equal(inst.getStatus().status, 'active');
+      assert.equal(btn.getAttribute('title'), 'Settings');
+    } finally {
+      inst.destroy();
+      env.dispose();
+    }
+  }
+
+  {
+    const env = createMicrotaskEnv();
+    const pairs = [
+      ['Settings', '设置'],
+      ['Search', '搜索'],
+      ['Save', '保存'],
+      ['Copy', '复制'],
+      ['Close', '关闭'],
+    ];
+    const reverseMap = new Map(pairs.map(([en, zh]) => [zh, en]));
+    for (const [en] of pairs) env.append(env.body, env.mkEl('BUTTON', { title: en }));
+    const extObs = new env.MicroMO((records) => {
+      for (const r of records) {
+        if (r.type === 'attributes' && r.attributeName === 'title') {
+          const orig = reverseMap.get(r.target.getAttribute('title'));
+          if (orig) r.target.setAttribute('title', orig);
+        }
+      }
+    });
+    extObs.observe(env.doc, { attributes: true, subtree: true, attributeFilter: ['title'] });
+
+    const inst = runtime.mountHostI18n({
+      root: env.win, doc: env.doc, dict, mode: 'on',
+      nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn,
+      rafFn: env.rafFn, cancelRafFn: env.cancelRafFn,
+    });
+    try {
+      const m = env.drainMicrotasks(200);
+      assert.equal(m.remaining, 0, 'Global 5-node attribute ping-pong must not deadlock');
+      const st = inst.getStatus();
+      assert.equal(st.status, 'yielded');
+      assert.equal(st.reason, 'conflict-breaker');
+    } finally {
+      inst.destroy();
+      env.dispose();
+    }
+  }
+});
