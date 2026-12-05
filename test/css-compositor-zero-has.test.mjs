@@ -446,14 +446,19 @@ test('5. style.css .agy-overlay button sizing rule uses zero :has(), skips palet
   assert.equal(flatSel.replace(/\[[^\]]*\*[^\]]*\]/g, '').includes('*'), false, '.agy-overlay flattened selector must contain 0 universal *');
   assert.ok(flatSel.includes('.agy-overlay-item') && flatSel.includes('[role="menuitem"]'), 'normal host overlay menu items must stay styled');
 
-  // PR #286: dark & light .rounded-full badge-pill rules must exempt [role="switch"] tracks and thumbs
-  const pillExcl = '.rounded-full:not([role="switch"]):not([role="switch"] .rounded-full)';
-  const rawPillLines = styleCss.split('\n').filter((l) => l.includes('[data-testid="model-selector-panel"] [role="menuitem"]) .rounded-full'));
-  assert.equal(rawPillLines.length, 2, 'style.css must have dark and light overlay .rounded-full badge rules');
+  // PR #286 + non-role-switch overlay toggles (e.g. Archived only): scope .rounded-full badge-pill rules to model-selector-panel and exempt :empty / [role="switch"]
+  const pillExcl = '[data-testid="model-selector-panel"] :is(.agy-overlay-item,[role="menuitem"]) .rounded-full:not(:empty):not([role="switch"]):not([role="switch"] .rounded-full)';
+  const rawPillLines = styleCss.split('\n').filter((l) => l.includes('[data-testid="model-selector-panel"] :is(.agy-overlay-item,[role="menuitem"]) .rounded-full'));
+  assert.equal(rawPillLines.length, 2, 'style.css must have dark and light model-selector-panel .rounded-full badge rules');
   for (const l of rawPillLines) {
-    assert.ok(l.includes(pillExcl), `overlay .rounded-full rule must exempt [role="switch"]: ${l}`);
+    assert.ok(l.includes(pillExcl), `model-selector-panel .rounded-full rule must exempt :empty and [role="switch"]: ${l}`);
   }
-  assert.ok(flatStyleCss.includes(pillExcl), 'flattened CSS must retain [role="switch"] exemption on .rounded-full badge rules');
+  assert.equal(
+    styleCss.includes(':is(.agy-overlay-item,[data-testid="model-selector-panel"] [role="menuitem"]) .rounded-full'),
+    false,
+    'generic .agy-overlay-item .rounded-full must not hijack non-[role="switch"] toggle switches'
+  );
+  assert.ok(flatStyleCss.includes(':not(:empty):not([role="switch"]):not([role="switch"] .rounded-full)'), 'flattened CSS must retain :empty and [role="switch"] exemptions on .rounded-full badge rules');
 });
 
 test('6. style.css bottom-0 fade overlay mask rule excludes [data-testid="conversation-navigator"] and full-height side rails with 0 :has()', () => {
