@@ -502,3 +502,18 @@ test('5. Wave O: ui-runtime locks dark stage on wallpaper without mutating theme
   assert.equal(doc2.body.classList.contains('theme-dark'), true, '壁纸锁期间 OS 切深后关壁纸不得恢复旧 theme-light');
   ctl2.dispose();
 });
+
+test('titlebar theme-toggle and prism-dock trigger buttons declare app-region no-drag for macOS clickability', () => {
+  const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const dockShellSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-shell.js'), 'utf8');
+
+  const themeRule = styleCss.match(/#ag-prism-theme-toggle\{[^}]+\}/);
+  assert.ok(themeRule, 'style.css must define #ag-prism-theme-toggle rule');
+  assert.ok(themeRule[0].includes('-webkit-app-region:no-drag'), '#ag-prism-theme-toggle must declare -webkit-app-region:no-drag');
+  assert.ok(themeRule[0].includes('app-region:no-drag'), '#ag-prism-theme-toggle must declare app-region:no-drag');
+
+  const dockTrigRule = dockShellSrc.match(/\.ag-prism-dock-trigger\.ag-prism-dock-trigger\[data-testid="ag-prism-dock-trigger"\]\{[^}]+\}/);
+  assert.ok(dockTrigRule, 'dock-shell.js TRIG_CSS must define .ag-prism-dock-trigger rule');
+  assert.ok(dockTrigRule[0].includes('-webkit-app-region:no-drag'), 'dock trigger must declare -webkit-app-region:no-drag');
+  assert.ok(dockTrigRule[0].includes('app-region:no-drag'), 'dock trigger must declare app-region:no-drag');
+});
