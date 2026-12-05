@@ -221,6 +221,28 @@
       builtin_monolith: 'Monolit Meridyeni',
       untitled: 'Etkin Eser',
     },
+    vi: {
+      'anime-vibrant': 'Anime rực rỡ',
+      'dark-neon': 'Neon đêm',
+      'bright-scenic': 'Phong cảnh sáng',
+      'minimal-editorial': 'Phòng tranh tối giản',
+      tone_crimson: 'Đỏ thẫm',
+      tone_cobalt: 'Xanh coban',
+      tone_emerald: 'Ngọc lục bảo',
+      tone_amber: 'Hổ phách',
+      tone_violet: 'Tím',
+      tone_cyan: 'Xanh lơ',
+      tone_rose: 'Hồng',
+      tone_silver: 'Bạc',
+      peek: 'Xem ảnh gốc',
+      hide: 'Ẩn thẻ',
+      builtin_obsidian: 'Obsidian Caustics',
+      builtin_caustics: 'Obsidian Caustics',
+      builtin_daylight: 'Rèm nắng',
+      builtin_mica: 'Mica lỏng',
+      builtin_monolith: 'Kinh tuyến Monolith',
+      untitled: 'Tác phẩm hiện tại',
+    },
   });
 
   function resolvePlaqueLocale(doc, win) {
@@ -245,6 +267,7 @@
     if (raw.startsWith('fr')) return 'fr';
     if (raw.startsWith('de')) return 'de';
     if (raw.startsWith('tr')) return 'tr';
+    if (raw.startsWith('vi')) return 'vi';
     return 'en';
   }
 

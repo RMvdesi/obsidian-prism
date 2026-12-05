@@ -81,7 +81,11 @@ function loadDockScripts(files, extraGlobals = {}) {
       expanded.push('dock-we-props-parser.js');
     }
     if (name === 'dock-i18n-latin.js' && !files.includes('dock-i18n-v2-cjk.js') && !expanded.includes('dock-i18n-v2-cjk.js')) {
-      expanded.push(name, 'dock-i18n-v2-cjk.js', 'dock-i18n-v2-latin.js');
+      expanded.push(name, 'dock-i18n-v2-cjk.js', 'dock-i18n-v2-latin.js', 'dock-i18n-v2-vi.js');
+      continue;
+    }
+    if (name === 'dock-i18n-v2-latin.js' && !files.includes('dock-i18n-v2-vi.js') && !expanded.includes('dock-i18n-v2-vi.js')) {
+      expanded.push(name, 'dock-i18n-v2-vi.js');
       continue;
     }
     expanded.push(name);
@@ -4130,24 +4134,26 @@ test('33. Track 5B regressions: P0-B1 system proxy dk action channel, P1-B5 tele
 test('34. Track 6C regressions: 14/14 System Modules x 9 Locales, slow proxy-get guard, and FRESH_OVR configVersion>=2', async () => {
   const { DOCK_CATALOG_MODULES } = await import('../src/daemon/module-lifecycle-service.mjs');
   const schema = require(path.join(ROOT, 'src', 'config', 'schema.cjs'));
-  const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-  const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+  const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi'];
+  const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr', 'vi'];
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   const BANNED_TERM_RE = /octopath|八方旅人/i;
 
-  // A) Verify dock-i18n-v2-cjk.js & dock-i18n-v2-latin.js pack lengths match K, cover 9 locales, 0 CJK in Latin/ko, 0 banned terms
+  // A) Verify dock-i18n-v2-cjk.js, dock-i18n-v2-latin.js & dock-i18n-v2-vi.js pack lengths match K, cover 10 locales, 0 CJK in Latin/ko, 0 banned terms
   {
     const inspectPack = (fileName) => {
       const src = fs.readFileSync(path.join(DOCK_DIR, fileName), 'utf8');
-      const wrapped = src.replace(/\}\)\(typeof globalThis[\s\S]*$/, 'return { K, R };})({})');
+      const wrapped = src.replace(/\}\)\(typeof globalThis[\s\S]*$/, 'return typeof R!=="undefined"?{ K, R }:{ K, R:{ vi: V } };})({})');
       return vm.runInNewContext(wrapped, {});
     };
     const cjkPack = inspectPack('dock-i18n-v2-cjk.js');
     const latinPack = inspectPack('dock-i18n-v2-latin.js');
+    const viPack = inspectPack('dock-i18n-v2-vi.js');
     assert.deepEqual([...cjkPack.K], [...latinPack.K], 'v2 CJK and Latin packs must share identical key list K');
+    assert.deepEqual([...cjkPack.K], [...viPack.K], 'v2 CJK and VI packs must share identical key list K');
 
-    const allR = { ...cjkPack.R, ...latinPack.R };
-    assert.deepEqual(Object.keys(allR).sort(), [...CANONICAL_9_LOCALES].sort(), 'v2 packs must cover all 9 canonical locales');
+    const allR = { ...cjkPack.R, ...latinPack.R, ...viPack.R };
+    assert.deepEqual(Object.keys(allR).sort(), [...CANONICAL_9_LOCALES].sort(), 'v2 packs must cover all 10 canonical locales');
     for (const loc of CANONICAL_9_LOCALES) {
       const vals = allR[loc];
       assert.equal(vals.length, cjkPack.K.length, `v2 i18n pack for ${loc} must match K.length (${cjkPack.K.length})`);

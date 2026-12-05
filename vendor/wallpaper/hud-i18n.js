@@ -126,6 +126,18 @@
       'Perde Arala', 'Eseri görmek için imleci sağda bekletin', 'Odak Perdesi', 'Yazarken perdeyi hafifçe koyulaştırır',
       'Ana Plaka', 'Ana sayfada eser kartı ve palet gösterir', 'Eser rengi',
     ],
+    vi: [
+      'Quang học hình nền', 'Quang học', 'Bật / tắt hình nền', 'Bật', 'Tắt',
+      'Tự động', 'Tạp chí', 'Tập trung', 'Đắm chìm',
+      'Giữ để xem ảnh gốc', 'Bảng', 'Mở bảng Hình nền Prism Dock', 'Nhấp biểu tượng Obsidian Prism ở góc phải trên (hoặc Alt+Shift+P) để mở cài đặt Hình nền',
+      'Đặt lại tự tinh chỉnh', 'Đã khôi phục giao diện tự tinh chỉnh',
+      'Phòng tối', 'Thu gọn viên thuốc', 'Mở thanh quang học', 'Đóng HUD',
+      'Hòa tan', 'Đảo nổi', 'Khung ngắm',
+      'Lớp chiều sâu', 'Đan tiền cảnh lên thẻ trang chủ',
+      'Đồng bộ màu nhấn', 'Phối nút bấm theo tông ảnh nền', 'Ánh sáng video', 'Nhuộm dịu viền theo màu video',
+      'Rèm di chuột', 'Đặt chuột lề phải để hé lộ hình nền', 'Lớp phủ tập trung', 'Làm dịu nền khi đang gõ hoặc truyền',
+      'Thẻ trang chủ', 'Hiện thẻ tác phẩm & bảng màu ở trang chủ', 'Màu tác phẩm',
+    ],
   };
 
   const HUD_I18N = Object.fromEntries(
@@ -148,6 +160,7 @@
     if (/^fr\b/.test(s)) return 'fr';
     if (/^de\b/.test(s)) return 'de';
     if (/^tr\b/.test(s) || s === 'turkish' || s === 'türkçe') return 'tr';
+    if (/^vi\b/.test(s) || s === 'vietnamese' || s === 'tiếng việt' || s === 'tieng viet') return 'vi';
     if (/^en\b/.test(s)) return 'en';
     return '';
   }

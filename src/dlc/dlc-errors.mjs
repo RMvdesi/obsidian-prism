@@ -47,6 +47,10 @@ const WORDS = Object.freeze({
     failed: (id) => `${id} DLC işlemi başarısız oldu`, locked: 'Çalışan bir süreç dosyaları kullanıyor', untrusted: 'Motor paketi veya yerel dosyanın imzası doğrulanamadı', extension: 'Bu paket türü için dosya uzantısı izinli değil', security: 'Paket içeriği statik güvenlik taramasını geçemedi', undeclared: 'Paket bütünlük listesinde bulunmayan bir dosya içeriyor', integrity: 'Bütünlük listesi eksik veya dosya doğrulaması başarısız', kind: 'Paket türü kayıtlı değil',
     action: 'İlgili süreci durdurup yeniden deneyin veya paket kaynağını ve klasör izinlerini denetleyin',
   },
+  vi: {
+    failed: (id) => `Thao tác DLC ${id} thất bại`, locked: 'Tệp vẫn đang bị khóa bởi một tiến trình đang chạy', untrusted: 'Gói engine hoặc tệp gốc không vượt qua xác minh chữ ký', extension: 'Phần mở rộng tệp không được phép cho loại gói này', security: 'Nội dung gói không vượt qua kiểm tra bảo mật tĩnh', undeclared: 'Gói chứa tệp không có trong danh sách toàn vẹn', integrity: 'Thiếu danh sách toàn vẹn hoặc xác minh tệp thất bại', kind: 'Loại gói chưa được đăng ký',
+    action: 'Dừng tiến trình liên quan rồi thử lại, hoặc kiểm tra nguồn gói và quyền thư mục',
+  },
 });
 
 export function humanError(code, id, locale = 'en') {

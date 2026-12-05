@@ -21,8 +21,8 @@ const {
 
 const vtabsApi = require(path.join(VENDOR_DIR, 'vtabs-controller.js'));
 
-const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi'];
+const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr', 'vi'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 const BANNED_TERM_RE = /octopath|\u516b\u65b9\u65c5\u4eba/i;
 const DOM_SINK_RE = /\b(?:innerHTML|outerHTML|insertAdjacentHTML)\b/;

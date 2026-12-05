@@ -72,6 +72,7 @@
     fr: { accept: 'Utiliser la suggestion de prompt' },
     de: { accept: 'Vorgeschlagenen Prompt verwenden' },
     tr: { accept: 'Önerilen istemi kullan' },
+    vi: { accept: 'Dùng gợi ý prompt' },
   };
 
   // 运行时高频幽灵建议样式：严格纯 ASCII、0 :has()、行高对齐主输入框 22px，仅在 enabled === true 时注入
@@ -109,6 +110,7 @@
     if (/^fr(?:\b|-)/.test(s) || s === 'french') return 'fr';
     if (/^de(?:\b|-)/.test(s) || s === 'german') return 'de';
     if (/^tr(?:\b|-)/.test(s) || s === 'turkish' || s === 'türkçe' || s === 'turkce') return 'tr';
+    if (/^vi(?:\b|-)/.test(s) || s === 'vietnamese' || s === 'tiếng việt' || s === 'tieng viet') return 'vi';
     if (/^en(?:\b|-)/.test(s) || s === 'english') return 'en';
     return '';
   }

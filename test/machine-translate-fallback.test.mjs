@@ -22,8 +22,8 @@ const require = createRequire(import.meta.url);
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const { copyUpdatedRuntimeFromRepo } = require(path.join(ROOT_DIR, 'src', 'platform', 'repo-sync.cjs'));
 
-const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi'];
+const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr', 'vi'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
 function mkTempDir(prefix) {
@@ -278,6 +278,7 @@ test('1) HTTPS allowlist (anti-SSRF), exact 9-locale Bing/GTX maps & safe Bing b
     fr: 'fr',
     de: 'de',
     tr: 'tr',
+    vi: 'vi',
   };
   for (const [loc, code] of Object.entries(expectedBing)) {
     assert.equal(mapBingTargetLang(loc), code);

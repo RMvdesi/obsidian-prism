@@ -492,7 +492,7 @@ test('Ch22 dockOnly i18n keys migrated out of i18n-ext-beta4 into Dock 9-locale 
   const dockSb = {};
   dockSb.globalThis = dockSb;
   dockSb.window = dockSb;
-  for (const rel of ['dock-i18n-cjk.js', 'dock-i18n-latin.js', 'dock-i18n-v2-cjk.js', 'dock-i18n-v2-latin.js']) {
+  for (const rel of ['dock-i18n-cjk.js', 'dock-i18n-latin.js', 'dock-i18n-v2-cjk.js', 'dock-i18n-v2-latin.js', 'dock-i18n-v2-vi.js']) {
     vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', rel), 'utf8'), dockSb, { filename: rel });
   }
   const DOCK_KEYS = [

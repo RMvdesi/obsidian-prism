@@ -488,16 +488,16 @@ test('Ch24 Scroll Pin Shield leaves 0 own-property residue & /clear builds redac
 });
 
 test('Ch24 9 locales complete, non-CJK zero Han chars, yue mapped cleanly, files obey <=800 lines / 40KB / LF', () => {
-  const expectedIndices = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  const expectedIndices = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
   assert.deepEqual([...new Set(Object.values(cgI18n.LOCALE_MAP))].sort((a, b) => a - b), expectedIndices);
-  for (const tag of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
+  for (const tag of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi']) {
     const idx = cgI18n.resolveLocaleIdx(tag);
-    assert.ok(idx >= 0 && idx < 9, `Unresolved locale ${tag}`);
+    assert.ok(idx >= 0 && idx < 10, `Unresolved locale ${tag}`);
   }
   assert.equal(cgI18n.resolveLocaleIdx('yue-HK'), 0);
   for (const [key, vals] of Object.entries(cgI18n.COPY)) {
-    assert.equal(vals.length, 9, `COPY.${key} missing locales`);
-    for (const i of [2, 5, 6, 7, 8]) {
+    assert.equal(vals.length, 10, `COPY.${key} missing locales`);
+    for (const i of [2, 5, 6, 7, 8, 9]) {
       assert.equal(/[\u4e00-\u9fff]/.test(vals[i]), false, `Han char leaked in COPY.${key}[${i}]`);
     }
   }

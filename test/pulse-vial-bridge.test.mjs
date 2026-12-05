@@ -1988,11 +1988,15 @@ test('Turkish (tr / tr-TR) 9th locale in pulse-vial-bridge: full 19-row coverage
   });
   assert.equal(rows.length, 19, 'L0 must contain all 19 localization rows');
   for (let i = 0; i < rows.length; i++) {
-    assert.equal(rows[i].length, 9, `L0 row ${i} must have exactly 9 locale columns`);
+    assert.equal(rows[i].length, 10, `L0 row ${i} must have exactly 10 locale columns`);
     const trText = rows[i][8];
+    const viText = rows[i][9];
     assert.ok(typeof trText === 'string' && trText.length > 0, `L0[${i}][tr] must be non-empty`);
     assert.equal(CJK_RE.test(trText), false, `L0[${i}][tr] must contain 0 CJK chars: "${trText}"`);
     assert.equal(FORBIDDEN_RE.test(trText), false, `L0[${i}][tr] must contain 0 forbidden terms: "${trText}"`);
+    assert.ok(typeof viText === 'string' && viText.length > 0, `L0[${i}][vi] must be non-empty`);
+    assert.equal(CJK_RE.test(viText), false, `L0[${i}][vi] must contain 0 CJK chars: "${viText}"`);
+    assert.equal(FORBIDDEN_RE.test(viText), false, `L0[${i}][vi] must contain 0 forbidden terms: "${viText}"`);
   }
 
   const env = createPulseMockEnv();

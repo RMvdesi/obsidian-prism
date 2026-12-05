@@ -161,6 +161,7 @@ function normalizeChannelLocale9(raw, detectSystemUiLocale) {
   if (/^fr(?:$|-)/.test(eff)) return 'fr';
   if (/^de(?:$|-)/.test(eff)) return 'de';
   if (/^tr(?:$|-)/.test(eff) || eff === 'turkish' || eff === 'türkçe' || eff === 'turkce') return 'tr';
+  if (/^vi(?:$|-)/.test(eff) || eff === 'vietnamese' || eff === 'tiếng việt' || eff === 'tieng viet') return 'vi';
   return 'en';
 }
 

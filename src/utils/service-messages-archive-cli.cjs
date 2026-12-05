@@ -200,6 +200,28 @@ const ARCHIVE_CLI_MESSAGES = Object.freeze({
     cliArchiveReopen: '[TAMAM] Tahmini kalan boyut: ~{remainMb} MB. Antigravity uygulamasını şimdi yeniden açabilirsiniz.',
     cliRestoreDone: '[TAMAM] {batchName} grubu kayıpsız geri yüklendi: {restored} geri yüklendi ({skipped} çakışma nedeniyle atlandı).',
   },
+  vi: {
+    cmdQuitReminder: 'Vui lòng đảm bảo Antigravity đã đóng hoàn toàn (chờ language_server.exe thoát)',
+    cmdArchiveOldMainTitle: 'Obsidian Prism - Công cụ lưu trữ hội thoại an toàn (gồm hội thoại chính cũ hơn {days} ngày, giữ {keep} gần nhất, chỉ di chuyển)',
+    cmdArchiveTitle: 'Obsidian Prism - Công cụ lưu trữ hội thoại Antigravity an toàn (chỉ di chuyển, không xóa)',
+    cmdRestoreTitle: 'Obsidian Prism - Khôi phục lưu trữ hội thoại không mất dữ liệu ({batch})',
+    cliWaitLs: '[CHỜ] language_server vẫn đang chạy. Hãy thoát hoàn toàn Antigravity; quá trình lưu trữ an toàn sẽ tự bắt đầu sau khi thoát...',
+    cliNoBatches: 'Không tìm thấy batch lưu trữ nào.',
+    cliScanPath: '[QUÉT] Thư mục hội thoại: {convDir}',
+    cliScanTotal: '[QUÉT] Tổng dung lượng: {totalMb} MB ({count} hội thoại: {mainCount} chính / {mainMb} MB, {subCount} subagent / {subMb} MB)',
+    cliScanHint: '[GỢI Ý] Subagent đã xong có thể lưu trữ an toàn (>{hours}h): {count} (ước tính tiết kiệm {mb} MB)',
+    cliReadyArchive: '[SẴN SÀNG] Đã tạo script lưu trữ an toàn: {path}',
+    cliReadyRestore: '[SẴN SÀNG] Đã tạo script khôi phục không mất dữ liệu: {path}',
+    cliWaitTimeout: 'Hết thời gian chờ language_server thoát. Hãy thoát hoàn toàn Antigravity rồi thử lại.',
+    cliTagAbort: '[HỦY BỎ]',
+    cliTagDenied: '[TỪ CHỐI]',
+    cliTagFailed: '[THẤT BẠI]',
+    cliTagError: '[LỖI]',
+    cliDryRun: '[CHẠY THỬ] Sẽ lưu trữ {count} hội thoại ({mb} MB); dung lượng DB ước tính còn lại: {remainMb} MB (giữ nguyên toàn bộ hội thoại chính).',
+    cliArchiveDone: '[XONG] Đã lưu trữ an toàn {count} hội thoại (giải phóng {mb} MB) tới: {batchDir}',
+    cliArchiveReopen: '[XONG] Dung lượng DB ước tính còn lại: ~{remainMb} MB. Bạn có thể mở lại Antigravity ngay bây giờ.',
+    cliRestoreDone: '[XONG] Đã khôi phục không mất dữ liệu lô {batchName}: khôi phục {restored} (bỏ qua {skipped} do trùng lặp).',
+  },
 });
 
 module.exports = { ARCHIVE_CLI_MESSAGES };

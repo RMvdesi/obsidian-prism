@@ -62,4 +62,10 @@ export const ARCHIVE_COPY = Object.freeze({
     ["Prism Watcher veya elle çıkış gerekiyor.","Windows'ta yardımcı işlem Antigravity'nin ayrılamaz Job Object'i içinde çalıştığından bağımsız arşivleme başlatamaz.","Obsidian Prism Watcher'ı başlatıp tekrar deneyin veya \"Ayrıntılar ve Betikler\" üzerinden Antigravity kapandıktan sonra betiği çalıştırın."],
     ["Çevrimdışı arşivleme başlatılamadı.","Ayrılmış arşivleme görevi zamanlanamadı veya başlatılamadı.","Watcher durumunu ve izinleri kontrol edip tekrar deneyin ya da \"Ayrıntılar ve Betikler\" üzerinden betiği elle çalıştırın."],
   ],
+  "vi": [
+    ["Hiện chưa thể lưu trữ ngay.","Đang có cuộc trò chuyện hoạt động, tác vụ nền/lên lịch hoặc phiên Swarm đang chạy.","Hãy dừng các tác vụ đang chạy rồi thử lại, hoặc mở mục \"Chi tiết lưu trữ & Script\" bên dưới để tạo script ngoại tuyến và chạy sau khi thoát Antigravity."],
+    ["Đang có tác vụ lưu trữ chạy.","Một tác vụ lưu trữ hoặc khôi phục khác đang chạy hoặc đang bị khóa.","Chờ tác vụ hiện tại hoàn tất rồi thử lại, hoặc kiểm tra lock file trong thư mục lưu trữ nếu bị kẹt."],
+    ["Cần Prism Watcher hoặc thoát thủ công.","Sidecar trên Windows chạy trong Job Object không thể tách khỏi Antigravity nên không thể khởi chạy tiến trình lưu trữ độc lập khi máy chủ đang giữ khóa DB.","Hãy khởi chạy Obsidian Prism Watcher rồi thử lại, hoặc mở \"Chi tiết lưu trữ & Script\" bên dưới để tạo script ngoại tuyến và chạy sau khi thoát Antigravity."],
+    ["Không thể khởi chạy tiến trình lưu trữ ngoại tuyến.","Lên lịch hoặc khởi chạy tiến trình lưu trữ tách rời thất bại.","Kiểm tra trạng thái Watcher cùng quyền thư mục rồi thử lại, hoặc mở \"Chi tiết lưu trữ & Script\" bên dưới để chạy script ngoại tuyến thủ công."],
+  ],
 });

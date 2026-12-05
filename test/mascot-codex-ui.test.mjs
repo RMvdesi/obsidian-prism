@@ -191,8 +191,8 @@ function createCodexMockDom() {
 
 test('mascot-bond-i18n supports 9 locales with 0 CJK in non-CJK locales, 0 yue, 0 forbidden terms, 0 HTML sinks & ASCII CSS', () => {
   const bondI18n = require('../src/runtime/mascot-bond-i18n.js');
-  const CANONICAL_9 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-  const NON_CJK = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+  const CANONICAL_9 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi'];
+  const NON_CJK = ['en', 'ko', 'es', 'fr', 'de', 'tr', 'vi'];
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   const FORBIDDEN_RE = /八方旅人|octopath/i;
 
@@ -206,7 +206,7 @@ test('mascot-bond-i18n supports 9 locales with 0 CJK in non-CJK locales, 0 yue, 
   const keys = Object.keys(bondI18n.TABLE);
   assert.ok(keys.includes('mascotCodexBtn') && keys.includes('mc_chroma_cat_clue') && keys.includes('mascotCodexClose'));
   for (const k of keys) {
-    assert.equal(bondI18n.TABLE[k].length, 9, `TABLE.${k} must have 9 locale columns`);
+    assert.equal(bondI18n.TABLE[k].length, 10, `TABLE.${k} must have 10 locale columns`);
   }
 
   for (const loc of CANONICAL_9) {

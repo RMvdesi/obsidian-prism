@@ -548,16 +548,20 @@ test('Inline Diff UX 4: 300Hz anti-degradation redline (no win-blur/scroll backd
     'Backdrop-filter disable must be scoped to performance/eco/motion=off'
   );
 
-  // 9-locale completeness & 0 CJK in non-CJK locales for new inlineDiffStepBadge
+  // 10-locale completeness & 0 CJK in non-CJK locales for new inlineDiffStepBadge
   const src = fs.readFileSync(path.join(ROOT, 'vendor/inline-diff/inline-diff-client.js'), 'utf8');
-  const m = /inlineDiffStepBadge\s*:\s*\{([^\n]+)\}/.exec(src);
+  const m = /inlineDiffStepBadge\s*:\s*(?:\{([^\n]+)\}|_mkD\('([^'\n]+)'\))/.exec(src);
   assert.ok(m, 'DIFF_FALLBACK must define inlineDiffStepBadge');
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  for (const loc of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
-    const lm = new RegExp(`['"]?${loc}['"]?\\s*:\\s*'([^']+)'`).exec(m[1]);
-    assert.ok(lm && lm[1].length > 0, `inlineDiffStepBadge[${loc}] missing`);
-    if (['en', 'ko', 'es', 'fr', 'de', 'tr'].includes(loc)) {
-      assert.equal(CJK_RE.test(lm[1]), false, `inlineDiffStepBadge[${loc}] leaked CJK: ${lm[1]}`);
+  const locs = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi'];
+  const nonCjk = ['en', 'ko', 'es', 'fr', 'de', 'tr', 'vi'];
+  const vals = m[2] ? m[2].split('|') : null;
+  for (let i = 0; i < locs.length; i++) {
+    const loc = locs[i];
+    const v = vals ? vals[i] : (new RegExp(`['"]?${loc}['"]?\\s*:\\s*'([^']+)'`).exec(m[1]) || [])[1];
+    assert.ok(v && v.length > 0, `inlineDiffStepBadge[${loc}] missing`);
+    if (nonCjk.includes(loc)) {
+      assert.equal(CJK_RE.test(v), false, `inlineDiffStepBadge[${loc}] leaked CJK: ${v}`);
     }
   }
 

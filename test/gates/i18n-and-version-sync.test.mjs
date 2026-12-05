@@ -17,8 +17,8 @@ const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
 const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
 
-const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi'];
+const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr', 'vi'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 const FORBIDDEN_TERM_RE = /八方旅人|octopath/i;
 
@@ -49,6 +49,7 @@ test('Law 9a: Full 9-locale completeness, 0 CJK in non-CJK locales, 0 standalone
   assert.equal(i18nCore.normalizeLanguage('yue'), 'zh-CN');
   assert.equal(i18nCore.normalizeLanguage('zh-yue'), 'zh-CN');
   assert.equal(i18nCore.normalizeLanguage('tr-TR'), 'tr');
+  assert.equal(i18nCore.normalizeLanguage('vi-VN'), 'vi');
 
   const zhKeys = Object.keys(i18nLocales.getUiStrings('zh-CN'));
   for (const loc of CANONICAL_9_LOCALES) {
@@ -85,6 +86,7 @@ test('Law 9a: Full 9-locale completeness, 0 CJK in non-CJK locales, 0 standalone
   assert.equal(normalizeGreetingLang('yue'), 'zh-CN');
   assert.equal(normalizeGreetingLang('zh-yue'), 'zh-CN');
   assert.equal(normalizeGreetingLang('tr-TR'), 'tr');
+  assert.equal(normalizeGreetingLang('vi-VN'), 'vi');
   for (const loc of CANONICAL_9_LOCALES) {
     assert.ok(GREETING_POOLS[loc]?.withUser?.length > 0, `GREETING_POOLS[${loc}].withUser missing`);
     assert.ok(HERO_GREETING_POOLS[loc]?.headlines?.length > 0, `HERO_GREETING_POOLS[${loc}].headlines missing`);
