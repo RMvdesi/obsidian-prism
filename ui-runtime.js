@@ -1398,9 +1398,10 @@ const OWN_PLUGIN_SELECTOR = pfx('.ag-cs-', 'home-panel-seat,ripple-host,conv-aur
   const maxST = (v) => mx(0, (v.scrollHeight || 0) - (v.clientHeight || 0));
   const flushBlScr = (bus) => {
     const ws = [];
-    if (!destroyed) for (const [vp, [px, pt, pin]] of pendBlVps) if (!isDis(vp)) {
+    if (!destroyed) for (const [vp, [px, pt, pin, comp]] of pendBlVps) if (!isDis(vp)) {
       const nm = maxST(vp), dl = nm - px;
-      if (pin ? (vp.scrollTop || 0) < nm - 1 : dl > 0) ws.push([vp, pin ? nm : pt + dl]);
+      // 仅当宽表格位于视口上半区（或缺少坐标测量时）才做 scrollTop 增量补偿，防止下方内容撑宽顶跑当前阅读位置
+      if (pin ? (vp.scrollTop || 0) < nm - 1 : (comp !== false && dl > 0)) ws.push([vp, pin ? nm : pt + dl]);
     }
     pendBlVps.clear();
     if (!ws.length) return;
@@ -1441,7 +1442,23 @@ const OWN_PLUGIN_SELECTOR = pfx('.ag-cs-', 'home-panel-seat,ripple-host,conv-aur
       hosts = AF(hs);
     } else hosts = D.getElementsByClassName ? D.getElementsByClassName('md-table-host') : qaD('.md-table-host');
     if (!hosts.length && (!bleedEls.size || (isInc && !pruneOld))) { stampNoTheadTables(isInc ? roots : null); return; }
-    const isFull = !isInc || pruneOld, targets = new Set(), bleedVps = new Map();
+    const isFull = !isInc || pruneOld, targets = new Set(), bleedVps = new Map(), vpRects = new Map();
+    const isTableAboveMid = (h, vp) => {
+      if (!isFn(vp?.getBoundingClientRect) || !isFn(h?.getBoundingClientRect)) return true;
+      let vr = vpRects.get(vp);
+      if (vr === undefined) {
+        try { vr = vp.getBoundingClientRect(); } catch { vr = null; }
+        vpRects.set(vp, vr || null);
+      }
+      if (!vr || !(vr.height > 0)) return true;
+      try {
+        const hr = h.getBoundingClientRect();
+        if (!hr || !(hr.height > 0)) return true;
+        return hr.top < vr.top + vr.height * 0.5;
+      } catch {
+        return true;
+      }
+    };
     for (const h of hosts) {
       if (isDis(h)) continue;
       const vp = cl(h, S_VP);
@@ -1451,9 +1468,15 @@ const OWN_PLUGIN_SELECTOR = pfx('.ag-cs-', 'home-panel-seat,ripple-host,conv-aur
           if (pv === undefined) { pv = null; const ch = chOf(p); if (ch) for (let i = 1; i < ch.length; i++) if (ch[i] === c) { pv = ch[i - 1]; break; } }
           if ((vp && clHas(c, 'flex') && clHas(c, 'items-start') && (p === vp || clHas(p, 'flex-col'))) || BLEED_TRIGS.has(tidOf(pv)) || (clHas(c, 'flex') && clHas(c, 'flex-row') && clHas(p, 'flex-col'))) {
             targets.add(c);
-            if (vp && !bleedEls.has(c) && !bleedVps.has(vp) && !pendBlVps.has(vp)) {
-              const px = maxST(vp), pt = vp.scrollTop || 0;
-              bleedVps.set(vp, [px, pt, !!(scCtl.isConvEntryPinActive?.(vp)) || px - pt <= 140]);
+            if (vp && !bleedEls.has(c) && !pendBlVps.has(vp)) {
+              const aboveMid = isTableAboveMid(h, vp);
+              const existing = bleedVps.get(vp);
+              if (!existing) {
+                const px = maxST(vp), pt = vp.scrollTop || 0;
+                bleedVps.set(vp, [px, pt, !!(scCtl.isConvEntryPinActive?.(vp)) || px - pt <= 140, aboveMid]);
+              } else if (aboveMid && !existing[3]) {
+                existing[3] = true;
+              }
             }
           }
         }
