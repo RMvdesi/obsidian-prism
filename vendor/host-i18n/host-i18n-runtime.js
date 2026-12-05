@@ -1468,7 +1468,7 @@ activeEngine = forwardEngine; translateSingleUnit = forwardEngine.translateUnit 
 var state = { active: false, mode: mode, locale: locale, status: 'off', reason: null, detectedProvider: null, yielded: false, destroyed: false };
 var TIER2_SKIP_ATTRS = [['data-ag-localization-skip', 'true'], ['data-antigravity-zh-skip', '1']];
 var textSnapshots = new WeakMap(), textUntranslatedCache = new WeakMap(), attrSnapshots = new WeakMap(), _auc = new WeakMap();
-var _ecs = new WeakMap(), _t2ss = new WeakMap(), _opre = new WeakMap();
+var _ecs = new WeakMap(), attrConflictStates = new WeakMap(), _t2ss = new WeakMap(), _opre = new WeakMap();
 var exemptElements = new WeakSet(), exemptNodes = new WeakSet(), processedAlerts = new WeakSet();
 var _mTx = _cwnt(), _mAt = _cwnt(), _t2M = _cwnt(), _blkT = _cwnt(), _ancE = _cwnt();
 var tier1State = null, offRetryTimers = new Set(), inOffRetryPass = false;
@@ -1701,7 +1701,7 @@ if (ch && ch.length) for (var ci = ch.length - 1; ci >= 0; ci--) stack.push(ch[c
 }
 }
 function _rtrc() {
-textUntranslatedCache = new WeakMap(); _auc = new WeakMap(); _ecs = new WeakMap();
+textUntranslatedCache = new WeakMap(); _auc = new WeakMap(); _ecs = new WeakMap(); attrConflictStates = new WeakMap();
 hoverBoundaryCache = new WeakMap(); hoverClean = new WeakMap(); floatClean = new WeakMap(); sBC = new WeakMap();
 sBCAt = 0; domMutSeq++; lastFloatSeq = -1; lastFloatLen = -1; lastFloatTail = [null, null, null, null]; lHE = null; lHEAt = 0;
 exemptElements = new WeakSet(); exemptNodes = new WeakSet(); processedAlerts = new WeakSet(); _blkT.clear();
@@ -1753,10 +1753,10 @@ return nextList.length;
 function exemptDirectTextChildren(el) {
 for (var ch = el.firstChild; ch; ch = ch.nextSibling) if (ch.nodeType === 3) { exemptNodes.add(ch); _mTx.delete(ch); textSnapshots.delete(ch); }
 }
-function recordElementConflict(el, currentText, expectedText, origText, translatedAt) {
+function recordElementConflict(el, currentText, expectedText, origText, translatedAt, stateObj) {
 if (!el || el.nodeType !== 1) return false;
 if (exemptElements.has(el)) return 'blocked';
-var st = _ecs.get(el);
+var st = stateObj || _ecs.get(el);
 if (!st) return false;
 var now = nowFn();
 var isBack = origText !== undefined ? currentText === origText : hasOwn.call(st.entries, currentText) || currentText === st.lastOrig;
@@ -1771,7 +1771,7 @@ for (var i = 0; i < st.conflicts.length; i++) if (now - st.conflicts[i] <= CONFL
 recent.push(now); st.conflicts = recent;
 if (state.mode === 'off') {
 if (recent.length >= NODE_CONFLICT_THRESHOLD) {
-_core(el); exemptElements.add(el); _blkT.add(el); exemptDirectTextChildren(el);
+_core(el); exemptElements.add(el); _blkT.add(el); exemptDirectTextChildren(el); attrSnapshots.delete(el); _mAt.delete(el);
 if (state.status !== 'off-blocked') {
 state.status = 'off-blocked'; state.reason = 'external-override-blocked';
 if (!state.detectedProvider) { var l1Blk = detectLayer1External(win, doc); if (l1Blk.hit) state.detectedProvider = l1Blk.provider; }
@@ -1783,8 +1783,82 @@ return 'blocked';
 _socr(el); return 'deferred';
 }
 if (recent.length >= 2 && recordGlobalConflict(el, now) >= GLOBAL_CONFLICT_NODE_THRESHOLD) { yieldAndRollback('conflict-breaker'); return 'blocked'; }
-if (recent.length >= NODE_CONFLICT_THRESHOLD) { exemptElements.add(el); exemptDirectTextChildren(el); return 'blocked'; }
+if (recent.length >= NODE_CONFLICT_THRESHOLD) { exemptElements.add(el); exemptDirectTextChildren(el); attrSnapshots.delete(el); _mAt.delete(el); return 'blocked'; }
 return false;
+}
+function dropAttrSnapshotEntry(el, attrName) {
+var mapRec = attrSnapshots.get(el);
+if (!mapRec || !(attrName in mapRec.entries)) return;
+delete mapRec.entries[attrName];
+mapRec.count--;
+if (mapRec.count <= 0) { attrSnapshots.delete(el); _mAt.delete(el); }
+}
+function getAttrConflictState(el, attrName, create) {
+var byAttr = attrConflictStates.get(el);
+if (!byAttr) {
+if (!create) return null;
+byAttr = Object.create(null);
+attrConflictStates.set(el, byAttr);
+}
+var st = attrName in byAttr ? byAttr[attrName] : null;
+if (!st && create) {
+st = { writeVersion: 0, lastCountedVersion: 0, lastTranslatedAt: 0, lastOrig: '', lastExpected: '', entries: Object.create(null), conflicts: [] };
+byAttr[attrName] = st;
+}
+return st;
+}
+function recordAttrWriteState(el, attrName, baseOrig, newVal, now) {
+var st = getAttrConflictState(el, attrName, true);
+st.writeVersion++;
+st.lastTranslatedAt = now;
+st.lastOrig = baseOrig;
+st.lastExpected = newVal;
+if (Object.keys(st.entries).length > 16) st.entries = Object.create(null);
+st.entries[baseOrig] = true;
+}
+function checkSingleAttrConflict(el, attrName) {
+if (!el || el.nodeType !== 1 || !attrName) return false;
+if (exemptElements.has(el)) return true;
+var mapRec = attrSnapshots.get(el);
+var snap = mapRec && attrName in mapRec.entries ? mapRec.entries[attrName] : null;
+if (!snap) return false;
+var currentVal = getAttr(el, attrName);
+if (currentVal === snap.expected) return false;
+if (currentVal === null) { dropAttrSnapshotEntry(el, attrName); return false; }
+var attrSt = getAttrConflictState(el, attrName, false);
+if (attrSt) {
+var cr = recordElementConflict(el, currentVal, snap.expected, snap.orig, snap.translatedAt, attrSt);
+if (cr === 'blocked' || cr === true) { dropAttrSnapshotEntry(el, attrName); return true; }
+if (cr === 'deferred') return true;
+}
+var isBackToOrig = currentVal === snap.orig;
+var isExternalZh = locale !== 'tr' && ZH_CHAR_RE.test(currentVal || '');
+if (!isBackToOrig && !isExternalZh) dropAttrSnapshotEntry(el, attrName);
+return false;
+}
+function checkAttrConflict(el, attrName) {
+if (!el || el.nodeType !== 1) return false;
+if (exemptElements.has(el)) return true;
+if (attrName) return checkSingleAttrConflict(el, attrName);
+for (var i = 0; i < TRANSLATABLE_ATTRS.length; i++) {
+if (checkSingleAttrConflict(el, TRANSLATABLE_ATTRS[i])) return true;
+if (!state.active || state.destroyed) return true;
+}
+return false;
+}
+function writeTranslatedAttr(el, attrName, origVal, newVal) {
+var mapRec = attrSnapshots.get(el);
+var prevSnap = mapRec && attrName in mapRec.entries ? mapRec.entries[attrName] : null;
+var baseOrig = prevSnap ? prevSnap.orig : origVal;
+var now = nowFn();
+el.setAttribute(attrName, newVal);
+if (!mapRec) { mapRec = { count: 0, entries: Object.create(null) }; attrSnapshots.set(el, mapRec); }
+if (!(attrName in mapRec.entries)) mapRec.count++;
+mapRec.entries[attrName] = { orig: baseOrig, expected: newVal, translatedAt: now };
+_mAt.add(el);
+var untransMap = _auc.get(el);
+if (untransMap && attrName in untransMap) delete untransMap[attrName];
+recordAttrWriteState(el, attrName, baseOrig, newVal, now);
 }
 function checkNodeConflict(node) {
 if (!node || node.nodeType !== 3) return false;
@@ -1964,9 +2038,10 @@ _wrTx(node, original, leadingSpace + translated + trailingSpace);
 } else { textUntranslatedCache.set(node, original); }
 }
 function _trAt(el, elCtx, onlyAttr) {
-if (!el || el.nodeType !== 1 || el.isConnected === false || typeof el.getAttribute !== 'function') return;
+if (!el || el.nodeType !== 1 || el.isConnected === false || exemptElements.has(el) || typeof el.getAttribute !== 'function') return;
 var wroteAnyAttr = false, hasUri = hasAttr(el, 'data-uri'), isScopedChrome = Boolean(elCtx && elCtx.state === 3), mpr = isScopedChrome ? getModelPanelRules() : null;
 for (var i = 0; i < TRANSLATABLE_ATTRS.length; i++) {
+if (!state.active || state.destroyed || exemptElements.has(el)) break;
 var attr = TRANSLATABLE_ATTRS[i];
 if (onlyAttr && attr !== onlyAttr) continue;
 if (!hasAttr(el, attr)) continue;
@@ -1978,10 +2053,14 @@ var mapRec = attrSnapshots.get(el);
 var snap = mapRec && attr in mapRec.entries ? mapRec.entries[attr] : null;
 if (snap && snap.expected === val) { _mAt.add(el); continue; }
 if (snap && snap.expected !== val) {
-delete mapRec.entries[attr];
-mapRec.count--;
-if (mapRec.count <= 0) { attrSnapshots.delete(el); _mAt.delete(el); mapRec = null; }
-snap = null;
+if (!inOffRetryPass) {
+if (checkSingleAttrConflict(el, attr)) {
+if (!state.active || state.destroyed || exemptElements.has(el)) break;
+continue;
+}
+mapRec = attrSnapshots.get(el);
+snap = mapRec && attr in mapRec.entries ? mapRec.entries[attr] : null;
+}
 }
 var untransMap = _auc.get(el);
 if (!snap && untransMap && attr in untransMap && untransMap[attr] === val) continue;
@@ -1994,14 +2073,8 @@ return state.mode === 'off' && activeEngine && isFn(activeEngine.translateText) 
 trans = state.mode === 'off' && activeEngine && isFn(activeEngine.translateText) ? activeEngine.translateText(val) : translateSingleUnit(val);
 }
 if (trans !== null && trans !== val && isFn(el.setAttribute)) {
-var baseOrig = val;
-el.setAttribute(attr, trans);
-if (!mapRec) { mapRec = { count: 0, entries: Object.create(null) }; attrSnapshots.set(el, mapRec); }
-if (!(attr in mapRec.entries)) mapRec.count++;
-mapRec.entries[attr] = { orig: baseOrig, expected: trans };
-_mAt.add(el);
+writeTranslatedAttr(el, attr, val, trans);
 wroteAnyAttr = true;
-if (untransMap && attr in untransMap) delete untransMap[attr];
 } else {
 if (!untransMap) { untransMap = Object.create(null); _auc.set(el, untransMap); }
 untransMap[attr] = val;
@@ -2655,22 +2728,25 @@ var tr = activeEngine.exactDict[t];
 return tr && tr !== t ? tr : null;
 }
 function _fea(el, onlyAttr) {
-if (!el || el.nodeType !== 1 || !isFn(el.setAttribute) || hasAttr(el, 'data-uri')) return 0;
+if (!el || el.nodeType !== 1 || exemptElements.has(el) || !isFn(el.setAttribute) || hasAttr(el, 'data-uri')) return 0;
 var wrote = 0;
 for (var ai = 0; ai < FAST_ATTRS.length; ai++) {
+if (!state.active || state.destroyed || exemptElements.has(el)) break;
 var a = FAST_ATTRS[ai];
 if (onlyAttr && a !== onlyAttr) continue;
 if (!hasAttr(el, a)) continue;
 var val = getAttr(el, a);
 var mr = attrSnapshots.get(el), sn = mr && a in mr.entries ? mr.entries[a] : null;
 if (sn && sn.expected === val) continue;
+if (sn && !inOffRetryPass) {
+if (checkSingleAttrConflict(el, a)) {
+if (!state.active || state.destroyed || exemptElements.has(el)) break;
+continue;
+}
+}
 var tr = _fel(val);
 if (tr && tr !== val) {
-el.setAttribute(a, tr);
-if (!mr) { mr = { count: 0, entries: Object.create(null) }; attrSnapshots.set(el, mr); }
-if (!(a in mr.entries)) mr.count++;
-mr.entries[a] = { orig: val, expected: tr };
-_mAt.add(el);
+writeTranslatedAttr(el, a, val, tr);
 wrote = 1;
 }
 }
@@ -2910,6 +2986,8 @@ var aRec = attrSnapshots.get(at), aSnap = aRec && an && aRec.entries ? aRec.entr
 if (aSnap && aSnap.expected === getAttr(at, an)) continue;
 realMut = true;
 if (pausedNow || isChatProseSelf(at)) continue;
+if (checkAttrConflict(at, an)) continue;
+if (!state.active || state.destroyed) return;
 var atTag = tagOf(at);
 if (atTag === 'INPUT' || atTag === 'TEXTAREA') {
 var pCtx = at.parentElement ? _gcb(at.parentElement) : null;
@@ -2923,7 +3001,7 @@ if (!aBound.blocked) _fc.push(at);
 }
 if (realMut) domMutSeq++;
 if (!pausedNow && _fc.length > 0) {
-var fastDoneSet = !inLayer2b ? _fep(_fc) : null;
+var fastDoneSet = !inLayer2b && state.mode !== 'off' ? _fep(_fc) : null;
 for (var fci = 0; fci < _fc.length; fci++) {
 var fcNode = _fc[fci];
 if (!fastDoneSet || !fastDoneSet.has(fcNode)) _enqn(fcNode);
