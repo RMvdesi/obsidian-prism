@@ -516,4 +516,10 @@ test('titlebar theme-toggle and prism-dock trigger buttons declare app-region no
   assert.ok(dockTrigRule, 'dock-shell.js TRIG_CSS must define .ag-prism-dock-trigger rule');
   assert.ok(dockTrigRule[0].includes('-webkit-app-region:no-drag'), 'dock trigger must declare -webkit-app-region:no-drag');
   assert.ok(dockTrigRule[0].includes('app-region:no-drag'), 'dock trigger must declare app-region:no-drag');
+
+  const dockTokensCss = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tokens.css'), 'utf8');
+  const dockHostRule = dockTokensCss.match(/:host\s*\{[^}]+\}/);
+  assert.ok(dockHostRule, 'dock-tokens.css must define :host rule');
+  assert.ok(dockHostRule[0].includes('-webkit-app-region: no-drag'), 'dock :host must declare -webkit-app-region: no-drag');
+  assert.ok(dockHostRule[0].includes('app-region: no-drag'), 'dock :host must declare app-region: no-drag');
 });
