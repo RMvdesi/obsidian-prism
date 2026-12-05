@@ -416,7 +416,7 @@ enum CdpHelper {
         return String(h, radix: 36)
     }
 
-    private static let canonicalLangValues = ["auto","zh-CN","zh-TW","en","ja","ko","es","fr","de","tr"]
+    private static let canonicalLangValues = ["auto","zh-CN","zh-TW","en","ja","ko","es","fr","de","tr","pt-BR"]
     private static let onOffValues = ["on","off"]
     private static let autoOnOffValues = ["auto","on","off"]
     private static let strictOnBoolKeys = ["ignoreReducedMotion","sidebarCompact","codeLigatures","autoArchiveOnExit","prismDockPinned","telemetrySpeedCard"]
@@ -1662,7 +1662,7 @@ enum CdpHelper {
             "      try { window.__agPrismSidebar?.destroy?.(); } catch {}\n      try { delete window.__agPrismSidebar; } catch {}\n" +
             "      try { if (document.documentElement) ['data-ag-prism-mode', 'data-ag-prism-chat-kind', 'data-ag-prism-chat-telemetry', 'data-ag-cs-space', 'data-ag-cs-space-palette', 'data-ag-cs-space-accent'].forEach((a) => document.documentElement.removeAttribute(a)); } catch {}\n" +
             "    } else { try { window.__agPrismSidebar?.sync?.(effectiveCfg, window.__agPrismSidebarMeta || null); } catch {} }\n" +
-            "    try { const hiMode = effectiveCfg.hostLocalization; const hiLang = effectiveCfg.language; const navL = String((typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || '').trim(); if (hiMode === 'off') window.__agPrismHostI18n?.setMode?.('off'); else if (hiMode === 'on') window.__agPrismHostI18n?.setMode?.('on'); else if ((hiLang && hiLang !== 'zh-CN' && hiLang !== 'tr' && hiLang !== 'auto') || ((!hiLang || hiLang === 'auto') && navL && !/^(?:zh(?:$|-(?:cn|hans|sg)(?:-|$))|tr(?:$|-))/i.test(navL))) window.__agPrismHostI18n?.destroy?.(); else window.__agPrismHostI18n?.setMode?.('auto'); } catch {}\n" +
+            "    try { const hi = window.__agPrismHostI18n, hiMode = effectiveCfg.hostLocalization, hiLang = effectiveCfg.language, navL = String((typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || '').trim(); if (hiMode === 'off') window.__agPrismHostI18n?.setMode?.('off'); else if (hiMode === 'on') hi?.setMode?.('on'); else if ((hiLang && hiLang !== 'zh-CN' && hiLang !== 'tr' && hiLang !== 'pt-BR' && hiLang !== 'auto') || ((!hiLang || hiLang === 'auto') && navL && !/^(?:zh(?:$|-(?:cn|hans|sg)(?:-|$))|(?:tr|pt)(?:$|-))/i.test(navL))) hi?.destroy?.(); else hi?.setMode?.('auto'); } catch {}\n" +
             "    if (document.documentElement) {\n" +
             "      if (effectiveCfg && effectiveCfg.thoughtTranslate && effectiveCfg.thoughtTranslate !== 'off') document.documentElement.setAttribute('data-ag-prism-thought-view', effectiveCfg.thoughtView === 'bilingual' ? 'bilingual' : 'immersive');\n" +
             "      else document.documentElement.removeAttribute('data-ag-prism-thought-view');\n" +

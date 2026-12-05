@@ -236,7 +236,7 @@ function createMiniDom() {
   };
 }
 
-test('normalizeLanguage, LANG_OPTIONS, and UI_TABLE support all 9 required languages + yue migration', () => {
+test('normalizeLanguage, LANG_OPTIONS, and UI_TABLE support all 10 required languages + yue migration', () => {
   assert.deepEqual(
     i18nCore.LANG_OPTIONS.map((o) => [o.id, o.label]),
     [
@@ -249,6 +249,7 @@ test('normalizeLanguage, LANG_OPTIONS, and UI_TABLE support all 9 required langu
       ['fr', 'Français'],
       ['de', 'Deutsch'],
       ['tr', 'Türkçe'],
+      ['pt-BR', 'Português (Brasil)'],
     ]
   );
 
@@ -269,6 +270,10 @@ test('normalizeLanguage, LANG_OPTIONS, and UI_TABLE support all 9 required langu
   assert.equal(i18nCore.normalizeLanguage('tr-TR'), 'tr');
   assert.equal(i18nCore.normalizeLanguage('turkish'), 'tr');
   assert.equal(i18nCore.normalizeLanguage('türkçe'), 'tr');
+  assert.equal(i18nCore.normalizeLanguage('pt-BR'), 'pt-BR');
+  assert.equal(i18nCore.normalizeLanguage('pt-PT'), 'pt-BR');
+  assert.equal(i18nCore.normalizeLanguage('pt'), 'pt-BR');
+  assert.equal(i18nCore.normalizeLanguage('português'), 'pt-BR');
   assert.equal(i18nCore.normalizeLanguage(true), 'zh-CN');
   assert.equal(i18nCore.normalizeLanguage(false), 'en');
   for (const cjkLang of ['zh-CN', 'zh-TW', 'ja', 'ko']) {
@@ -531,7 +536,7 @@ test('settings-panel schema, scene presets, strict apiKey-stripping JSON export,
   assert.equal(boolAlias.settings.sidebarNavFold, 'on');
   assert.equal(boolAlias.settings.linkTarget, 'builtin');
   assert.equal(boolAlias.settings.mascot, 'crab');
-  assert.ok(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'].includes(boolAlias.settings.language));
+  assert.ok(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'pt-BR'].includes(boolAlias.settings.language));
 
   assert.equal(i18nLocales.getUiStrings('zh-CN').presetUltra, '完整光效');
   assert.equal(i18nLocales.getUiStrings('en').presetUltra, 'Full Visuals');
@@ -862,11 +867,16 @@ test('PR #50 & PR #41/#49: DEFAULT_CONFIG & config.example.json default to auto,
   assert.equal(enRes.overviewTab, 'Overview');
   assert.equal(enRes.greetingText, "What's up next?");
 
-  // Unsupported locale (pt-BR) -> falls back to English, NOT zh-CN
+  // Unsupported locale (it-IT) -> falls back to English, NOT zh-CN
+  const itRes = runRuntimeWithNav(null, { language: 'it-IT' });
+  assert.equal(itRes.langAttr, 'en');
+  assert.equal(itRes.hasCjkAttr, false);
+  assert.equal(itRes.langTitle, 'UI Language');
+
+  // Supported pt-BR locale -> resolves to pt-BR
   const ptRes = runRuntimeWithNav(null, { language: 'pt-BR' });
-  assert.equal(ptRes.langAttr, 'en');
+  assert.equal(ptRes.langAttr, 'pt-BR');
   assert.equal(ptRes.hasCjkAttr, false);
-  assert.equal(ptRes.langTitle, 'UI Language');
 
   // Supported 8 locales (fr-FR -> fr, zh-HK -> zh-TW, zh-CN -> zh-CN, ja-JP -> ja)
   assert.equal(runRuntimeWithNav(null, { language: 'fr-FR' }).langAttr, 'fr');
@@ -883,8 +893,10 @@ test('PR #50 & PR #41/#49: DEFAULT_CONFIG & config.example.json default to auto,
   try {
     Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'zh-CN', languages: ['en-US', 'zh-CN'] } });
     assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'en');
-    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'pt-BR' } });
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'it-IT' } });
     assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'en');
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'pt-BR' } });
+    assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'pt-BR');
     Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'fr-FR' } });
     assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'fr');
     Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'zh-CN' } });
@@ -912,17 +924,17 @@ test('PR #50 & PR #41/#49: DEFAULT_CONFIG & config.example.json default to auto,
   });
 });
 
-test('i18n-ext-beta4 9-locale periodic picker copy removes low-power wording and labels 3D as high-load (0 CJK in non-CJK, 0 yue)', () => {
+test('i18n-ext-beta4 10-locale periodic picker copy removes low-power wording and labels 3D as high-load (0 CJK in non-CJK, 0 yue)', () => {
   const i18nExt = require('../src/runtime/i18n-ext-beta4.js');
-  const CANONICAL_9 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-  const NON_CJK = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr']);
+  const CANONICAL_10 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'pt-BR'];
+  const NON_CJK = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr', 'pt-BR']);
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   const LOW_POWER_RE = /低功耗|low[\s-]?power|省電力|저전력|bajo\s+consumo|basse\s+conso|sparsam|düşük\s+güç/i;
 
-  assert.deepEqual([...i18nExt.LOCALES], CANONICAL_9, 'i18n-ext-beta4 must declare exact 9 canonical locales (0 yue)');
+  assert.deepEqual([...i18nExt.LOCALES], CANONICAL_10, 'i18n-ext-beta4 must declare exact 10 canonical locales (0 yue)');
   assert.equal(i18nExt.LOCALES.includes('yue'), false, 'i18n-ext-beta4 must not include standalone yue');
 
-  for (const loc of CANONICAL_9) {
+  for (const loc of CANONICAL_10) {
     const s = i18nExt.getStrings(loc);
     for (const k of ['setPeriodicPickerDesc', 'optPeriodicOff', 'optPeriodicStandard', 'optPeriodic3d']) {
       assert.ok(typeof s[k] === 'string' && s[k].trim().length > 0, `i18n-ext-beta4[${loc}].${k} must be non-empty`);

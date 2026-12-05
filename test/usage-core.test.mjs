@@ -2199,7 +2199,7 @@ test('Redteam #192 [P0-1 & P2-4]: unverified SSH window bypasses local HTTP LS, 
     try {
       await assert.rejects(
         () => sshOnlyDaemon._lazyStore.client.rendererRpc('Probe', {}),
-        /等待 Antigravity 主窗口连接|Waiting for Antigravity main window connection/,
+        /等待 Antigravity 主窗口连接|Waiting for Antigravity main window connection|Aguardando conexão com a janela principal do Antigravity/,
         'MetricsStore local-pinned rendererRpc must reject when only SSH window is open'
       );
       assert.equal(explicitSshScrapes, 0, 'MetricsStore must make 0 RPCs to SSH window');

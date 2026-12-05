@@ -239,7 +239,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     label: 'Settings Panel & Full Locales',
     configKeys: ['language', 'performanceMode', 'ignoreReducedMotion', 'chatFont', 'chatFontCustom', 'codeFont', 'codeFontCustom', 'telemetryQuotaMode', 'homeGlow', 'projectPartitions'],
     files: [
-      'src/runtime/i18n-tr-locale.js', 'i18n-locales.js', 'assets/brand-mark-svg.js', 'vendor/clawd-mascot/tavern-atlas-data.js',
+      'src/runtime/i18n-tr-locale.js', 'src/runtime/i18n-pt-br-locale.js', 'i18n-locales.js', 'assets/brand-mark-svg.js', 'vendor/clawd-mascot/tavern-atlas-data.js',
       'vendor/clawd-mascot/octopath-stage-webgl.js', 'src/runtime/i18n-ext-beta4.js',
       'settings-panel.js', 'src/runtime/settings-ext-beta4.js',
     ],

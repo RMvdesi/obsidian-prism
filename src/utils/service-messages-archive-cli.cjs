@@ -200,6 +200,28 @@ const ARCHIVE_CLI_MESSAGES = Object.freeze({
     cliArchiveReopen: '[TAMAM] Tahmini kalan boyut: ~{remainMb} MB. Antigravity uygulamasını şimdi yeniden açabilirsiniz.',
     cliRestoreDone: '[TAMAM] {batchName} grubu kayıpsız geri yüklendi: {restored} geri yüklendi ({skipped} çakışma nedeniyle atlandı).',
   },
+  'pt-BR': {
+    cmdQuitReminder: 'Certifique-se de que o Antigravity esteja totalmente fechado (aguarde o encerramento do language_server.exe)',
+    cmdArchiveOldMainTitle: 'Obsidian Prism - Arquivador Seguro de Conversas (inclui principais com mais de {days} dias, mantém {keep} recentes, somente movimentação)',
+    cmdArchiveTitle: 'Obsidian Prism - Arquivador Seguro de Conversas do Antigravity (somente movimentação, zero exclusões)',
+    cmdRestoreTitle: 'Obsidian Prism - Restauração Sem Perdas de Arquivo de Conversas ({batch})',
+    cliWaitLs: '[AGUARDANDO] language_server ainda está em execução. O arquivamento seguro começará automaticamente quando o Antigravity fechar por completo...',
+    cliNoBatches: 'Nenhum lote de arquivo encontrado.',
+    cliScanPath: '[VERIFICAÇÃO] Diretório de conversas: {convDir}',
+    cliScanTotal: '[VERIFICAÇÃO] Tamanho total: {totalMb} MB ({count} conversas: {mainCount} principais / {mainMb} MB, {subCount} subagentes / {subMb} MB)',
+    cliScanHint: '[DICA] Subagentes concluídos arquiváveis com segurança (>{hours}h): {count} (economia estimada {mb} MB)',
+    cliReadyArchive: '[PRONTO] Script de arquivamento seguro gerado: {path}',
+    cliReadyRestore: '[PRONTO] Script de restauração sem perdas gerado: {path}',
+    cliWaitTimeout: 'Tempo esgotado: language_server ainda está em execução. Feche o Antigravity por completo e tente novamente.',
+    cliTagAbort: '[ABORTADO]',
+    cliTagDenied: '[NEGADO]',
+    cliTagFailed: '[FALHOU]',
+    cliTagError: '[ERRO]',
+    cliDryRun: '[PRÉVIA] {count} conversas ({mb} MB) seriam movidas; tamanho restante estimado: {remainMb} MB (todas as conversas principais preservadas).',
+    cliArchiveDone: '[CONCLUÍDO] {count} conversas arquivadas com segurança ({mb} MB liberados): {batchDir}',
+    cliArchiveReopen: '[CONCLUÍDO] Tamanho restante estimado: ~{remainMb} MB. Agora você pode reabrir o Antigravity.',
+    cliRestoreDone: '[CONCLUÍDO] Lote {batchName} restaurado sem perdas: {restored} restauradas ({skipped} ignoradas por conflito).',
+  },
 });
 
 module.exports = { ARCHIVE_CLI_MESSAGES };

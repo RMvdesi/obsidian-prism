@@ -7,7 +7,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : this, function () {
   'use strict';
 
-  const CANONICAL_LOCALES = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']);
+  const CANONICAL_LOCALES = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'pt-BR']);
   const IGNORED_ANCESTOR_SELECTORS = Object.freeze([
     '#ag-cs-settings-sec', '#ag-prism-periodic-picker-root', '.ag-cs-home-panel',
     '.ag-prism-thought-overlay', '[data-ag-prism-ui]', '[data-testid="step-plan"]',
@@ -23,6 +23,7 @@
     fr: Object.freeze(['afficher la réflexion', 'mode réflexion', 'processus de réflexion']),
     de: Object.freeze(['denken anzeigen', 'denkmodus', 'denkprozess']),
     tr: Object.freeze(['düşünmeyi göster', 'düşünme modunu etkinleştir', 'düşünme modu', 'düşünme süreci']),
+    'pt-BR': Object.freeze(['mostrar pensamento', 'ativar modo de pensamento', 'modo de pensamento', 'processo de pensamento']),
   });
 
   const OPEN_SETTINGS_KEYWORDS = Object.freeze({
@@ -35,6 +36,7 @@
     fr: Object.freeze(['ouvrir les paramètres', 'paramètres']),
     de: Object.freeze(['einstellungen öffnen', 'einstellungen']),
     tr: Object.freeze(['ayarları aç', 'ayarlar menüsünü aç', 'ayarlar']),
+    'pt-BR': Object.freeze(['abrir configurações', 'abrir menu de configurações', 'configurações']),
   });
 
   const HOST_SETTINGS_BRIDGE_SPEC = Object.freeze({

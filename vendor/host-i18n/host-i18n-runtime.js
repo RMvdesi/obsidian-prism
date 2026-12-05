@@ -730,7 +730,7 @@ ratio: ratio,
 };
 }
 function detectExternalLocalization(rootObj, doc, options) {
-if (options && options.locale === 'tr') return { detected: false, layer: 0, reason: null, provider: null, detail: null };
+if (options && (options.locale === 'tr' || options.locale === 'pt-BR')) return { detected: false, layer: 0, reason: null, provider: null, detail: null };
 var l1 = detectLayer1External(rootObj, doc);
 if (l1.hit) return { detected: true, layer: 1, reason: 'external-ui-zh', provider: l1.provider || 'generic-external', detail: l1.detail };
 var l2 = detectLayer2ChromeZh(doc, options);
@@ -1437,7 +1437,7 @@ var win = opts.root || (typeof window !== 'undefined' ? window : typeof globalTh
 var doc = opts.doc || (win && win.document) || (typeof document !== 'undefined' ? document : null);
 try { if (win && win.__agPrismHostI18n && isFn(win.__agPrismHostI18n.destroy)) win.__agPrismHostI18n.destroy(); } catch (e) {}
 var mode = opts.mode === 'on' || opts.mode === 'off' ? opts.mode : 'auto';
-var locale = opts.locale === 'tr' ? 'tr' : 'zh-CN';
+var locale = opts.locale === 'tr' || opts.locale === 'pt-BR' ? opts.locale : 'zh-CN';
 var initialHtmlLang = doc && doc.documentElement ? getAttr(doc.documentElement, 'lang') : null;
 var nowFn = isFn(opts.nowFn) ? opts.nowFn : function () { return Date.now(); };
 var perfNowFn = isFn(opts.perfNowFn) ? opts.perfNowFn : isFn(opts.nowFn) ? nowFn : (typeof performance !== 'undefined' && isFn(performance.now) ? function () { return performance.now(); } : nowFn);
@@ -1760,7 +1760,7 @@ var st = _ecs.get(el);
 if (!st) return false;
 var now = nowFn();
 var isBack = origText !== undefined ? currentText === origText : hasOwn.call(st.entries, currentText) || currentText === st.lastOrig;
-var isExtZh = locale !== 'tr' && ZH_CHAR_RE.test(currentText || '') && currentText !== expectedText;
+var isExtZh = locale === 'zh-CN' && ZH_CHAR_RE.test(currentText || '') && currentText !== expectedText;
 if (!isBack && !isExtZh) return false;
 var refAt = translatedAt || st.lastTranslatedAt;
 if (now - refAt > CONFLICT_WINDOW_MS && !(st.conflicts.length > 0 && now - st.conflicts[st.conflicts.length - 1] <= CONFLICT_WINDOW_MS)) return false;
@@ -1800,7 +1800,7 @@ if (cr === 'blocked' || cr === true) { exemptNodes.add(node); _mTx.delete(node);
 if (cr === 'deferred') return true;
 }
 var isBackToOrig = currentVal === snap.orig;
-var isExternalZh = locale !== 'tr' && ZH_CHAR_RE.test(currentVal || '');
+var isExternalZh = locale === 'zh-CN' && ZH_CHAR_RE.test(currentVal || '');
 if (!isBackToOrig && !isExternalZh) { textSnapshots.delete(node); _mTx.delete(node); }
 return false;
 }
@@ -1813,7 +1813,7 @@ var curText = el.textContent || '';
 if (curText === st.lastExpected) return false;
 var isBackToOrig = hasOwn.call(st.entries, curText) || curText === st.lastOrig;
 var isExternalZh =
-locale !== 'tr' &&
+locale === 'zh-CN' &&
 ZH_CHAR_RE.test(curText) &&
 curText !== st.lastExpected &&
 (!st.lastExpected || curText.indexOf(st.lastExpected) === -1) &&
@@ -1951,7 +1951,7 @@ _wrTx(node, original, revEdges.leading + restored + revEdges.trailing);
 return;
 }
 if (nodeCtx && nodeCtx.inStep && !nodeCtx.inStepControl && !isStepPlainTextAllowed(trimmed)) { textUntranslatedCache.set(node, original); return; }
-if (trimmed === '.' && node.previousSibling && ZH_CHAR_RE.test(node.previousSibling.textContent || '')) { _wrTx(node, original, original.replace('.', '。')); return; }
+if (locale === 'zh-CN' && trimmed === '.' && node.previousSibling && ZH_CHAR_RE.test(node.previousSibling.textContent || '')) { _wrTx(node, original, original.replace('.', '。')); return; }
 var translated = mpr && mpr.resolveUnit ? mpr.resolveUnit(trimmed, true, false, activeEngine, translateSingleUnit) : translateSingleUnit(trimmed);
 if (translated !== null && translated !== trimmed) {
 var edges = sliceEdgeWhitespace(original);
@@ -2123,7 +2123,7 @@ var alertSpan = el.querySelector('span');
 if (alertSpan && !processedAlerts.has(alertSpan)) {
 for (var alertChild = alertSpan.firstChild; alertChild; alertChild = alertChild.nextSibling) {
 if (alertChild.nodeType === 3 && alertChild.nodeValue && alertChild.nodeValue.trim() === 'Type') {
-var typeRep = state.locale === 'tr' ? 'Yazın' : state.locale === 'zh-CN' ? '输入' : '';
+var typeRep = state.locale === 'tr' ? 'Yazın' : state.locale === 'pt-BR' ? 'Digite' : state.locale === 'zh-CN' ? '输入' : '';
 if (typeRep) _wrTx(alertChild, alertChild.nodeValue, alertChild.nodeValue.replace('Type', typeRep));
 }
 }
@@ -2131,7 +2131,7 @@ processedAlerts.add(alertSpan);
 }
 }
 _trAt(el, ctx);
-var fwdSw = state.locale !== 'tr' && state.locale === 'zh-CN' && !isScopedChrome ? matchSandwich(el.firstChild, function (t) { return t === 'Also includes'; }, function (t) { return t === 'when working in this project.'; }) : null;
+var fwdSw = state.locale === 'zh-CN' && !isScopedChrome ? matchSandwich(el.firstChild, function (t) { return t === 'Also includes'; }, function (t) { return t === 'when working in this project.'; }) : null;
 if (fwdSw) {
 _wrTx(fwdSw.lead, fwdSw.lead.nodeValue, '在此项目中工作时，也包含');
 for (var bw = fwdSw.lead.nextSibling; bw && bw !== fwdSw.tail; bw = bw.nextSibling) {
@@ -3172,7 +3172,7 @@ win.addEventListener('focus', focusHandler);
 function boot(targetMode) {
 mode = targetMode === 'on' || targetMode === 'off' ? targetMode : 'auto';
 state.mode = mode;
-if (locale === 'tr' && doc && doc.documentElement) { try { doc.documentElement.setAttribute('lang', 'tr'); } catch (e) {} }
+if ((locale === 'tr' || locale === 'pt-BR') && doc && doc.documentElement) { try { doc.documentElement.setAttribute('lang', locale); } catch (e) {} }
 selectEngineForMode(mode);
 state.destroyed = false;
 state.yielded = false;
@@ -3253,7 +3253,7 @@ restoredCount: isOffMode ? modUnits : 0, blockedCount: isOffMode ? _blkT.countAc
 },
 destroy: function () {
 teardownRuntime('off', 'destroyed', false, null, true);
-if (locale === 'tr' && doc && doc.documentElement && getAttr(doc.documentElement, 'lang') === 'tr') {
+if ((locale === 'tr' || locale === 'pt-BR') && doc && doc.documentElement && getAttr(doc.documentElement, 'lang') === locale) {
 try { if (initialHtmlLang === null) doc.documentElement.removeAttribute('lang'); else doc.documentElement.setAttribute('lang', initialHtmlLang); } catch (e) {}
 }
 },

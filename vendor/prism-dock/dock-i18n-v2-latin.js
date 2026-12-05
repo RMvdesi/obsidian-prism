@@ -102,6 +102,7 @@ var R={
 var reg=G?(G.__agPrismDockI18n=G.__agPrismDockI18n||{packs:{}}):{packs:{}};
 if(!reg.packs||typeof reg.packs!=='object')reg.packs={};
 for(var l in R){var v=R[l],t=reg.packs[l]||(reg.packs[l]={});for(var j=0;j<K.length;j++)t[K[j]]=v[j]||'';}
+if(reg._v2p){var p=reg.packs['pt-BR']||(reg.packs['pt-BR']={});for(var i=0;i<K.length;i++)p[K[i]]=reg._v2p[i]||'';delete reg._v2p;}
 if(typeof window!=='undefined'&&window!==G)window.__agPrismDockI18n=reg;
 if(typeof module==='object'&&module.exports)module.exports=reg;
 })(typeof globalThis!=='undefined'?globalThis:typeof window!=='undefined'?window:null);

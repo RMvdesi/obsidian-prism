@@ -94,6 +94,16 @@ const TRANSLATOR_MESSAGES = Object.freeze({
     emptyReplyLength: 'Model çıktı sınırına ulaştı ve yanıt metni döndürmedi',
     emptyReply: 'Model yanıt içeriği döndürmedi',
   },
+  'pt-BR': {
+    defaultProfileName: 'Canal Principal Compatível com OpenAI',
+    profileFallbackName: 'Perfil {n}',
+    missingModel: 'Selecione ou digite primeiro um ID de Modelo (Model)',
+    missingApiKey: 'Digite primeiro uma Chave de API (opcional para Ollama / LM Studio / vLLM local)',
+    testPrompt: 'Responda apenas com "OK".',
+    invalidJson: 'A resposta não é um JSON válido',
+    emptyReplyLength: 'O modelo atingiu o limite de saída sem retornar texto',
+    emptyReply: 'O modelo não retornou conteúdo de resposta',
+  },
 });
 
 const SIDEBAR_MESSAGES = Object.freeze({
@@ -321,6 +331,31 @@ const SIDEBAR_MESSAGES = Object.freeze({
     notValidDirectory: 'Hedef yol geçerli bir dizin değil',
     dirNotFoundOrInaccessible: 'Hedef dizin mevcut değil veya erişilemiyor',
     openDirFailed: 'Dizin açılamadı: {detail}',
+  },
+  'pt-BR': {
+    folderNameType: 'O nome da pasta deve ser uma string',
+    folderNameEmpty: 'O nome da pasta não pode ficar vazio',
+    folderNameTooLong: 'O nome da pasta não pode exceder {max} caracteres',
+    folderNameInvalidPath: 'O nome da pasta contém caracteres de caminho inválidos',
+    folderNameEdgeDot: 'O nome da pasta não pode começar nem terminar com ponto',
+    folderNameInvalidChars: 'O nome da pasta contém caracteres especiais não suportados',
+    folderNameReserved: 'O nome da pasta é reservado pelo sistema',
+    sandboxRootSymlink: 'Recusada a criação de sandbox dentro de um diretório raiz symlink',
+    sandboxRootInitFailed: 'Não foi possível inicializar o diretório raiz da sandbox Spark',
+    targetPathOutOfBounds: 'O caminho de destino está fora dos limites permitidos e foi bloqueado',
+    refuseSymlinkTarget: 'Recusada operação em destino de link simbólico',
+    targetRealPathOutOfBounds: 'O caminho real de destino excedeu a raiz da sandbox e foi bloqueado',
+    sameNameFileExists: 'Já existe um arquivo com o mesmo nome e não é um diretório',
+    createdDirOutOfBounds: 'O diretório criado excedeu a raiz da sandbox e foi revertido',
+    createSandboxDirFailed: 'Falha ao criar o diretório da sandbox',
+    serviceDisposed: 'SidebarStudioService já foi encerrado',
+    unknownAction: 'Ação desconhecida do sidebar-studio: {action}',
+    pickWorkspaceTitle: 'Escolher Pasta de Trabalho',
+    pickFolderFailed: 'Falha ao abrir o seletor de pastas: {detail}',
+    invalidDirPath: 'Caminho de diretório inválido',
+    notValidDirectory: 'O caminho de destino não é um diretório válido',
+    dirNotFoundOrInaccessible: 'O diretório de destino não existe ou está inacessível',
+    openDirFailed: 'Não foi possível abrir o diretório: {detail}',
   },
 });
 

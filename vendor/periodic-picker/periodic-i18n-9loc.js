@@ -283,6 +283,33 @@
       ],
       ['Çift Plan|Akıllı Rota|Aktarım', 'Hızlı Arama|Günlük Eleme|Paralel', 'Kod Denetimi|Hata Ayıklama|Yazım', 'Arayüz|Hızlı Yapım|Araçlar', 'Algoritma|Arka Uç|Mantık', 'Ayrıldı|Ek Tuş|AUX-06']
     ),
+    'pt-BR': mkLocale(
+      ['Não metal', 'Gás nobre', 'Metal alcalino', 'Metal alcalinoterroso', 'Semimetal', 'Halogênio', 'Metal pós-transição', 'Metal de transição', 'Série dos lantanídeos', 'Série dos actinídeos'],
+      'Deslig.|Mín.|Baixo|Médio|Alto|Extra|Máx.',
+      [
+        'Grupo 1 Não metal · Raciocínio ágil de alta vazão',
+        'Grupo 14 Carbono · Síntese profunda e arquitetura',
+        'Grupo 18 Gás nobre · Multimodal e UI de baixa latência',
+        'Grupo 18 Gás nobre · Inspeção visual e precisão equilibrada',
+        'Série Element Google · Raciocínio nativo de longo contexto',
+      ],
+      [
+        'Grupo 1 · Não metal · Raciocínio ágil de alta vazão',
+        'Grupo 14 · Carbono · Síntese profunda e engenharia',
+        'Grupo 18 · Gás nobre · Resposta multimodal de baixa latência',
+        'Grupo 18 · Gás nobre · Precisão equilibrada e controle visual',
+      ],
+      ['Busca rápida|Longo contexto|Paralelo', 'Raciocínio|Arquitetura|Código', 'Código ao vivo|Multimodal|UI', 'QA visual|Auditoria|Precisão', 'Raciocínio|Código|Longo contexto'],
+      [
+        'Alternador Dual · Planejador + delegação leve',
+        'Modelo de baixa latência · Busca rápida e triagem',
+        'Análise profunda · Auditoria, arquitetura e redação',
+        'Código equilibrado · Componentes de UI e ferramentas',
+        'Análise lógica · Validação de backend e matemática',
+        'Espaço reservado 2x3 · Tecla auxiliar',
+      ],
+      ['Plano dual|Roteamento|Delegação', 'Busca rápida|Triagem|Paralelo', 'Auditoria|Depuração|Redação', 'UI|Iteração|Ferramentas', 'Algoritmos|Backend|Lógica', 'Reservado|Auxiliar|AUX-06']
+    ),
   };
 
   function toZhTwElement(zhName) {

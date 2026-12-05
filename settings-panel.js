@@ -161,7 +161,7 @@
     homeGlow: S_T,
     convRipple: mkSp(['off', 'subtle', 'medium', 'full'], 'off', { on: 'medium', true: 'medium', false: 'off' }),
     logoInk: mkSp(['accent', 'foreground']),
-    language: mkSp(['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'], 'auto', { yue: 'zh-CN', 'zh-HK': 'zh-TW', 'zh-MO': 'zh-TW' }),
+    language: mkSp(['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'pt-BR'], 'auto', { yue: 'zh-CN', 'zh-HK': 'zh-TW', 'zh-MO': 'zh-TW' }),
     hostLocalization: S_AUTO,
     composerRestyle: S_T,
     placeholderStyle: mkSp(['studio', 'host']),
@@ -1488,8 +1488,8 @@
       const normFn = G.__agCsI18nCore?.normalizeLanguage || G.__agCsI18n?.normalizeLanguage;
       if (isFn(normFn) && nav) val = normFn(nav, 'en');
       else {
-        const low = String(nav).toLowerCase().replace(/_/g, '-'), m = /^(ja|ko|es|fr|de)\b/.exec(low);
-        val = m ? m[1] : /^zh-(?:tw|hk|mo|hant)\b/.test(low) ? 'zh-TW' : /^zh\b/.test(low) ? 'zh-CN' : 'en';
+        const low = String(nav).toLowerCase().replace(/_/g, '-'), m = /^(ja|ko|es|fr|de|tr)\b/.exec(low);
+        val = m ? m[1] : /^pt\b/.test(low) ? 'pt-BR' : /^zh-(?:tw|hk|mo|hant)\b/.test(low) ? 'zh-TW' : /^zh\b/.test(low) ? 'zh-CN' : 'en';
       }
     }
     if (key === 'ignoreReducedMotion' && typeof val === 'string') {
@@ -1626,8 +1626,7 @@
     'zh-CN': O.freeze({
       summary: '存储明细与无损归档工作台',
       oldMainBtn: '含 >14 天旧主对话',
-      oldMainConfirmDesc:
-        '确认后将生成独立的离线归档脚本（archive-old-main，不覆盖默认子代理脚本），除已结束子代理外还将移动超过 14 天且在最近 20 条之外的旧主对话（只移动不删除，随时可按批次无损还原）。请先退出 Antigravity 再运行脚本。',
+      oldMainConfirmDesc: '确认后将生成独立的离线归档脚本（archive-old-main，不覆盖默认子代理脚本），除已结束子代理外还将移动超过 14 天且在最近 20 条之外的旧主对话（只移动不删除，随时可按批次无损还原）。请先退出 Antigravity 再运行脚本。',
       oldMainConfirmBtn: '确认生成旧主对话脚本',
       oldMainReadyTpl: '旧主对话归档脚本就绪（可归档 {0} 项 / {1}），退出 Antigravity 后运行：{2}',
       refreshBtn: '刷新',
@@ -1640,8 +1639,7 @@
     'zh-TW': O.freeze({
       summary: '儲存明細與無損封存工作台',
       oldMainBtn: '含 >14 天舊主對話',
-      oldMainConfirmDesc:
-        '確認後將產生獨立的離線封存腳本（archive-old-main，不覆蓋預設子代理腳本），除已結束子代理外還會移動超過 14 天且在最近 20 筆之外的舊主對話（只移動不刪除，隨時可按批次無損還原）。請先退出 Antigravity 再執行腳本。',
+      oldMainConfirmDesc: '確認後將產生獨立的離線封存腳本（archive-old-main，不覆蓋預設子代理腳本），除已結束子代理外還會移動超過 14 天且在最近 20 筆之外的舊主對話（只移動不刪除，隨時可按批次無損還原）。請先退出 Antigravity 再執行腳本。',
       oldMainConfirmBtn: '確認產生舊主對話腳本',
       oldMainReadyTpl: '舊主對話封存腳本就緒（可封存 {0} 項 / {1}），退出 Antigravity 後執行：{2}',
       refreshBtn: '重新整理',
@@ -1654,8 +1652,7 @@
     en: O.freeze({
       summary: 'Storage Details & Lossless Archive Workbench',
       oldMainBtn: 'Include >14d Main',
-      oldMainConfirmDesc:
-        'This writes a separate offline script (archive-old-main, leaving the default subagent script intact) that moves finished subagents plus main chats older than 14 days outside the latest 20 (move-only, zero deletion, restorable per batch). Quit Antigravity before running it.',
+      oldMainConfirmDesc: 'This writes a separate offline script (archive-old-main, leaving the default subagent script intact) that moves finished subagents plus main chats older than 14 days outside the latest 20 (move-only, zero deletion, restorable per batch). Quit Antigravity before running it.',
       oldMainConfirmBtn: 'Confirm Old-Main Script',
       oldMainReadyTpl: 'Old-main archive script ready ({0} items / {1}). Quit Antigravity & run: {2}',
       refreshBtn: 'Refresh',
@@ -1668,8 +1665,7 @@
     ja: O.freeze({
       summary: 'ストレージ詳細・無損失アーカイブ管理',
       oldMainBtn: '>14日前の主会話も含む',
-      oldMainConfirmDesc:
-        '専用のオフラインスクリプト（archive-old-main、既定のサブエージェント用スクリプトは上書きしません）を生成します。完了済みサブエージェントに加え、最新20件を除く14日超の主会話を削除せず移動します（バッチ別復元可）。Antigravity 終了後に実行してください。',
+      oldMainConfirmDesc: '専用のオフラインスクリプト（archive-old-main、既定のサブエージェント用スクリプトは上書きしません）を生成します。完了済みサブエージェントに加え、最新20件を除く14日超の主会話を削除せず移動します（バッチ別復元可）。Antigravity 終了後に実行してください。',
       oldMainConfirmBtn: '旧主会話スクリプトを生成',
       oldMainReadyTpl: '旧主会話アーカイブスクリプト準備完了（{0} 件 / {1}）。Antigravity 終了後に実行：{2}',
       refreshBtn: '更新',
@@ -1682,8 +1678,7 @@
     ko: O.freeze({
       summary: '저장소 상세 및 무손실 아카이브 작업대',
       oldMainBtn: '14일 초과 기본 대화 포함',
-      oldMainConfirmDesc:
-        '별도의 오프라인 스크립트(archive-old-main, 기본 서브에이전트 스크립트를 덮어쓰지 않음)를 생성합니다. 종료된 서브에이전트와 함께 최근 20개를 제외한 14일 초과 기본 대화를 삭제 없이 이동합니다(배치별 무손실 복원 가능). Antigravity 종료 후 실행하세요.',
+      oldMainConfirmDesc: '별도의 오프라인 스크립트(archive-old-main, 기본 서브에이전트 스크립트를 덮어쓰지 않음)를 생성합니다. 종료된 서브에이전트와 함께 최근 20개를 제외한 14일 초과 기본 대화를 삭제 없이 이동합니다(배치별 무손실 복원 가능). Antigravity 종료 후 실행하세요.',
       oldMainConfirmBtn: '이전 기본 대화 스크립트 생성',
       oldMainReadyTpl: '이전 기본 대화 스크립트 준비됨 ({0}건 / {1}). Antigravity 종료 후 실행: {2}',
       refreshBtn: '새로고침',
@@ -1696,8 +1691,7 @@
     es: O.freeze({
       summary: 'Detalles de almacenamiento y archivo sin pérdida',
       oldMainBtn: 'Incluir chats >14 d',
-      oldMainConfirmDesc:
-        'Genera un script sin conexión independiente (archive-old-main, sin sobrescribir el script predeterminado de subagentes) para mover subagentes finalizados y chats principales de más de 14 días fuera de los 20 más recientes (solo mover, sin borrar y restaurable por lote). Cierra Antigravity antes de ejecutarlo.',
+      oldMainConfirmDesc: 'Genera un script sin conexión independiente (archive-old-main, sin sobrescribir el script predeterminado de subagentes) para mover subagentes finalizados y chats principales de más de 14 días fuera de los 20 más recientes (solo mover, sin borrar y restaurable por lote). Cierra Antigravity antes de ejecutarlo.',
       oldMainConfirmBtn: 'Confirmar script (>14 d)',
       oldMainReadyTpl: 'Script para chats >14 d listo ({0} elem. / {1}). Cierra Antigravity y ejecuta: {2}',
       refreshBtn: 'Actualizar',
@@ -1710,8 +1704,7 @@
     fr: O.freeze({
       summary: 'Détails de stockage et archivage sans perte',
       oldMainBtn: 'Inclure chats >14 j',
-      oldMainConfirmDesc:
-        'Génère un script hors ligne distinct (archive-old-main, sans écraser le script sous-agents par défaut) qui déplace les sous-agents terminés ainsi que les discussions principales de plus de 14 jours hors des 20 plus récentes (déplacement seul, sans suppression, restaurable par lot). Fermez Antigravity avant exécution.',
+      oldMainConfirmDesc: 'Génère un script hors ligne distinct (archive-old-main, sans écraser le script sous-agents par défaut) qui déplace les sous-agents terminés ainsi que les discussions principales de plus de 14 jours hors des 20 plus récentes (déplacement seul, sans suppression, restaurable par lot). Fermez Antigravity avant exécution.',
       oldMainConfirmBtn: 'Confirmer le script (>14 j)',
       oldMainReadyTpl: 'Script chats >14 j prêt ({0} élém. / {1}). Fermez Antigravity puis exécutez : {2}',
       refreshBtn: 'Actualiser',
@@ -1724,8 +1717,7 @@
     de: O.freeze({
       summary: 'Speicherdetails & verlustfreie Archiv-Werkbank',
       oldMainBtn: 'Hauptchats >14 T. einschließen',
-      oldMainConfirmDesc:
-        'Erstellt ein separates Offline-Skript (archive-old-main, überschreibt nicht das Standard-Subagenten-Skript), das beendete Subagenten sowie Hauptchats älter als 14 Tage außerhalb der letzten 20 verschiebt (kein Löschen, stapelweise wiederherstellbar). Vor dem Ausführen Antigravity schließen.',
+      oldMainConfirmDesc: 'Erstellt ein separates Offline-Skript (archive-old-main, überschreibt nicht das Standard-Subagenten-Skript), das beendete Subagenten sowie Hauptchats älter als 14 Tage außerhalb der letzten 20 verschiebt (kein Löschen, stapelweise wiederherstellbar). Vor dem Ausführen Antigravity schließen.',
       oldMainConfirmBtn: 'Skript (>14 T.) erstellen',
       oldMainReadyTpl: 'Archivskript >14 T. bereit ({0} Einträge / {1}). Antigravity schließen & ausführen: {2}',
       refreshBtn: 'Aktualisieren',
@@ -1738,8 +1730,7 @@
     tr: O.freeze({
       summary: 'Depolama Ayrıntıları ve Kayıpsız Arşiv Çalışma Alanı',
       oldMainBtn: '>14 gün eski ana sohbetleri dahil et',
-      oldMainConfirmDesc:
-        'Ayrı bir çevrimdışı betik oluşturur (archive-old-main; varsayılan alt ajan betiğini bozmaz). Biten alt ajanlara ek olarak son 20 dışındaki 14 günden eski ana sohbetleri silmeden taşır (paket bazlı kayıpsız geri yüklenebilir). Çalıştırmadan önce Antigravity’yi kapatın.',
+      oldMainConfirmDesc: 'Ayrı bir çevrimdışı betik oluşturur (archive-old-main; varsayılan alt ajan betiğini bozmaz). Biten alt ajanlara ek olarak son 20 dışındaki 14 günden eski ana sohbetleri silmeden taşır (paket bazlı kayıpsız geri yüklenebilir). Çalıştırmadan önce Antigravity’yi kapatın.',
       oldMainConfirmBtn: 'Eski Ana Sohbet Betiğini Oluştur',
       oldMainReadyTpl: 'Eski ana sohbet arşiv betiği hazır ({0} öğe / {1}). Antigravity’yi kapatıp çalıştırın: {2}',
       refreshBtn: 'Yenile',
@@ -1749,19 +1740,29 @@
       restoreScriptBtn: 'Çevrimdışı Geri Yükleme Betiği',
       restoreScriptReadyTpl: 'Geri yükleme betiği hazır ({0}). Antigravity’yi kapatıp çalıştırın: {1}',
     }),
+    'pt-BR': O.freeze({
+      summary: 'Detalhes de Armazenamento e Arquivo Sem Perdas',
+      oldMainBtn: 'Incluir conversas principais >14d',
+      oldMainConfirmDesc: 'Gera um script offline separado (archive-old-main). Move conversas principais >14d fora das 20 recentes sem apagar nada (restaurável por lote). Feche o Antigravity antes de executar.',
+      oldMainConfirmBtn: 'Gerar Script de Conversas Antigas',
+      oldMainReadyTpl: 'Script pronto ({0} itens / {1}). Feche o Antigravity e execute: {2}',
+      refreshBtn: 'Atualizar',
+      loading: 'Verificando detalhes de armazenamento…',
+      batchSelectLabel: 'Lote de restauração:',
+      restoreSelectedDescTpl: 'Fecha o Antigravity, restaura o lote ({0}) sem perdas e reabre.',
+      restoreScriptBtn: 'Script de Restauração Offline',
+      restoreScriptReadyTpl: 'Script pronto ({0}). Feche o Antigravity e execute: {1}',
+    }),
   });
 
   const getStorageWbUi = (lang) => {
     const s = String(lang || '').trim().toLowerCase().replace(/_/g, '-');
-    if (s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s.startsWith('zh-hant')) return STORAGE_WB_UI['zh-TW'];
-    if (s === 'zh' || s === 'zh-cn' || s === 'zh-sg' || s.startsWith('zh-hans') || s === 'yue' || s.startsWith('yue-')) return STORAGE_WB_UI['zh-CN'];
-    if (s === 'ja' || s.startsWith('ja-')) return STORAGE_WB_UI.ja;
-    if (s === 'ko' || s.startsWith('ko-')) return STORAGE_WB_UI.ko;
-    if (s === 'es' || s.startsWith('es-')) return STORAGE_WB_UI.es;
-    if (s === 'fr' || s.startsWith('fr-')) return STORAGE_WB_UI.fr;
-    if (s === 'de' || s.startsWith('de-')) return STORAGE_WB_UI.de;
-    if (s === 'tr' || s.startsWith('tr-') || s === 'turkish' || s === 'türkçe' || s === 'turkce') return STORAGE_WB_UI.tr;
-    return STORAGE_WB_UI.en;
+    if (/^zh-(?:tw|hk|mo|hant)/.test(s)) return STORAGE_WB_UI['zh-TW'];
+    if (/^(?:zh|yue)(?:$|-)/.test(s)) return STORAGE_WB_UI['zh-CN'];
+    if (/^tr(?:$|-)|^turkish|^türkçe|^turkce/.test(s)) return STORAGE_WB_UI.tr;
+    if (/^pt(?:$|-)|^portugu/.test(s)) return STORAGE_WB_UI['pt-BR'];
+    const m = s.match(/^(ja|ko|es|fr|de)(?:$|-)/);
+    return (m && STORAGE_WB_UI[m[1]]) || STORAGE_WB_UI.en;
   };
 
   let pendingCfgToast = null;
@@ -2445,6 +2446,7 @@
               { id: 'fr', label: 'Français' },
               { id: 'de', label: 'Deutsch' },
               { id: 'tr', label: 'Türkçe' },
+              { id: 'pt-BR', label: 'Português (Brasil)' },
             ]
           ).map((o) => [o.id, o.label]);
 

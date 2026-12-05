@@ -1,5 +1,6 @@
 // Obsidian Prism — Omni Streaming Workbench Frontend (workbench-page.mjs)
 import { WORKBENCH_I18N_TR } from './workbench-i18n-tr.mjs';
+import { WORKBENCH_I18N_PT_BR } from './workbench-i18n-pt-br.mjs';
 
 const EXT_KIND_MAP = Object.freeze({
   mp4: 'video', webm: 'video', mov: 'video', m4v: 'video', mkv: 'video', ogv: 'video', avi: 'video',
@@ -228,7 +229,7 @@ export const WORKBENCH_I18N = {
   waitingMermaid: ['等待传入图表数据…', '等待傳入圖表資料…', 'Waiting for diagram payload…', '図表データを待機中…', '다이어그램 데이터 대기 중…', 'Esperando datos del diagrama…', 'En attente du diagramme…', 'Warte auf Diagrammdaten…'],
   sandboxIsolated: ['沙盒隔离', '沙盒隔離', 'Sandbox Isolated', 'サンドボックス隔離', '샌드박스 격리', 'Aislado en sandbox', 'Isolé en sandbox', 'Sandbox-isoliert'],
 };
-for (const [k, v] of Object.entries(WORKBENCH_I18N_TR)) { if (WORKBENCH_I18N[k]) WORKBENCH_I18N[k].push(v); }
+for (const extra of [WORKBENCH_I18N_TR, WORKBENCH_I18N_PT_BR]) for (const [k, v] of Object.entries(extra)) if (WORKBENCH_I18N[k]) WORKBENCH_I18N[k].push(v);
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -513,13 +514,14 @@ html, body {
 `;
 
 function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
-  const LANG_IDX = { 'zh-CN': 0, 'zh-TW': 1, en: 2, ja: 3, ko: 4, es: 5, fr: 6, de: 7, tr: 8 };
+  const LANG_IDX = { 'zh-CN': 0, 'zh-TW': 1, en: 2, ja: 3, ko: 4, es: 5, fr: 6, de: 7, tr: 8, 'pt-BR': 9 };
   const normalizeLang = (raw) => {
     const s = String(raw || '').trim();
     const lo = s.toLowerCase();
     if (lo === 'yue' || lo.startsWith('yue-') || lo === 'zh-yue' || lo.includes('cantonese')) return 'zh-CN';
     if (lo === 'zh-hk' || lo === 'zh-mo' || lo === 'zh-tw' || lo.startsWith('zh-hant')) return 'zh-TW';
-    if (lo === 'tr' || lo.startsWith('tr-') || lo === 'turkish' || lo === 'türkçe') return 'tr';
+    if (/^tr(?:$|-)|^turkish|^türkçe/.test(lo)) return 'tr';
+    if (/^pt(?:$|-)|^portugu/.test(lo)) return 'pt-BR';
     return Object.prototype.hasOwnProperty.call(LANG_IDX, s) ? s : 'zh-CN';
   };
   const urlQs = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
@@ -2780,15 +2782,11 @@ export function renderWorkbenchHtml(ctx = {}) {
   const rawLang = String(ctx.lang || ctx.language || 'zh-CN').trim();
   const rawLangLow = rawLang.toLowerCase();
   const lang =
-    rawLangLow === 'yue' || rawLangLow.startsWith('yue-') || rawLangLow === 'zh-yue' || rawLangLow.includes('cantonese')
-      ? 'zh-CN'
-      : rawLangLow === 'zh-hk' || rawLangLow === 'zh-mo' || rawLangLow === 'zh-tw' || rawLangLow.startsWith('zh-hant')
-      ? 'zh-TW'
-      : rawLangLow === 'tr' || rawLangLow.startsWith('tr-') || rawLangLow === 'turkish' || rawLangLow === 'türkçe'
-      ? 'tr'
-      : ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'].includes(rawLang)
-      ? rawLang
-      : 'zh-CN';
+    /^(?:yue|zh-yue)(?:$|-)|cantonese/.test(rawLangLow) ? 'zh-CN'
+      : /^(?:zh-(?:hk|mo|tw|hant))/.test(rawLangLow) ? 'zh-TW'
+      : /^tr(?:$|-)|^turkish|^türkçe/.test(rawLangLow) ? 'tr'
+      : /^pt(?:$|-)|^portugu/.test(rawLangLow) ? 'pt-BR'
+      : ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'pt-BR'].includes(rawLang) ? rawLang : 'zh-CN';
   const fileName = String(ctx.name ?? ctx.fileName ?? (extractFileName(filePath) || (resolvedKind === 'mermaid' ? 'Mermaid Diagram' : 'Workbench')));
 
   const explicitKind = rawKind && rawKind !== 'auto' && SUPPORTED_KINDS.has(rawKind) ? rawKind : '';

@@ -126,6 +126,18 @@
       'Perde Arala', 'Eseri görmek için imleci sağda bekletin', 'Odak Perdesi', 'Yazarken perdeyi hafifçe koyulaştırır',
       'Ana Plaka', 'Ana sayfada eser kartı ve palet gösterir', 'Eser rengi',
     ],
+    'pt-BR': [
+      'Barra Óptica', 'Óptica', 'Alternar papel de parede', 'Ativado', 'Desativado',
+      'Auto', 'Editorial', 'Foco', 'Imersivo',
+      'Segure para ver o original', 'Painel', 'Abrir painel de papel de parede do Prism Dock', 'Clique no ícone do Obsidian Prism no canto superior direito (ou Alt+Shift+P) para ajustes de papel de parede',
+      'Restaurar curadoria automática', 'Visual de curadoria automática restaurado',
+      'Sala Escura', 'Recolher para cápsula', 'Expandir barra óptica', 'Ocultar barra',
+      'Fusão', 'Ilha', 'Moldura',
+      'Profundidade', 'Camada de profundidade sobre o cartão inicial',
+      'Tom da Arte', 'Adapta os botões à arte', 'Luz de Vídeo', 'Ilumina as bordas conforme o vídeo muda',
+      'Espiar Arte', 'Passe o mouse à direita para revelar a arte', 'Véu de Foco', 'Escurece suavemente o véu ao digitar',
+      'Cartão Inicial', 'Mostra cartão da arte e paleta na tela inicial', 'Cor da arte',
+    ],
   };
 
   const HUD_I18N = Object.fromEntries(
@@ -148,6 +160,7 @@
     if (/^fr\b/.test(s)) return 'fr';
     if (/^de\b/.test(s)) return 'de';
     if (/^tr\b/.test(s) || s === 'turkish' || s === 'türkçe') return 'tr';
+    if (/^pt\b/.test(s) || s === 'portuguese' || s === 'português' || s === 'portugues') return 'pt-BR';
     if (/^en\b/.test(s)) return 'en';
     return '';
   }

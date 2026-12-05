@@ -116,9 +116,9 @@ test('host-settings-bridge.cjs 满足 <= 320 行、0 :has(、0 innerHTML、0 禁
   assert.equal(typeof sandbox.__agPrismHostSettingsBridge.openNativeSettings, 'function');
 
   const spec = bridge.HOST_SETTINGS_BRIDGE_SPEC;
-  const expectedLocales = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
+  const expectedLocales = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'pt-BR'];
   assert.deepEqual([...spec.locales], expectedLocales);
-  const nonCjk = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr']);
+  const nonCjk = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr', 'pt-BR']);
   const cjkRe = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   for (const group of [spec.showThinking.labelKeywords, spec.openNativeSettings.labelKeywords]) {
     for (const loc of expectedLocales) {
@@ -242,6 +242,19 @@ test('openNativeSettings 匹配选择器/图标/9 语关键词触发器及缺失
   assert.equal(trRes.ok, true);
   assert.equal(trRes.method, 'semantic-label');
   assert.equal(trOpened, 1);
+
+  // 3) 巴西葡萄牙语语义标签触发器（跳过非精确匹配如 Privacy Settings）
+  const ptDoc = createMockDoc();
+  let ptOpened = 0;
+  const ptUnrelated = ptDoc.createElement('button');
+  ptUnrelated.textContent = 'Privacy Settings';
+  const ptBtn = ptDoc.createElement('button');
+  ptBtn.textContent = 'Abrir Configurações';
+  ptBtn._onClick = () => { ptOpened += 1; };
+  const ptRes = bridge.openNativeSettings(ptDoc);
+  assert.equal(ptRes.ok, true);
+  assert.equal(ptRes.method, 'semantic-label');
+  assert.equal(ptOpened, 1);
 });
 
 test('probe-host-compat.mjs 集成 settingsBridge 建议项且不破坏 brokenCritical=0 与 CLI 契约', () => {

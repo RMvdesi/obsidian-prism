@@ -123,6 +123,7 @@
     fr: { eyeUser: ['Bonjour, {user}', 'Bon retour, {user}'], eyeAnon: ['Bonjour', 'Bon retour', 'Prêt quand vous l’êtes'], heads: ['Par où commençons-nous ?', 'Comment puis-je vous aider aujourd’hui ?', 'Que souhaitez-vous explorer ?'] },
     de: { eyeUser: ['Hallo, {user}', 'Willkommen zurück, {user}'], eyeAnon: ['Hallo', 'Willkommen zurück', 'Bereit, wann immer du bist'], heads: ['Womit sollen wir anfangen?', 'Wie kann ich dir heute helfen?', 'Was möchtest du erkunden?'] },
     tr: { eyeUser: ['Merhaba, {user}', 'Tekrar hoş geldin, {user}'], eyeAnon: ['Merhaba', 'Tekrar hoş geldin', 'Hazır olduğunda başla'], heads: ['Nereden başlayalım?', 'Bugün sana nasıl yardımcı olabilirim?', 'Neyi keşfetmek istersin?'] },
+    'pt-BR': { eyeUser: ['Olá, {user}', 'Que bom ver você de volta, {user}'], eyeAnon: ['Olá', 'Bem-vindo de volta', 'Quando estiver pronto, comece'], heads: ['Por onde começamos?', 'Como posso ajudar você hoje?', 'O que você gostaria de explorar?'] },
   };
 
   // M3 Expressive styles
@@ -491,6 +492,7 @@
     if (s.startsWith('fr')) return 'fr';
     if (s.startsWith('de')) return 'de';
     if (s.startsWith('tr') || s === 'turkish' || s === 'türkçe') return 'tr';
+    if (s === 'pt' || s.startsWith('pt-') || s === 'portuguese' || s === 'português' || s === 'portugues') return 'pt-BR';
     if (s.startsWith('en')) return 'en';
     return 'zh-CN';
   }

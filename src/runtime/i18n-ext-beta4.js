@@ -12,10 +12,10 @@
 })(typeof globalThis !== 'undefined' ? globalThis : window, function () {
   'use strict';
 
-  const LOCALES = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']);
+  const LOCALES = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'pt-BR']);
   const LOCALE_INDEX = Object.freeze(Object.fromEntries(LOCALES.map((l, i) => [l, i])));
 
-  // 列序严格对齐 LOCALES：[zh-CN, zh-TW, en, ja, ko, es, fr, de, tr]
+  // 列序严格对齐 LOCALES：[zh-CN, zh-TW, en, ja, ko, es, fr, de, tr, pt-BR]
   const TABLE = Object.freeze({
     setPerformanceModeTitle: [
       '性能模式',
@@ -27,6 +27,7 @@
       'Mode de performance',
       'Leistungsmodus',
       'Performans Modu',
+      'Modo de Desempenho',
     ],
     setPerformanceModeDesc: [
       '无损调节运行期帧率上限、渲染分辨率与瞬态模糊，不改写您的动效、波纹或宠物设置，随时切回原样恢复。',
@@ -38,6 +39,7 @@
       'Ajuste sans perte la limite de FPS, le DPR et le flou intense sans modifier vos réglages d’animation, d’onde ou de mascotte.',
       'Begrenzt FPS, DPR und starken Weichzeichner verlustfrei zur Laufzeit, ohne Animations-, Wellen- oder Maskottchen-Einstellungen zu überschreiben.',
       'Hareket, dalga veya maskot ayarlarınızı değiştirmeden çalışma zamanı FPS sınırını, DPR ve yoğun bulanıklığı kayıpsız ayarlar; istediğiniz zaman geri dönebilirsiniz.',
+      'Limita FPS, DPR e desfoque pesado em tempo de execução sem alterar suas configurações de animação, ondas ou mascotes; volte quando quiser.',
     ],
     optPerfPerformance: [
       '极速省电',
@@ -49,6 +51,7 @@
       'Performance',
       'Leistung',
       'Performans',
+      'Desempenho',
     ],
     optPerfBalanced: [
       '均衡',
@@ -60,6 +63,7 @@
       'Équilibré',
       'Ausgewogen',
       'Dengeli',
+      'Equilibrado',
     ],
     optPerfQuality: [
       '全效',
@@ -71,6 +75,7 @@
       'Qualité',
       'Qualität',
       'Kalite',
+      'Qualidade',
     ],
     setIgnoreReducedMotionTitle: [
       '忽略系统减弱动效',
@@ -82,6 +87,7 @@
       'Ignorer la réduction des animations système',
       'Systemeinstellung für reduzierte Bewegung ignorieren',
       'Sistem Azaltılmış Hareketini Yoksay',
+      'Ignorar Redução de Movimento do Sistema',
     ],
     setIgnoreReducedMotionDesc: [
       '关闭 Windows/macOS 系统动画时，仍允许 Prism 按所选动效档位播放；「动效关闭」仍完全禁用全部动效。',
@@ -93,6 +99,7 @@
       'Autorise les animations Prism selon le niveau choisi même lorsque les animations système sont désactivées. Le niveau « Désactivé » coupe toujours toute animation.',
       'Erlaubt Prism-Animationen gemäß gewählter Animationsstufe, auch wenn OS-Animationen deaktiviert sind. Die Stufe „Aus“ deaktiviert Animationen weiterhin vollständig.',
       'İşletim sistemi animasyonları kapalı olsa bile Prism animasyonlarının seçilen hareket düzeyinde oynatılmasına izin verir. "Kapalı" düzeyi her zaman tüm animasyonları devre dışı bırakır.',
+      'Permite reproduzir as animações do Prism no nível escolhido mesmo com animações do sistema desativadas. O nível "Desativado" sempre desliga todas as animações.',
     ],
     setChatFontTitle: [
       '会话正文字体',
@@ -104,6 +111,7 @@
       'Police du texte du chat',
       'Chat-Textschriftart',
       'Sohbet Metni Yazı Tipi',
+      'Fonte do Texto do Chat',
     ],
     setChatFontDesc: [
       '自定义会话消息正文与输入框字体，不干扰代码等宽字体与界面图标，缺失字形自动回退系统字体。',
@@ -115,6 +123,7 @@
       'Personnalise la police des messages et de la saisie sans altérer le code ni les icônes. Les glyphes manquants basculent automatiquement.',
       'Passt die Schriftart für Chat-Nachrichten und Eingabefeld an, ohne Codeblöcke oder Symbole zu verändern. Fehlende Glyphen nutzen automatischen Fallback.',
       'Eş aralıklı kod bloklarını veya arayüz simgelerini etkilemeden sohbet metni ve giriş kutusu yazı tipini özelleştirir. Eksik glifler otomatik olarak sistem yazı tipine döner.',
+      'Personaliza a fonte do texto das mensagens e da caixa de entrada sem afetar blocos de código ou ícones. Glifos ausentes usam fallback automático.',
     ],
     optChatFontDefault: [
       '宿主默认',
@@ -126,6 +135,7 @@
       'Par défaut',
       'Standard',
       'Ana Varsayılan',
+      'Padrão do App',
     ],
     optChatFontSystemSans: [
       '系统无衬线',
@@ -137,6 +147,7 @@
       'Sans système',
       'System-Sans',
       'Sistem Sans',
+      'Sans do Sistema',
     ],
     optChatFontNotoSans: [
       '思源黑体 (Noto Sans)',
@@ -148,8 +159,10 @@
       'Noto Sans',
       'Noto Sans',
       'Noto Sans',
+      'Noto Sans',
     ],
     optChatFontInter: [
+      'Inter',
       'Inter',
       'Inter',
       'Inter',
@@ -170,6 +183,7 @@
       'HarmonyOS Sans',
       'HarmonyOS Sans',
       'HarmonyOS Sans',
+      'HarmonyOS Sans',
     ],
     optFontCustom: [
       '自定义',
@@ -181,6 +195,7 @@
       'Personnalisée',
       'Benutzerdefiniert',
       'Özel',
+      'Personalizada',
     ],
     chatFontCustomPlaceholder: [
       '输入字体名称，多个以逗号分隔（如 LXGW WenKai, PingFang SC）',
@@ -192,6 +207,7 @@
       'Noms de polices séparés par des virgules (ex. Inter, Segoe UI)',
       'Schriftartnamen, kommagetrennt (z. B. Inter, Segoe UI)',
       'Virgülle ayrılmış yazı tipi adları (örn. Inter, Segoe UI)',
+      'Nomes de fontes separados por vírgula (ex.: Inter, Segoe UI)',
     ],
     codeFontCustomPlaceholder: [
       '输入等宽字体名，逗号分隔（如 Maple Mono, Fira Code）',
@@ -203,6 +219,7 @@
       'Polices à chasse fixe séparées par des virgules (ex. Maple Mono, Fira Code)',
       'Monospace-Schriftarten, kommagetrennt (z. B. Maple Mono, Fira Code)',
       'Virgülle ayrılmış eş aralıklı yazı tipleri (örn. Maple Mono, Fira Code)',
+      'Fontes monoespaçadas separadas por vírgula (ex.: Maple Mono, Fira Code)',
     ],
     btnLoadLocalFonts: [
       '读取本机字体',
@@ -214,6 +231,7 @@
       'Charger les polices locales',
       'Lokale Schriften laden',
       'Yerel Yazı Tiplerini Yükle',
+      'Carregar Fontes Locais',
     ],
     btnResetFontDefault: [
       '恢复默认',
@@ -225,6 +243,7 @@
       'Réinitialiser',
       'Zurücksetzen',
       'Varsayılana Sıfırla',
+      'Restaurar Padrão',
     ],
     fontLocalLoading: [
       '正在读取本机字体…',
@@ -236,6 +255,7 @@
       'Chargement des polices locales...',
       'Lokale Schriften werden geladen...',
       'Yerel yazı tipleri yükleniyor...',
+      'Carregando fontes locais...',
     ],
     fontLocalLoaded: [
       '已加载 {n} 个本机字体，可在输入框下拉选择',
@@ -247,6 +267,7 @@
       '{n} polices locales chargées pour la saisie',
       '{n} lokale Schriftarten für die Auswahl geladen',
       'Otomatik tamamlama için {n} yerel yazı tipi yüklendi',
+      '{n} fontes locais carregadas para autocompletar',
     ],
     fontLocalUnsupported: [
       '当前宿主不支持读取本机字体，请直接手动输入字体名称',
@@ -258,6 +279,7 @@
       'La détection des polices locales est indisponible ; saisissez le nom manuellement',
       'Lokale Schrifterkennung ist nicht verfügbar; bitte Namen manuell eingeben',
       'Bu ortamda yerel yazı tipi listeleme kullanılamıyor; yazı tipi adlarını el ile girin',
+      'A listagem de fontes locais não está disponível aqui; digite os nomes manualmente',
     ],
     fontLocalDenied: [
       '未授权访问本机字体，已回退为手动输入',
@@ -269,6 +291,7 @@
       'Autorisation refusée ; vous pouvez toujours saisir les polices manuellement',
       'Schriftzugriff verweigert; manuelle Eingabe bleibt weiterhin möglich',
       'Yazı tipi izni reddedildi; yazı tipi adlarını el ile girmeye devam edebilirsiniz',
+      'Permissão de fontes negada; você ainda pode digitar os nomes manualmente',
     ],
     fontSanitizedNotice: [
       '已自动过滤不安全字符，仅保留有效字体名',
@@ -280,6 +303,7 @@
       'Les caractères non sûrs ont été filtrés ; seuls les noms valides sont appliqués',
       'Unsichere Zeichen wurden entfernt; nur gültige Schriftartnamen werden angewendet',
       'Güvenli olmayan karakterler temizlendi; yalnızca geçerli yazı tipi adları uygulandı',
+      'Caracteres inseguros foram removidos; apenas nomes de fontes válidos são aplicados',
     ],
     setTelemetryQuotaModeTitle: [
       '底栏配额显示',
@@ -291,6 +315,7 @@
       'Affichage du quota',
       'Kontingent-Anzeige',
       'Alt Çubuk Kota Görünümü',
+      'Exibição de Cota no Rodapé',
     ],
     setTelemetryQuotaModeDesc: [
       '控制输入框底部栏配额槽位：紧凑单槽仅显示更吃紧的窗口（5h 或周），悬停或点击即可查看全部详情；双槽模式在宽度充裕时同时显示 5h 与周。',
@@ -302,6 +327,7 @@
       'Contrôle l’affichage du quota en bas : Compact n’affiche que la fenêtre la plus tendue (5h ou Hebdo) avec détails au survol/clic ; Les deux affiche 5h et Hebdo côte à côte si la largeur suffit.',
       'Steuert Kontingent-Anzeigen in der Fußleiste: Kompakt zeigt nur das knappere Fenster (5h oder Woche) mit Details bei Hover/Klick; Beide zeigt 5h und Woche bei genug Breite nebeneinander.',
       'Alt çubuktaki kota yuvalarını denetler: Kompakt yalnızca daha sıkışık pencereyi (5s veya Haftalık) gösterir ve üzerine gelince/tıklayınca tüm ayrıntıları açar; İkisi birden yer varsa 5s ve Haftalık değerlerini yan yana gösterir.',
+      'Controla os indicadores de cota no rodapé: Compacto mostra apenas a janela mais apertada (5 h ou Semanal) com detalhes ao passar/clicar; Ambos exibe 5 h e Semanal lado a lado quando houver espaço.',
     ],
     optQuotaCompact: [
       '紧凑单槽',
@@ -313,6 +339,7 @@
       'Compact',
       'Kompakt',
       'Kompakt',
+      'Compacto',
     ],
     optQuotaBoth: [
       '5h + 周双槽',
@@ -324,6 +351,7 @@
       'Les deux (5h + Heb)',
       'Beide (5h + W)',
       'İkisi (5s + Hf)',
+      'Ambos (5h + Sem)',
     ],
     setHomeGlowTitle: [
       '首页底部光晕',
@@ -335,6 +363,7 @@
       'Lueur d’horizon d’accueil',
       'Startseiten-Horizontglühen',
       'Ana Sayfa Alt Parıltısı',
+      'Brilho do Horizonte Inicial',
     ],
     setHomeGlowDesc: [
       '首页底部的柔和棱镜地平线光晕，可独立于字符点阵波纹单独开启。',
@@ -346,6 +375,7 @@
       'Douce lueur prismatique en bas de l’écran d’accueil ; fonctionne indépendamment de l’onde matricielle.',
       'Sanftes prismatisches Horizontglühen am unteren Rand der Startseite; unabhängig von der Matrixwelle nutzbar.',
       'Ana ekranın altındaki yumuşak prizmatik ufuk parıltısı; karakter matrisi dalgasından bağımsız çalışır.',
+      'Brilho prismático suave na base da tela inicial; funciona independentemente da onda matricial de caracteres.',
     ],
     setProjectPartitionsLabel: [
       '项目分区',
@@ -357,6 +387,7 @@
       'Sections de projets',
       'Projektbereiche',
       'Proje Bölümleri',
+      'Partições de Projetos',
     ],
     setProjectPartitionsDesc: [
       '在项目菜单中支持归类到自定义分区，并在侧边栏与 Projects 同级展开三级目录。',
@@ -368,6 +399,7 @@
       'Regroupe les projets dans des sections personnalisées aux côtés de Projects sur 3 niveaux.',
       'Gruppiert Projekte in eigene Seitenleisten-Bereiche auf Ebene von Projects (3 Ebenen).',
       'Projeleri kenar çubuğunda Projects ile aynı düzeyde 3 katmanlı özel bölümlerde gruplar.',
+      'Agrupa projetos em partições personalizadas na barra lateral ao lado de Projects com visualização em 3 níveis.',
     ],
     setPeriodicPickerDesc: [
       '长按底部模型选择器开启标准元素周期表（默认），可选高占用 3D 机械键盘；短按仍开原生列表。',
@@ -379,6 +411,7 @@
       'Appuyez longuement sur le sélecteur de modèles en bas pour le tableau périodique standard (par défaut) ou le clavier mécanique 3D à charge élevée ; un clic court ouvre la liste native.',
       'Die Modellauswahl unten gedrückt halten für die Standard-Periodentafel (Vorgabe) oder die optionale 3D-Tastatur mit hoher Last; ein kurzer Klick öffnet die native Liste.',
       'Standart periyodik tablo (varsayılan) veya isteğe bağlı yüksek yüklü 3D mekanik klavye için alttaki model seçiciye uzun basın; kısa tıklama yerleşik listeyi açar.',
+      'Segure o seletor de modelo inferior para abrir a tabela periódica padrão ou o teclado mecânico 3D opcional; clique rápido abre a lista nativa.',
     ],
     optPeriodicOff: [
       '关闭',
@@ -390,6 +423,7 @@
       'Désactivé',
       'Aus',
       'Kapalı',
+      'Desativado',
     ],
     optPeriodicStandard: [
       '标准（默认）',
@@ -401,6 +435,7 @@
       'Standard (par défaut)',
       'Standard (Vorgabe)',
       'Standart (Varsayılan)',
+      'Padrão',
     ],
     optPeriodic3d: [
       '3D 键盘（高占用）',
@@ -412,6 +447,7 @@
       'Clavier 3D (charge élevée)',
       '3D-Tastatur (hohe Last)',
       '3D Klavye (Yüksek Yük)',
+      'Teclado 3D (Alta Carga)',
     ],
   });
 
@@ -426,6 +462,7 @@
     if (raw === 'fr' || raw.startsWith('fr-')) return 'fr';
     if (raw === 'de' || raw.startsWith('de-')) return 'de';
     if (raw === 'tr' || raw.startsWith('tr-') || raw === 'turkish' || raw === 'türkçe' || raw === 'turkce') return 'tr';
+    if (raw === 'pt' || raw.startsWith('pt-') || raw === 'portuguese' || raw === 'português' || raw === 'portugues') return 'pt-BR';
     return 'en';
   }
 

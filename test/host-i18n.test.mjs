@@ -906,12 +906,17 @@ test('Channel 4 isolation: main bundle < 690 KiB without dict, shouldEnableHostI
   }
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'zh-CN' }), true);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'tr' }), true);
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'pt-BR' }), true);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'zh-CN' }), true);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'tr' }), true);
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'pt-BR' }), true);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'tr-TR'), true);
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'pt-BR'), true);
   assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ language: 'tr' })), 'tr.json');
+  assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ language: 'pt-BR' })), 'pt-BR.json');
   assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ language: 'zh-CN' })), 'zh-CN.json');
   assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ language: 'auto' }, 'tr-TR')), 'tr.json');
+  assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ language: 'auto' }, 'pt-BR')), 'pt-BR.json');
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'en' }), false);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'zh-TW' }), false);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'zh-CN'), true);
@@ -920,6 +925,8 @@ test('Channel 4 isolation: main bundle < 690 KiB without dict, shouldEnableHostI
   assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ hostLocalization: 'on', language: 'auto' }, 'en-US')), 'zh-CN.json');
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'auto' }, 'tr-TR'), true);
   assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ hostLocalization: 'on', language: 'auto' }, 'tr-TR')), 'tr.json');
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'auto' }, 'pt-BR'), true);
+  assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ hostLocalization: 'on', language: 'auto' }, 'pt-BR')), 'pt-BR.json');
 
   const offExpr = cdp.buildHostI18nExpression({ hostLocalization: 'off', language: 'zh-CN' });
   assert.ok(Buffer.byteLength(offExpr, 'utf8') > 100000, 'off mode must mount Channel 4 for reverse English restore');
@@ -984,6 +991,34 @@ test('Channel 4 isolation: main bundle < 690 KiB without dict, shouldEnableHostI
   vm.runInNewContext(cdp.HOST_I18N_REMOVE_EXPRESSION, trSandbox);
   assert.equal(trBtn.textContent, 'Settings');
   assert.equal(trEnv.doc.documentElement.getAttribute('lang'), 'en');
+
+  // Brazilian Portuguese (pt-BR) Channel 4 expression compiles under budget, translates DOM in isolated VM, sets html lang="pt-BR", and restores cleanly
+  const ptExpr = cdp.buildHostI18nExpression({ hostLocalization: 'auto', language: 'pt-BR' }, { noDiskCache: true });
+  assert.ok(Buffer.byteLength(ptExpr, 'utf8') > 100000 && Buffer.byteLength(ptExpr, 'utf8') <= 573440);
+  assert.ok(ptExpr.includes('locale: "pt-BR"'));
+  assert.doesNotThrow(() => new vm.Script(ptExpr));
+  const ptEnv = createTestEnv();
+  ptEnv.doc.documentElement.setAttribute('lang', 'en');
+  const ptBtn = ptEnv.makeEl('button', { text: 'Settings' });
+  ptEnv.doc.body.append(ptBtn);
+  const ptSandbox = {
+    window: ptEnv.win,
+    globalThis: ptEnv.win,
+    document: ptEnv.doc,
+    MutationObserver: ptEnv.win.MutationObserver,
+    setTimeout: ptEnv.setTimeoutFn,
+    clearTimeout: ptEnv.clearTimeoutFn,
+  };
+  ptEnv.win.window = ptEnv.win;
+  ptEnv.win.globalThis = ptEnv.win;
+  const ptRes = vm.runInNewContext(ptExpr, ptSandbox);
+  assert.equal(ptRes.ok, true);
+  assert.equal(ptRes.status, 'active');
+  assert.equal(ptBtn.textContent, 'Configurações');
+  assert.equal(ptEnv.doc.documentElement.getAttribute('lang'), 'pt-BR');
+  vm.runInNewContext(cdp.HOST_I18N_REMOVE_EXPRESSION, ptSandbox);
+  assert.equal(ptBtn.textContent, 'Settings');
+  assert.equal(ptEnv.doc.documentElement.getAttribute('lang'), 'en');
 });
 
 test('settings-panel renders hostLocalization 3-state control and displays yielded hint when data-ag-prism-host-i18n="yielded"', () => {
@@ -3211,14 +3246,16 @@ test('content-visibility: auto offscreen reveal (domBus.isSkipped + contentvisib
   bus.destroy(env.doc, env.win);
   assert.equal(env.docListeners.get('contentvisibilityautostatechange:true')?.size || 0, 0, 'domBus destroy() detaches remaining capture listener');
 
-  // Verify vendor/host-i18n/tr.json has 0 CJK characters in all translated outputs
-  const trDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'tr.json'), 'utf8'));
+  // Verify vendor/host-i18n/tr.json and pt-BR.json have 0 CJK characters in all translated outputs
   const cjkRe = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  for (const [k, v] of Object.entries(trDict.exact || {})) {
-    assert.equal(cjkRe.test(String(v)), false, `tr.json exact value must contain 0 CJK: ${k} => ${v}`);
-  }
-  for (const p of trDict.patterns || []) {
-    assert.equal(cjkRe.test(String(p.replacement)), false, `tr.json pattern replacement must contain 0 CJK: ${p.regex} => ${p.replacement}`);
+  for (const dictFile of ['tr.json', 'pt-BR.json']) {
+    const locDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', dictFile), 'utf8'));
+    for (const [k, v] of Object.entries(locDict.exact || {})) {
+      assert.equal(cjkRe.test(String(v)), false, `${dictFile} exact value must contain 0 CJK: ${k} => ${v}`);
+    }
+    for (const p of locDict.patterns || []) {
+      assert.equal(cjkRe.test(String(p.replacement)), false, `${dictFile} pattern replacement must contain 0 CJK: ${p.regex} => ${p.replacement}`);
+    }
   }
 });
 
@@ -4420,6 +4457,72 @@ test('Turkish (tr.json) model panel, tooltips, usage & launcher translations wor
       assert.equal(searchInput.getAttribute('placeholder'), 'Ara veya bir URL girin');
       assert.equal(searchInput.getAttribute('value'), 'Settings');
       assert.equal(webBtn.textContent, 'Google\'da "ssd" ara');
+    } finally {
+      inst.destroy();
+    }
+  }
+});
+
+test('Brazilian Portuguese (pt-BR.json) parity, model panel, tooltips, usage & launcher translations work with 0 CJK leakage', () => {
+  const trDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'tr.json'), 'utf8'));
+  const ptDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'pt-BR.json'), 'utf8'));
+  const cjkRe = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+  const bannedRe = /八方旅人|octopath/i;
+
+  assert.equal(ptDict.locale, 'pt-BR');
+  const ptExactKeys = new Set(Object.keys(ptDict.exact || {}));
+  for (const k of Object.keys(trDict.exact || {})) {
+    assert.equal(ptExactKeys.has(k), true, `pt-BR.json missing exact key from tr.json: ${k}`);
+  }
+  assert.equal(ptDict.exact['Network secrets'], 'Segredos de rede');
+  assert.equal(ptDict.exact['Environment variables'], 'Variáveis de ambiente');
+  assert.equal(ptDict.exact['Configure in chat'], 'Configurar no chat');
+  assert.equal(ptDict.exact['No automations yet'], 'Nenhuma automação ainda');
+  assert.equal((ptDict.patterns || []).length, (trDict.patterns || []).length);
+  for (let i = 0; i < trDict.patterns.length; i++) {
+    assert.equal(ptDict.patterns[i].regex, trDict.patterns[i].regex, `pt-BR.json pattern[${i}] regex mismatch`);
+    assert.doesNotThrow(() => new RegExp(ptDict.patterns[i].regex));
+    assert.equal(cjkRe.test(ptDict.patterns[i].replacement), false);
+    assert.equal(bannedRe.test(ptDict.patterns[i].replacement), false);
+  }
+
+  const ptEngine = runtime.createHostI18nEngine(ptDict);
+  assert.equal(ptEngine.translate('Hide snow'), 'Ocultar neve');
+  assert.equal(ptEngine.translate('Hide Seasonal Touches'), 'Ocultar toques sazonais');
+  assert.equal(ptEngine.translate('Scroll turns up'), 'Rolar turnos para cima');
+  assert.equal(ptEngine.translate('Scroll turns down'), 'Rolar turnos para baixo');
+  assert.equal(ptEngine.translate('Pinned Actions'), 'Ações fixadas');
+  assert.equal(ptEngine.translate('Open in External Browser'), 'Abrir no navegador externo');
+
+  // Verify both explicit locale:'pt-BR' and dict-only ptDict never leak Chinese "新" on scoped New badge
+  for (const explicitLocale of ['pt-BR', undefined]) {
+    const env = createTestEnv(1000);
+    const panel = env.makeEl('div', { className: 'ces-ag-panel-enhanced', attrs: { 'data-testid': 'model-selector-panel' } });
+    const newBadge = env.makeEl('span', { text: 'New' });
+    const leavingBadge = env.makeEl('span', { text: 'Leaving Soon' });
+    const noticeBadge = env.makeEl('span', { text: 'Notice' });
+    const viewUsageBtn = env.makeEl('button', { text: 'View Usage' });
+    const modelName = env.makeEl('span', { text: 'Gemini 4 Argon' });
+    const effortTag = env.makeEl('span', { text: 'Medium' });
+    const searchInput = env.makeEl('input', {
+      attrs: { 'data-testid': 'new-tab-search-input', placeholder: 'Search or enter a URL', value: 'Settings' },
+    });
+    panel.append(newBadge, leavingBadge, noticeBadge, viewUsageBtn, modelName, effortTag);
+    env.doc.body.append(panel, searchInput);
+
+    const inst = runtime.mountHostI18n({
+      root: env.win, doc: env.doc, dict: ptDict, mode: 'on', locale: explicitLocale,
+      nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn, rafFn: env.rafFn, cancelRafFn: env.cancelRafFn,
+    });
+    try {
+      assert.equal(newBadge.textContent, 'Novo');
+      assert.equal(leavingBadge.textContent, 'Saindo em breve');
+      assert.equal(noticeBadge.textContent, 'Aviso');
+      assert.equal(viewUsageBtn.textContent, 'Ver uso');
+      assert.equal(modelName.textContent, 'Gemini 4 Argon');
+      assert.equal(effortTag.textContent, 'Medium');
+      assert.equal(searchInput.getAttribute('placeholder'), 'Pesquise ou digite uma URL');
+      assert.equal(searchInput.getAttribute('value'), 'Settings');
     } finally {
       inst.destroy();
     }

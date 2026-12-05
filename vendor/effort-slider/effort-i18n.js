@@ -120,6 +120,17 @@
       'Gizli', 'Tüm kademe noktalarını gizle',
       'Tanı Kopyala', 'Kopyalandı', 'Sıfırla', 'Kapat',
     ]),
+    'pt-BR': pack([
+      'Animação',
+      'Rápida', 'Encaixa após 1/3 do trajeto (~70 ms)',
+      'Instantânea', 'Sem transição, salto imediato',
+      'Completa', 'Física suave + brilho estelar',
+      'Marcas Alcançadas',
+      'Brilhantes', 'Padrão: destacar marcas alcançadas',
+      'Suaves', 'Manter todas as marcas discretas',
+      'Ocultas', 'Ocultar todas as marcas',
+      'Copiar Diag.', 'Copiado', 'Redefinir', 'Fechar',
+    ]),
   });
 
   function getPack(lang) {

@@ -15,7 +15,7 @@ const PARTITIONS_BINDING = '__agPrismPartitionsCall';
 const PRISM_DOCK_BINDING = '__agPrismDockCall';
 const PROMPT_ENHANCER_BINDING = '__agPrismPromptEnhancerCall';
 
-const CANONICAL_LANG_VALUES = Object.freeze(['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']);
+const CANONICAL_LANG_VALUES = Object.freeze(['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'pt-BR']);
 const ON_OFF_VALUES = Object.freeze(['on', 'off']);
 const AUTO_ON_OFF_VALUES = Object.freeze(['auto', 'on', 'off']);
 

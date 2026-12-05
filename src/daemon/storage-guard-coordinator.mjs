@@ -418,6 +418,7 @@ export async function checkStorageGuardAndNotify(upd, _testOverrides = null) {
     fr: 'Fermer',
     de: 'Schließen',
     tr: 'Kapat',
+    'pt-BR': 'Dispensar',
   };
   const expr = buildStorageGuardBannerExpression({
     autoArchiveOnExit: Boolean(health.autoArchiveOnExit),

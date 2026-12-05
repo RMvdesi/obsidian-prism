@@ -266,6 +266,35 @@
       cancelled: 'Iyilestirme iptal edildi.',
       charCount: 'karakter',
     }),
+    'pt-BR': Object.freeze({
+      button: 'Aprimorar',
+      buttonTitle: 'Aprimorar o prompt atual',
+      loading: 'Aprimorando...',
+      cancel: 'Cancelar',
+      panelTitle: 'Prévia do Aprimoramento de Prompt',
+      close: 'Fechar',
+      tabOriginal: 'Original',
+      tabEnhanced: 'Aprimorado',
+      copy: 'Copiar',
+      copied: 'Copiado',
+      edit: 'Editar',
+      doneEdit: 'Concluir',
+      retry: 'Tentar novamente',
+      replace: 'Substituir',
+      preview: 'Pré-visualizar',
+      restore: 'Restaurar',
+      restoreTitle: 'Restaurar rascunho original em 1 clique',
+      restored: 'Rascunho original restaurado',
+      restoreConflict: 'O rascunho foi alterado manualmente; restauração automática ignorada para preservar seu texto atual.',
+      replaced: 'Substituído pelo prompt aprimorado',
+      emptyInput: 'Digite um prompt primeiro.',
+      tooLong: 'A entrada excede o limite de 10.000 caracteres. Aprimoramento ignorado; seu rascunho original foi mantido.',
+      replaceConflict: 'O rascunho mudou durante a espera. Seu novo texto foi mantido; substitua ou copie manualmente na prévia.',
+      bridgeOffline: 'O serviço de aprimoramento de prompt está offline. Verifique a configuração.',
+      failed: 'Falha ao aprimorar. Tente novamente.',
+      cancelled: 'Aprimoramento cancelado.',
+      charCount: 'caracteres',
+    }),
   });
 
   function normalizeLocaleTag(raw) {
@@ -282,6 +311,7 @@
     if (/^fr(?:\b|-)/.test(s) || s === 'french') return 'fr';
     if (/^de(?:\b|-)/.test(s) || s === 'german') return 'de';
     if (/^tr(?:\b|-)/.test(s) || s === 'turkish' || s === 'turkce' || s === 't\u00fcrk\u00e7e') return 'tr';
+    if (/^pt(?:\b|-)/.test(s) || s === 'portuguese' || s === 'portugues' || s === 'portugu\u00eas') return 'pt-BR';
     if (/^en(?:\b|-)/.test(s) || s === 'english') return 'en';
     return '';
   }

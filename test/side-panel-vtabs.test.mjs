@@ -21,8 +21,8 @@ const {
 
 const vtabsApi = require(path.join(VENDOR_DIR, 'vtabs-controller.js'));
 
-const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'pt-BR'];
+const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr', 'pt-BR'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 const BANNED_TERM_RE = /octopath|\u516b\u65b9\u65c5\u4eba/i;
 const DOM_SINK_RE = /\b(?:innerHTML|outerHTML|insertAdjacentHTML)\b/;
@@ -648,6 +648,7 @@ test('Ch18 9-locale i18n completeness, 0 CJK in non-CJK, 0 yue dict & 0 forbidde
   assert.equal(normalizeLang('ja-JP'), 'ja');
   assert.equal(normalizeLang('ko-KR'), 'ko');
   assert.equal(normalizeLang('tr-TR'), 'tr');
+  assert.equal(normalizeLang('pt-BR'), 'pt-BR');
   assert.equal(normalizeLang('auto'), '');
 
   for (const locale of CANONICAL_9_LOCALES) {

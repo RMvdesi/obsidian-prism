@@ -338,6 +338,7 @@ test('2. Healthy window with all 6+ formerly mismatched channels reports 0 hashM
 
   const cfg = {
     ...cdp.DEFAULT_CONFIG,
+    language: 'zh-CN',
     omniModule: 'off',
     sidebarStudio: 'off',
     hostLocalization: 'off',

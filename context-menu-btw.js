@@ -41,6 +41,7 @@
     fr: 'Copier|Copié|Ouvrir le chat latéral|Demander /btw sur la sélection|Planifier la sélection|Compacter le contexte|Enregistrer les acquis|Alignement grill-me|Brouillon en cours ; envoyez ou effacez d’abord|Ouvrez d’abord une conversation|Zone de saisie introuvable|Clic droit : menu natif',
     de: 'Kopieren|Kopiert|Seitenchat öffnen|/btw zur Auswahl fragen|Auswahl planen|Kontext komprimieren|Erkenntnisse speichern|Grill-me-Abgleich|Entwurf vorhanden; zuerst senden oder leeren|Bitte zuerst ein Gespräch öffnen|Eingabefeld nicht gefunden|Rechtsklick: Nativ',
     tr: 'Kopyala|Kopyalandı|Yan sohbeti aç|Seçim için /btw sor|Seçimi planla|Bağlamı sıkıştır|Öğrenimleri kaydet|Grill-me hizalaması|Taslak var; önce gönderin veya temizleyin|Önce bir sohbet açın|Giriş kutusu bulunamadı|Sağ tık: yerel',
+    'pt-BR': 'Copiar|Copiado|Abrir chat lateral|Perguntar /btw sobre a seleção|Planejar seleção|Compactar contexto|Salvar aprendizados|Alinhar com grill-me|Rascunho presente; envie ou limpe primeiro|Abra uma conversa primeiro|Caixa de entrada não encontrada|Botão direito: nativo',
   };
   for (const k in I18N) I18N[k] = I18N[k].split('|');
 

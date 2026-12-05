@@ -90,6 +90,13 @@
       ['Hızlı hafif akıl yürütme ve yüksek verim', 'Derin akıl yürütme ve karmaşık mühendislik', 'Düşük gecikmeli çok modlu arayüz', 'Dengeli akıl yürütme ve görsel kontrol'],
       ['Derin kod denetimi, mimari ve yazım', 'Günlük kodlama ve hızlı yineleme', 'Hafif düşük gecikmeli asistan', 'Hızlı ve hafif yanıtlar', 'Genel akıl yürütme ve açık görevler', 'Kod üretimi ve yeniden düzenleme']
     ),
+    'pt-BR': mkPack(
+      ['Seletor de Tabela Periódica', 'Tabela Periódica', 'Fechar seletor de modelos (Esc)', 'Contexto 512K', 'Esforço de Raciocínio', '#0 ORCH · ATIVO', 'Planejamento dual-core e execução rápida 1H', '#0 Orch ativo · Apenas planejadores (clique em #0 para desativar)', '#0 Orch ativo · 1H atua em segundo plano (clique em #0 para desativar)', 'Raciocínio adaptativo · Sem níveis fixos', 'Grupo ', '', 'Nenhum modelo ativo detectado'],
+      mkEff('Deslig.|Mín.|Baixo|Médio|Alto|Extra|Máx.'),
+      ['Não metal', 'Gás nobre', 'Metal alcalino', 'Alcalinoterroso', 'Semimetal', 'Halogênio', 'Pós-transição', 'Metal de transição', 'Lantanídeo', 'Actinídeo'],
+      ['Raciocínio rápido de alta vazão', 'Raciocínio profundo e engenharia complexa', 'Multimodal de baixa latência e interfaces', 'Raciocínio equilibrado e inspeção visual'],
+      ['Auditoria de código, arquitetura e redação', 'Código diário e iteração rápida', 'Assistente leve de baixa latência', 'Respostas rápidas e leves', 'Raciocínio geral e tarefas abertas', 'Geração e refatoração de código']
+    ),
   };
 
   function normalizePeriodicLang(raw) {
@@ -104,6 +111,7 @@
     if (/^fr(?:$|-)/.test(s) || s === 'french') return 'fr';
     if (/^de(?:$|-)/.test(s) || s === 'german') return 'de';
     if (/^tr(?:$|-)/.test(s) || s === 'turkish') return 'tr';
+    if (/^pt(?:$|-)|^portugu/.test(s)) return 'pt-BR';
     if (/^en(?:$|-)/.test(s) || s === 'english') return 'en';
     return '';
   }

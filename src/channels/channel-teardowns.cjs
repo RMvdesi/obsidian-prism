@@ -455,6 +455,8 @@ const SETTINGS_REMOVE_EXPRESSION = `(() => {
   try { delete globalThis.__agPrismI18nExtBeta4; } catch {}
   try { delete window.__agPrismI18nTr; } catch {}
   try { delete globalThis.__agPrismI18nTr; } catch {}
+  try { delete window.__agPrismI18nPtBr; } catch {}
+  try { delete globalThis.__agPrismI18nPtBr; } catch {}
   try { delete window.__agPrismBrandLogoSvg; } catch {}
   try { delete globalThis.__agPrismBrandLogoSvg; } catch {}
   try { delete window.__agStarTavernStageWebGL; } catch {}

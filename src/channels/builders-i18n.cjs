@@ -24,6 +24,9 @@ function createI18nChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, 
     if (locale === 'tr' || locale.startsWith('tr-') || locale === 'turkish' || locale === 'türkçe' || locale === 'turkce') {
       return 'tr';
     }
+    if (locale === 'pt' || locale.startsWith('pt-') || locale === 'portuguese' || locale === 'português' || locale === 'portugues') {
+      return 'pt-BR';
+    }
     if (
       locale === 'zh' ||
       locale === 'yue' ||
@@ -58,6 +61,7 @@ function createI18nChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, 
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     const effective = resolveHostI18nLocale(cfg, hostLocaleHint);
     if (effective === 'tr') return path.join(rootDir, 'vendor', 'host-i18n', 'tr.json');
+    if (effective === 'pt-BR') return path.join(rootDir, 'vendor', 'host-i18n', 'pt-BR.json');
     if (effective === 'zh-CN') return path.join(rootDir, 'vendor', 'host-i18n', 'zh-CN.json');
     if ((cfg.hostLocalization || 'auto') === 'off') return path.join(rootDir, 'vendor', 'host-i18n', 'zh-CN.json');
     return '';
@@ -67,6 +71,7 @@ function createI18nChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, 
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     const effective = resolveHostI18nLocale(cfg, hostLocaleHint);
     if (effective === 'tr') return path.join(rootDir, 'vendor', 'host-i18n', 'swarm-tr.json');
+    if (effective === 'pt-BR') return path.join(rootDir, 'vendor', 'host-i18n', 'swarm-pt-BR.json');
     if (effective === 'zh-CN') return path.join(rootDir, 'vendor', 'host-i18n', 'swarm-zh-CN.json');
     return '';
   }
@@ -75,9 +80,9 @@ function createI18nChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, 
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     const mode = cfg.hostLocalization || 'auto';
     const effective = resolveHostI18nLocale(cfg, hostLocaleHint);
-    if (effective === 'tr') {
+    if (effective === 'tr' || effective === 'pt-BR') {
       if (mode === 'off') return false;
-      return fs.existsSync(path.join(rootDir, 'vendor', 'host-i18n', 'tr.json'));
+      return fs.existsSync(path.join(rootDir, 'vendor', 'host-i18n', `${effective}.json`));
     }
     // off 模式挂载第四通道进入反向英文还原（温和压制外部运行时 DOM 汉化，零 app.asar 修改）
     if (mode === 'off') return true;
@@ -121,7 +126,7 @@ function createI18nChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, 
         const parsedDict = JSON.parse(fs.readFileSync(dictPath, 'utf8'));
         const plainJson = JSON.stringify(parsedDict).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
         const dictRaw =
-          effectiveLang === 'tr' || Buffer.byteLength(plainJson, 'utf8') > DICT_COMPRESS_THRESHOLD_BYTES
+          effectiveLang === 'tr' || effectiveLang === 'pt-BR' || Buffer.byteLength(plainJson, 'utf8') > DICT_COMPRESS_THRESHOLD_BYTES
             ? `JSON.parse(${packTextJsExpr(plainJson, 5600)})`
             : plainJson;
         const codeHash = computeHash(`${minRuntime}:${dictRaw}`);
@@ -170,7 +175,7 @@ function createI18nChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, 
       return '';
     }
     const modeJson = serializeJsonForEval(mode);
-    const localeOption = effectiveHostLang === 'tr' ? 'locale: "tr",' : '';
+    const localeOption = effectiveHostLang === 'tr' || effectiveHostLang === 'pt-BR' ? `locale: "${effectiveHostLang}",` : '';
     const effectiveLangJson = serializeJsonForEval(effectiveHostLang);
     const hashJson = serializeJsonForEval(codeHash);
 
@@ -194,6 +199,13 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
           if (${effectiveLangJson} === 'tr') {
             const invalidExplicit = liveLang && liveLang !== 'tr' && liveLang !== 'auto';
             const invalidAuto = (!liveLang || liveLang === 'auto') && navLang && navLang !== 'tr' && !navLang.startsWith('tr-');
+            if (invalidExplicit || invalidAuto) {
+              try { window.__agPrismHostI18n?.destroy?.(); document.documentElement?.removeAttribute?.('data-ag-prism-host-i18n'); } catch {}
+              return { ok: true, status: 'off', skippedByLiveCfg: true };
+            }
+          } else if (${effectiveLangJson} === 'pt-BR') {
+            const invalidExplicit = liveLang && liveLang !== 'pt-BR' && liveLang !== 'auto';
+            const invalidAuto = (!liveLang || liveLang === 'auto') && navLang && navLang !== 'pt' && !navLang.startsWith('pt-');
             if (invalidExplicit || invalidAuto) {
               try { window.__agPrismHostI18n?.destroy?.(); document.documentElement?.removeAttribute?.('data-ag-prism-host-i18n'); } catch {}
               return { ok: true, status: 'off', skippedByLiveCfg: true };

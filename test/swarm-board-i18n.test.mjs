@@ -421,6 +421,7 @@ test('swarm-board-i18n 2: Ch1 zero byte delta, zh-CN.json intact, dictionary & r
   assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'on', language: 'zh-TW' }), false);
   assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'on', language: 'zh-CN' }), true);
   assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'on', language: 'tr' }), true);
+  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'on', language: 'pt-BR' }), true);
   assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'zh-CN' }), true);
   assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'en' }), false);
   assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'auto' }, 'en-US'), false);
@@ -784,7 +785,7 @@ test('swarm-board-i18n 3: sandbox DOM translation, exemptions, <option>.value sa
   const vmBtn = vmEnv.makeEl('button', { id: 'tabbtn-feed', text: 'Board' });
   vmTabs.append(vmBtn);
   vmEnv.doc.body.append(vmTabs);
-  const expr = cdp.buildSwarmI18nExpression({ hostLocalization: 'on' });
+  const expr = cdp.buildSwarmI18nExpression({ hostLocalization: 'on', language: 'zh-CN' });
   const ctx = vm.createContext({
     window: vmEnv.win,
     document: vmEnv.doc,
@@ -1184,6 +1185,52 @@ test('Turkish (tr) Swarm localization: locale gating, single-dictionary isolatio
   assert.equal(res.ok, true);
   assert.equal(res.status, 'active');
   assert.equal(vmBtn.textContent, trSwarmDict.exact.Board);
+  vm.runInContext(cdp.SWARM_I18N_REMOVE_EXPRESSION, ctx);
+  assert.equal(vmBtn.textContent, 'Board');
+});
+
+test('Brazilian Portuguese (pt-BR) Swarm localization: locale gating, parity, single-dictionary isolation, VM translation & restore', () => {
+  const trSwarmDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor/host-i18n/swarm-tr.json'), 'utf8'));
+  const ptSwarmDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor/host-i18n/swarm-pt-BR.json'), 'utf8'));
+  assert.equal(ptSwarmDict.locale, 'pt-BR');
+  assert.ok(ptSwarmDict.exact && ptSwarmDict.exact.Board, 'swarm-pt-BR.json must contain Board translation');
+  assert.equal(ptSwarmDict.exact.Threads, 'Frentes');
+  assert.equal(ptSwarmDict.protectedUiKeys.threads, 'Frentes');
+  assert.deepEqual(Object.keys(ptSwarmDict.exact).sort(), Object.keys(trSwarmDict.exact).sort());
+  assert.equal((ptSwarmDict.patterns || []).length, (trSwarmDict.patterns || []).length);
+  assert.equal((ptSwarmDict.optionPatterns || []).length, (trSwarmDict.optionPatterns || []).length);
+  assert.deepEqual(Object.keys(ptSwarmDict.protectedUiKeys || {}).sort(), Object.keys(trSwarmDict.protectedUiKeys || {}).sort());
+
+  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'pt-BR' }), true);
+  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'auto' }, 'pt-BR'), true);
+  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'off', language: 'pt-BR' }), false);
+  assert.equal(path.basename(cdp.getSwarmI18nDictionaryPath({ language: 'pt-BR' })), 'swarm-pt-BR.json');
+  assert.equal(path.basename(cdp.getSwarmI18nDictionaryPath({ language: 'auto' }, 'pt-BR')), 'swarm-pt-BR.json');
+
+  const ptExpr = cdp.buildSwarmI18nExpression({ hostLocalization: 'auto', language: 'pt-BR' }, { noDiskCache: true });
+  assert.ok(Buffer.byteLength(ptExpr, 'utf8') > 5000 && Buffer.byteLength(ptExpr, 'utf8') <= 49152);
+  // Single-dictionary isolation: pt-BR bundle must not embed zh-CN dictionary entries
+  assert.equal(ptExpr.includes('留言板'), false, 'pt-BR Swarm payload must not bundle zh-CN dictionary');
+
+  const vmEnv = createSwarmTestDom();
+  const vmTabs = vmEnv.makeEl('nav', { attrs: { 'data-testid': 'swarm-tabs' } });
+  const vmBtn = vmEnv.makeEl('button', { id: 'tabbtn-feed', text: 'Board' });
+  vmTabs.append(vmBtn);
+  vmEnv.doc.body.append(vmTabs);
+  const ctx = vm.createContext({
+    window: vmEnv.win,
+    document: vmEnv.doc,
+    globalThis: vmEnv.win,
+    MutationObserver: vmEnv.win.MutationObserver,
+    requestAnimationFrame: vmEnv.win.requestAnimationFrame,
+    cancelAnimationFrame: vmEnv.win.cancelAnimationFrame,
+  });
+  vmEnv.win.window = vmEnv.win;
+  vmEnv.win.globalThis = vmEnv.win;
+  const res = vm.runInContext(ptExpr, ctx);
+  assert.equal(res.ok, true);
+  assert.equal(res.status, 'active');
+  assert.equal(vmBtn.textContent, ptSwarmDict.exact.Board);
   vm.runInContext(cdp.SWARM_I18N_REMOVE_EXPRESSION, ctx);
   assert.equal(vmBtn.textContent, 'Board');
 });

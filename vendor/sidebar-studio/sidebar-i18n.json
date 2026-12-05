@@ -1,16 +1,40 @@
 {
   "zh-CN": {
     "chipsPure": [
-      ["润色文字", "请帮我把下面这段文字润色得更自然清晰：\n"],
-      ["联网查资料", "请帮我联网检索一下最新资料并总结要点："],
-      ["讲懂概念", "请用通俗易懂的日常比喻，帮我讲清楚："],
-      ["生成配图", "请帮我生成一张配图，画面内容与风格要求是："]
+      [
+        "润色文字",
+        "请帮我把下面这段文字润色得更自然清晰：\n"
+      ],
+      [
+        "联网查资料",
+        "请帮我联网检索一下最新资料并总结要点："
+      ],
+      [
+        "讲懂概念",
+        "请用通俗易懂的日常比喻，帮我讲清楚："
+      ],
+      [
+        "生成配图",
+        "请帮我生成一张配图，画面内容与风格要求是："
+      ]
     ],
     "chipsSpark": [
-      ["整理工作文件夹", "请先查看当前工作文件夹里的文件，帮我整理一份清晰目录清单和归类建议。"],
-      ["汇总文档要点", "请读取当前文件夹中的主要文档，帮我提炼核心结论与待办清单。"],
-      ["安排日程提醒", "请帮我安排一个日程或定时提醒："],
-      ["起草结构化文档", "请在当前工作文件夹里帮我起草一份文档，主题是："]
+      [
+        "整理工作文件夹",
+        "请先查看当前工作文件夹里的文件，帮我整理一份清晰目录清单和归类建议。"
+      ],
+      [
+        "汇总文档要点",
+        "请读取当前文件夹中的主要文档，帮我提炼核心结论与待办清单。"
+      ],
+      [
+        "安排日程提醒",
+        "请帮我安排一个日程或定时提醒："
+      ],
+      [
+        "起草结构化文档",
+        "请在当前工作文件夹里帮我起草一份文档，主题是："
+      ]
     ],
     "modelsTitle": "Gemini 模型",
     "modelDescNeon": "日常主力 · 适合大多数深度思考与复杂问答",
@@ -243,16 +267,40 @@
   },
   "zh-TW": {
     "chipsPure": [
-      ["潤飾文字", "請幫我把下面這段文字潤飾得更自然清晰：\n"],
-      ["聯網查資料", "請幫我聯網檢索一下最新資料並總結重點："],
-      ["講懂概念", "請用通俗易懂的日常比喻，幫我講清楚："],
-      ["生成配圖", "請幫我生成一張配圖，畫面內容與風格要求是："]
+      [
+        "潤飾文字",
+        "請幫我把下面這段文字潤飾得更自然清晰：\n"
+      ],
+      [
+        "聯網查資料",
+        "請幫我聯網檢索一下最新資料並總結重點："
+      ],
+      [
+        "講懂概念",
+        "請用通俗易懂的日常比喻，幫我講清楚："
+      ],
+      [
+        "生成配圖",
+        "請幫我生成一張配圖，畫面內容與風格要求是："
+      ]
     ],
     "chipsSpark": [
-      ["整理工作資料夾", "請先檢視目前工作資料夾裡的檔案，幫我整理一份清晰目錄清單與歸類建議。"],
-      ["彙整文件重點", "請讀取目前資料夾中的主要文件，幫我提煉核心結論與待辦清單。"],
-      ["安排日程提醒", "請幫我安排一個日程或定時提醒："],
-      ["起草結構化文件", "請在目前工作資料夾裡幫我起草一份文件，主題是："]
+      [
+        "整理工作資料夾",
+        "請先檢視目前工作資料夾裡的檔案，幫我整理一份清晰目錄清單與歸類建議。"
+      ],
+      [
+        "彙整文件重點",
+        "請讀取目前資料夾中的主要文件，幫我提煉核心結論與待辦清單。"
+      ],
+      [
+        "安排日程提醒",
+        "請幫我安排一個日程或定時提醒："
+      ],
+      [
+        "起草結構化文件",
+        "請在目前工作資料夾裡幫我起草一份文件，主題是："
+      ]
     ],
     "modelsTitle": "Gemini 模型",
     "modelDescNeon": "日常主力 · 適合多數深度思考與複雜問答",
@@ -485,16 +533,40 @@
   },
   "en": {
     "chipsPure": [
-      ["Polish writing", "Please polish the following text to sound clearer and more natural:\n"],
-      ["Search the web", "Please search the web for the latest information and summarize key takeaways: "],
-      ["Explain simply", "Please explain this clearly using everyday analogies: "],
-      ["Generate image", "Please generate an image with the following subject and style: "]
+      [
+        "Polish writing",
+        "Please polish the following text to sound clearer and more natural:\n"
+      ],
+      [
+        "Search the web",
+        "Please search the web for the latest information and summarize key takeaways: "
+      ],
+      [
+        "Explain simply",
+        "Please explain this clearly using everyday analogies: "
+      ],
+      [
+        "Generate image",
+        "Please generate an image with the following subject and style: "
+      ]
     ],
     "chipsSpark": [
-      ["Organize folder", "Inspect the files in the current workspace folder and suggest a clean index and organization plan."],
-      ["Summarize docs", "Read the key documents in the current folder and extract main conclusions and action items."],
-      ["Schedule reminder", "Please set up a schedule or timed reminder: "],
-      ["Draft document", "Please draft a structured document in the current folder about: "]
+      [
+        "Organize folder",
+        "Inspect the files in the current workspace folder and suggest a clean index and organization plan."
+      ],
+      [
+        "Summarize docs",
+        "Read the key documents in the current folder and extract main conclusions and action items."
+      ],
+      [
+        "Schedule reminder",
+        "Please set up a schedule or timed reminder: "
+      ],
+      [
+        "Draft document",
+        "Please draft a structured document in the current folder about: "
+      ]
     ],
     "modelsTitle": "Gemini Models",
     "modelDescNeon": "For most deep reasoning and complex questions",
@@ -727,16 +799,40 @@
   },
   "ja": {
     "chipsPure": [
-      ["文章を整える", "次の文章をより自然で分かりやすく推敲してください：\n"],
-      ["最新情報を調査", "最新情報をウェブ検索して要点をまとめてください："],
-      ["やさしく解説", "日常の例えを使って分かりやすく説明してください："],
-      ["画像を生成", "次のテーマとスタイルで画像を生成してください："]
+      [
+        "文章を整える",
+        "次の文章をより自然で分かりやすく推敲してください：\n"
+      ],
+      [
+        "最新情報を調査",
+        "最新情報をウェブ検索して要点をまとめてください："
+      ],
+      [
+        "やさしく解説",
+        "日常の例えを使って分かりやすく説明してください："
+      ],
+      [
+        "画像を生成",
+        "次のテーマとスタイルで画像を生成してください："
+      ]
     ],
     "chipsSpark": [
-      ["フォルダを整理", "現在の作業フォルダ内のファイルを確認し、見やすい一覧と整理案を作成してください。"],
-      ["文書を要約", "現在のフォルダ内の主要ドキュメントを読み取り、要点と ToDo をまとめてください。"],
-      ["予定・リマインダー", "次の予定または定期リマインダーを設定してください："],
-      ["構成文書を作成", "現在の作業フォルダ内に次のテーマで構造化文書を作成してください："]
+      [
+        "フォルダを整理",
+        "現在の作業フォルダ内のファイルを確認し、見やすい一覧と整理案を作成してください。"
+      ],
+      [
+        "文書を要約",
+        "現在のフォルダ内の主要ドキュメントを読み取り、要点と ToDo をまとめてください。"
+      ],
+      [
+        "予定・リマインダー",
+        "次の予定または定期リマインダーを設定してください："
+      ],
+      [
+        "構成文書を作成",
+        "現在の作業フォルダ内に次のテーマで構造化文書を作成してください："
+      ]
     ],
     "modelsTitle": "Gemini モデル",
     "modelDescNeon": "標準主力 · 多くの深い推論や複雑な質問に最適",
@@ -969,16 +1065,40 @@
   },
   "ko": {
     "chipsPure": [
-      ["문장 다듬기", "다음 문장을 더 자연스럽고 명확하게 다듬어 주세요:\n"],
-      ["웹 자료 검색", "최신 정보를 웹에서 검색해 핵심만 요약해 주세요: "],
-      ["쉽게 설명하기", "일상 비유를 들어 알기 쉽게 설명해 주세요: "],
-      ["이미지 생성", "다음 주제와 스타일로 이미지를 생성해 주세요: "]
+      [
+        "문장 다듬기",
+        "다음 문장을 더 자연스럽고 명확하게 다듬어 주세요:\n"
+      ],
+      [
+        "웹 자료 검색",
+        "최신 정보를 웹에서 검색해 핵심만 요약해 주세요: "
+      ],
+      [
+        "쉽게 설명하기",
+        "일상 비유를 들어 알기 쉽게 설명해 주세요: "
+      ],
+      [
+        "이미지 생성",
+        "다음 주제와 스타일로 이미지를 생성해 주세요: "
+      ]
     ],
     "chipsSpark": [
-      ["작업 폴더 정리", "현재 작업 폴더의 파일을 확인하고 깔끔한 목록과 정리 방안을 제안해 주세요."],
-      ["문서 핵심 요약", "현재 폴더의 주요 문서를 읽고 핵심 결론과 할 일을 정리해 주세요."],
-      ["일정·알림 등록", "다음 일정이나 반복 알림을 설정해 주세요: "],
-      ["문서 초안 작성", "현재 작업 폴더에 다음 주제로 구조화된 문서를 작성해 주세요: "]
+      [
+        "작업 폴더 정리",
+        "현재 작업 폴더의 파일을 확인하고 깔끔한 목록과 정리 방안을 제안해 주세요."
+      ],
+      [
+        "문서 핵심 요약",
+        "현재 폴더의 주요 문서를 읽고 핵심 결론과 할 일을 정리해 주세요."
+      ],
+      [
+        "일정·알림 등록",
+        "다음 일정이나 반복 알림을 설정해 주세요: "
+      ],
+      [
+        "문서 초안 작성",
+        "현재 작업 폴더에 다음 주제로 구조화된 문서를 작성해 주세요: "
+      ]
     ],
     "modelsTitle": "Gemini 모델",
     "modelDescNeon": "기본 주력 · 대부분의 깊은 사고와 복잡한 질문에 적합",
@@ -1211,16 +1331,40 @@
   },
   "es": {
     "chipsPure": [
-      ["Pulir texto", "Por favor, mejora el siguiente texto para que suene más claro y natural:\n"],
-      ["Buscar en la web", "Busca información actualizada en la web y resume los puntos clave: "],
-      ["Explicar fácil", "Explícamelo con claridad usando analogías cotidianas: "],
-      ["Generar imagen", "Genera una imagen con el siguiente tema y estilo: "]
+      [
+        "Pulir texto",
+        "Por favor, mejora el siguiente texto para que suene más claro y natural:\n"
+      ],
+      [
+        "Buscar en la web",
+        "Busca información actualizada en la web y resume los puntos clave: "
+      ],
+      [
+        "Explicar fácil",
+        "Explícamelo con claridad usando analogías cotidianas: "
+      ],
+      [
+        "Generar imagen",
+        "Genera una imagen con el siguiente tema y estilo: "
+      ]
     ],
     "chipsSpark": [
-      ["Organizar carpeta", "Revisa los archivos de la carpeta actual y propón un índice claro y un plan de orden."],
-      ["Resumir documentos", "Lee los documentos principales de la carpeta actual y extrae conclusiones y tareas."],
-      ["Programar recordatorio", "Ayúdame a programar un recordatorio o evento: "],
-      ["Redactar documento", "Redacta un documento estructurado en la carpeta actual sobre: "]
+      [
+        "Organizar carpeta",
+        "Revisa los archivos de la carpeta actual y propón un índice claro y un plan de orden."
+      ],
+      [
+        "Resumir documentos",
+        "Lee los documentos principales de la carpeta actual y extrae conclusiones y tareas."
+      ],
+      [
+        "Programar recordatorio",
+        "Ayúdame a programar un recordatorio o evento: "
+      ],
+      [
+        "Redactar documento",
+        "Redacta un documento estructurado en la carpeta actual sobre: "
+      ]
     ],
     "modelsTitle": "Modelos Gemini",
     "modelDescNeon": "Modelo principal · Ideal para razonamiento profundo y consultas complejas",
@@ -1453,16 +1597,40 @@
   },
   "fr": {
     "chipsPure": [
-      ["Peaufiner un texte", "Améliore ce texte pour le rendre plus clair et naturel :\n"],
-      ["Rechercher sur le web", "Recherche les dernières informations en ligne et résume l’essentiel : "],
-      ["Expliquer simplement", "Explique-moi ceci clairement avec des analogies du quotidien : "],
-      ["Générer une image", "Génère une image avec le sujet et le style suivants : "]
+      [
+        "Peaufiner un texte",
+        "Améliore ce texte pour le rendre plus clair et naturel :\n"
+      ],
+      [
+        "Rechercher sur le web",
+        "Recherche les dernières informations en ligne et résume l’essentiel : "
+      ],
+      [
+        "Expliquer simplement",
+        "Explique-moi ceci clairement avec des analogies du quotidien : "
+      ],
+      [
+        "Générer une image",
+        "Génère une image avec le sujet et le style suivants : "
+      ]
     ],
     "chipsSpark": [
-      ["Organiser le dossier", "Examine les fichiers du dossier de travail actuel et propose un plan d’organisation clair."],
-      ["Résumer les documents", "Lis les documents principaux du dossier et extrais conclusions et actions."],
-      ["Planifier un rappel", "Aide-moi à programmer un rappel ou un rendez-vous : "],
-      ["Rédiger un document", "Rédige un document structuré dans le dossier actuel sur : "]
+      [
+        "Organiser le dossier",
+        "Examine les fichiers du dossier de travail actuel et propose un plan d’organisation clair."
+      ],
+      [
+        "Résumer les documents",
+        "Lis les documents principaux du dossier et extrais conclusions et actions."
+      ],
+      [
+        "Planifier un rappel",
+        "Aide-moi à programmer un rappel ou un rendez-vous : "
+      ],
+      [
+        "Rédiger un document",
+        "Rédige un document structuré dans le dossier actuel sur : "
+      ]
     ],
     "modelsTitle": "Modèles Gemini",
     "modelDescNeon": "Principal · Idéal pour la réflexion approfondie et les questions complexes",
@@ -1695,16 +1863,40 @@
   },
   "de": {
     "chipsPure": [
-      ["Text verfeinern", "Formuliere den folgenden Text klarer und natürlicher:\n"],
-      ["Im Web suchen", "Recherchiere aktuelle Infos im Web und fasse die Kernpunkte zusammen: "],
-      ["Einfach erklären", "Erkläre dies verständlich mit anschaulichen Alltagsbeispielen: "],
-      ["Bild erstellen", "Erstelle ein Bild mit folgendem Motiv und Stil: "]
+      [
+        "Text verfeinern",
+        "Formuliere den folgenden Text klarer und natürlicher:\n"
+      ],
+      [
+        "Im Web suchen",
+        "Recherchiere aktuelle Infos im Web und fasse die Kernpunkte zusammen: "
+      ],
+      [
+        "Einfach erklären",
+        "Erkläre dies verständlich mit anschaulichen Alltagsbeispielen: "
+      ],
+      [
+        "Bild erstellen",
+        "Erstelle ein Bild mit folgendem Motiv und Stil: "
+      ]
     ],
     "chipsSpark": [
-      ["Ordner ordnen", "Prüfe die Dateien im aktuellen Arbeitsordner und schlage eine klare Struktur vor."],
-      ["Dokumente zusammenfassen", "Lies die wichtigsten Dokumente im Ordner und extrahiere Ergebnisse und Aufgaben."],
-      ["Erinnerung planen", "Plane bitte eine Erinnerung oder wiederkehrende Aufgabe: "],
-      ["Dokument entwerfen", "Entwirf im aktuellen Ordner ein strukturiertes Dokument zu: "]
+      [
+        "Ordner ordnen",
+        "Prüfe die Dateien im aktuellen Arbeitsordner und schlage eine klare Struktur vor."
+      ],
+      [
+        "Dokumente zusammenfassen",
+        "Lies die wichtigsten Dokumente im Ordner und extrahiere Ergebnisse und Aufgaben."
+      ],
+      [
+        "Erinnerung planen",
+        "Plane bitte eine Erinnerung oder wiederkehrende Aufgabe: "
+      ],
+      [
+        "Dokument entwerfen",
+        "Entwirf im aktuellen Ordner ein strukturiertes Dokument zu: "
+      ]
     ],
     "modelsTitle": "Gemini-Modelle",
     "modelDescNeon": "Hauptmodell · Ideal für tiefes Denken und komplexe Fragen",
@@ -1937,16 +2129,40 @@
   },
   "tr": {
     "chipsPure": [
-      ["Metni geliştir", "Lütfen aşağıdaki metni daha akıcı ve anlaşılır hale getir:\n"],
-      ["Web’de araştır", "Güncel bilgileri web’de araştırıp ana noktaları özetle: "],
-      ["Basitçe anlat", "Bunu günlük hayattan örneklerle sade bir dille anlat: "],
-      ["Görsel üret", "Şu konu ve stilde bir görsel oluştur: "]
+      [
+        "Metni geliştir",
+        "Lütfen aşağıdaki metni daha akıcı ve anlaşılır hale getir:\n"
+      ],
+      [
+        "Web’de araştır",
+        "Güncel bilgileri web’de araştırıp ana noktaları özetle: "
+      ],
+      [
+        "Basitçe anlat",
+        "Bunu günlük hayattan örneklerle sade bir dille anlat: "
+      ],
+      [
+        "Görsel üret",
+        "Şu konu ve stilde bir görsel oluştur: "
+      ]
     ],
     "chipsSpark": [
-      ["Klasörü düzenle", "Geçerli çalışma klasöründeki dosyaları incele, temiz bir dizin ve düzenleme önerisi hazırla."],
-      ["Belgeleri özetle", "Geçerli klasördeki ana belgeleri okuyup temel sonuçları ve yapılacakları çıkar."],
-      ["Hatırlatıcı kur", "Lütfen bir takvim veya zamanlı hatırlatıcı ayarla: "],
-      ["Belge taslağı yaz", "Geçerli çalışma klasöründe şu konuda düzenli bir belge taslağı hazırla: "]
+      [
+        "Klasörü düzenle",
+        "Geçerli çalışma klasöründeki dosyaları incele, temiz bir dizin ve düzenleme önerisi hazırla."
+      ],
+      [
+        "Belgeleri özetle",
+        "Geçerli klasördeki ana belgeleri okuyup temel sonuçları ve yapılacakları çıkar."
+      ],
+      [
+        "Hatırlatıcı kur",
+        "Lütfen bir takvim veya zamanlı hatırlatıcı ayarla: "
+      ],
+      [
+        "Belge taslağı yaz",
+        "Geçerli çalışma klasöründe şu konuda düzenli bir belge taslağı hazırla: "
+      ]
     ],
     "modelsTitle": "Gemini Modelleri",
     "modelDescNeon": "Ana model · Çoğu derin akıl yürütme ve karmaşık soru için",
@@ -2176,5 +2392,271 @@
     "resetDefault": "Varsayılana dön",
     "saveAndApply": "Kaydet ve uygula",
     "savedToast": "Ayarlar kaydedildi, yeni sohbetlerde geçerli olacak"
+  },
+  "pt-BR": {
+    "chipsPure": [
+      [
+        "Refinar texto",
+        "Por favor, refine o texto a seguir para ficar mais claro e natural:\n"
+      ],
+      [
+        "Pesquisar na web",
+        "Por favor, pesquise na web as informações mais recentes e resuma os pontos principais: "
+      ],
+      [
+        "Explicar simples",
+        "Por favor, explique isso de forma clara usando analogias do dia a dia: "
+      ],
+      [
+        "Gerar imagem",
+        "Por favor, gere uma imagem com o seguinte tema e estilo: "
+      ]
+    ],
+    "chipsSpark": [
+      [
+        "Organizar pasta",
+        "Inspecione os arquivos da pasta de trabalho atual e sugira um índice limpo e um plano de organização."
+      ],
+      [
+        "Resumir docs",
+        "Leia os documentos principais da pasta atual e extraia as principais conclusões e itens de ação."
+      ],
+      [
+        "Agendar lembrete",
+        "Por favor, configure um agendamento ou lembrete programado: "
+      ],
+      [
+        "Redigir documento",
+        "Por favor, redija um documento estruturado na pasta atual sobre: "
+      ]
+    ],
+    "modelsTitle": "Modelos Gemini",
+    "modelDescNeon": "Para raciocínio profundo e perguntas complexas",
+    "modelDescCarbon": "Para análises complexas e tarefas longas",
+    "modelDescArgon": "Modelo equilibrado para análises em várias etapas",
+    "modelDescHydrogen": "Rápido e eficiente para tarefas do dia a dia",
+    "modelDescFlash": "Leve e ágil para perguntas e leitura diária",
+    "modelDescFallback": "Modelo conversacional Google Gemini",
+    "switchedTo": "Alterado para {0}",
+    "effortTitle": "Esforço de Raciocínio",
+    "effLow": "Baixo",
+    "effMedium": "Méd",
+    "effHigh": "Alto",
+    "effXHigh": "Máx",
+    "effLowFull": "Baixo",
+    "effMediumFull": "Médio",
+    "effHighFull": "Alto",
+    "effXHighFull": "Máximo",
+    "sysZeroTools": "O modo de chat de texto puro sem ferramentas está ativo; não invoque ferramentas externas, plugins ou comandos locais.",
+    "sysAllowWeb": "Pesquisa na web e leitura de páginas disponíveis sob demanda",
+    "sysAllowImg": "Geração de imagens e análise de imagens/anexos enviados pelo usuário ativadas",
+    "sysAllowFiles": "Ler, editar e organizar documentos dentro da pasta de trabalho vinculada",
+    "sysAllowSchedule": "Pode criar lembretes agendados ou tarefas recorrentes (schedule)",
+    "sysAllowMcp": "{0} servidor(es) MCP permitido(s) pelo usuário ativado(s)",
+    "sysAllowPlugins": "{0} plugin(s) de extensão permitido(s) pelo usuário ativado(s)",
+    "sysNoTools": "Nenhuma ferramenta externa ativada; responda diretamente na conversa",
+    "sysPureId": "Você é um assistente de chat diário focado em conversas claras, perguntas e respostas, revisão de texto, síntese e brainstorming. Você opera em modo de chat isolado, não em um projeto de código local; não afirme ter acesso a repositórios locais ou terminal, a menos que habilitado explicitamente nesta sessão.",
+    "sysSparkId": "Você é o assistente de arquivos e tarefas Spark, ajudando a organizar documentos, sintetizar notas e planejar lembretes em uma pasta escolhida pelo usuário. Permaneça estritamente dentro da pasta vinculada, nunca inspecione arquivos sensíveis fora dela e nunca execute comandos do sistema automaticamente.",
+    "sysCapTpl": "Recursos disponíveis nesta sessão: {0}.",
+    "sysPureCapEnd": "Responda de forma direta, clara e honesta, sem inventar ferramentas desativadas.",
+    "sysSparkSandbox": "A confirmação de segurança está ativa; peça aprovação do usuário antes de ações de alto risco.",
+    "sysJoinSep": "; ",
+    "attPrefix": "[Anexo: {0}]",
+    "attDefaultPrompt": "Por favor, analise a imagem ou o arquivo anexado.",
+    "importPromptTpl": "Por favor, processe {0} na pasta de trabalho:",
+    "dropPromptTpl": "Por favor, processe o item recém-adicionado {0}:",
+    "fileRefPromptTpl": "Por favor, revise e processe @{0}:",
+    "bgTaskTitle": "{0} tarefas em segundo plano ({1})",
+    "newChat": "Novo chat",
+    "searchChats": "Buscar chats",
+    "searchPh": "Buscar chats…",
+    "batchManage": "Seleção múltipla",
+    "batchSelected": "{0} selecionado(s)",
+    "exitBatch": "Sair da seleção múltipla",
+    "batchMove": "Mover",
+    "batchArchive": "Arquivar",
+    "batchDelete": "Excluir",
+    "batchMoveTitle": "Mover {0} chats para",
+    "pureRoot": "Raiz Pure",
+    "batchDelTitle": "Excluir permanentemente {0} chats",
+    "batchDelBody": "Os chats selecionados e seu histórico serão removidos permanentemente (chats em execução são protegidos automaticamente). Esta ação não pode ser desfeita.",
+    "permDelBtn": "Excluir ({0})",
+    "batchDelDone": "{0} chats excluídos",
+    "batchDelSkip": "{0} chats excluídos ({1} em execução ou protegidos ignorados)",
+    "batchArchDone": "{0} chats arquivados",
+    "batchArchSkip": "{0} chats arquivados ({1} em execução ou protegidos ignorados)",
+    "batchMoveDone": "{0} chats movidos",
+    "batchMoveSkip": "{0} chats movidos ({1} em execução ou protegidos ignorados)",
+    "capExt": "Recursos e Extensões",
+    "moreActions": "Mais ações",
+    "newSubfolder": "Nova subpasta",
+    "movedToPure": "Movido de volta para a raiz Pure",
+    "dropToPin": "Solte aqui para fixar",
+    "pinnedToast": "Chat fixado",
+    "newFolderPh": "Nome da pasta, pressione Enter…",
+    "grpPinned": "Fixados",
+    "grpToday": "Hoje",
+    "grpYesterday": "Ontem",
+    "grpWeek": "Últimos 7 dias",
+    "grpEarlier": "Anteriores",
+    "movedToFolder": "Movido para a pasta \"{0}\"",
+    "newChatInFolder": "Novo chat nesta pasta",
+    "folderActions": "Ações da pasta",
+    "emptyChats": "Nenhum chat ainda",
+    "newWorkFolder": "Nova pasta de trabalho",
+    "newWorkFolderPh": "Nome da pasta de trabalho, pressione Enter…",
+    "sparkEmptyHint": "Mude para o Spark para escolher uma pasta local ou criar um espaço de trabalho",
+    "tagCurrent": "Atual",
+    "tagShared": "Compartilhado",
+    "newChatInWs": "Novo chat neste espaço de trabalho",
+    "wsActions": "Ações do espaço de trabalho",
+    "archivedSec": "Arquivados",
+    "renameChat": "Renomear chat",
+    "renameChatPh": "Digite o novo título do chat…",
+    "exportMd": "Exportar como Markdown",
+    "unpinChat": "Desafixar chat",
+    "pinChat": "Fixar chat",
+    "stopRun": "Parar execução",
+    "stopRequested": "Parada solicitada",
+    "moveToPure": "Mover para raiz Pure",
+    "moveToFolder": "Mover para: {0}",
+    "restoreChat": "Restaurar do arquivo",
+    "archiveChat": "Arquivar chat",
+    "restoredToast": "Chat restaurado",
+    "archivedToast": "Chat arquivado",
+    "permDelete": "Excluir permanentemente",
+    "renameFolder": "Renomear pasta",
+    "renameFolderPh": "Digite o novo nome da pasta…",
+    "deleteFolderMenu": "Excluir pasta…",
+    "renameWs": "Renomear espaço de trabalho",
+    "renameWsTitle": "Renomear rótulo do espaço de trabalho",
+    "renameWsPh": "Digite o nome de exibição do espaço de trabalho…",
+    "previewImportFiles": "Pré-visualizar / Importar arquivos da pasta…",
+    "openInFolder": "Mostrar na pasta",
+    "delUnlinkWsMenu": "Excluir / Desvincular espaço de trabalho…",
+    "exportEmpty": "Nenhum conteúdo Markdown disponível para exportar",
+    "exportOk": "Markdown exportado e copiado para a área de transferência",
+    "exportFail": "Falha ao exportar Markdown",
+    "cancel": "Cancelar",
+    "save": "Salvar",
+    "close": "Fechar",
+    "renamePhDef": "Digite o novo nome…",
+    "delChatTitle": "Excluir chat permanentemente?",
+    "delChatBody": "Excluir \"{0}\" permanentemente? Esta ação não pode ser desfeita. Considere arquivar se quiser apenas guardar.",
+    "switchToArchive": "Arquivar em vez disso (restaurável)",
+    "delChatConfirm": "Excluir permanentemente",
+    "delChatToast": "Chat excluído permanentemente",
+    "delFolderToastDel": "Pasta e {0} chats excluídos",
+    "delFolderToastArch": "{0} chats arquivados e pasta excluída",
+    "delFolderToast": "Pasta excluída",
+    "delFolderTitle": "Excluir pasta \"{0}\"",
+    "delFolderEmpty": "Esta pasta está vazia. Deseja excluí-la?",
+    "delFolderBtn": "Excluir pasta",
+    "delFolderHas": "Esta pasta contém {0} chats. Escolha o que fazer com eles:",
+    "delFolderOnly": "Excluir apenas a pasta (mover {0} chats para Pure)",
+    "delFolderArchAll": "Arquivar todos os {0} chats e excluir pasta",
+    "delFolderDelAll": "Excluir permanentemente todos os {0} chats e a pasta",
+    "delWsToastDel": "Espaço de trabalho removido e {0} chats excluídos permanentemente",
+    "delWsToastArch": "{0} chats arquivados e espaço de trabalho removido",
+    "delWsToast": "Espaço de trabalho Spark removido",
+    "delWsTitle": "Remover espaço de trabalho Spark \"{0}\"",
+    "delWsEmpty": "Este espaço de trabalho não tem chats. Remover do Spark?",
+    "delWsNoteEmpty": "Aviso de segurança: apenas desvincula a pasta. Os arquivos originais no disco nunca são apagados.",
+    "confirmRemove": "Remover",
+    "delWsHas": "Este espaço de trabalho contém {0} chats. Escolha o que fazer com eles:",
+    "delWsNoteHas": "Aviso de segurança: todas as opções afetam apenas registros de chat e vínculos. Os arquivos no seu disco nunca são apagados.",
+    "delWsUnbind": "Desvincular espaço de trabalho (mover {0} chats para Pure)",
+    "delWsArchAll": "Arquivar todos os {0} chats e remover espaço de trabalho",
+    "delWsDelAll": "Excluir permanentemente todos os {0} chats e remover espaço de trabalho",
+    "pickLocalDir": "Escolher pasta local…",
+    "workFolder": "Pasta de trabalho",
+    "dirFiles": "Arquivos",
+    "dirFilesTitle": "Pré-visualizar ou importar arquivos na pasta de trabalho",
+    "safetyGuard": "Protegido",
+    "sharedProtected": "Compartilhado · Protegido",
+    "fenceSharedNote": "Pasta compartilhada protegida: esta pasta é compartilhada com seu projeto de código e usa isolamento de compatibilidade seguro.",
+    "fenceSparkNote": "Proteção Spark: atua apenas dentro da pasta de trabalho selecionada e pede confirmação antes de ações arriscadas.",
+    "manageSparkCap": "Gerenciar recursos e extensões do Spark…",
+    "removeAtt": "Remover anexo",
+    "attMaxToast": "Até 6 arquivos ou capturas de tela por mensagem",
+    "attTooLarge10": "\"{0}\" excede 10 MB e foi ignorado",
+    "attTooLarge8": "\"{0}\" excede o limite de 8 MB e foi ignorado",
+    "importedToast": "{0} arquivo(s) importado(s) para \"{1}\": {2}",
+    "pickSparkFirst": "Selecione uma pasta de trabalho Spark primeiro",
+    "workFolderHdr": "Espaço de trabalho · {0}",
+    "loadingFiles": "Lendo arquivos da pasta…",
+    "importLocalToDir": "Importar arquivos locais para esta pasta…",
+    "openInSysFolder": "Abrir na pasta do sistema",
+    "cannotReadDir": "Não foi possível ler o conteúdo da pasta",
+    "emptyDirHint": "A pasta está vazia. Arraste arquivos para a caixa de entrada para importar.",
+    "copiedFileRef": "Referência de arquivo @{0} copiada",
+    "attachMediaMenu": "Anexar imagem / arquivo (enviado com a primeira mensagem)",
+    "importSparkMenu": "Importar arquivos locais para a pasta Spark atual…",
+    "chatCapExtMenu": "Recursos e extensões do chat…",
+    "plusBtnTitle": "Anexar arquivos e opções",
+    "phAskShort": "Pergunte qualquer coisa…",
+    "phAskHome": "Pergunte qualquer coisa ou organize uma ideia…",
+    "phSpark": "Dê-me uma tarefa para executar…",
+    "dismissChipsTitle": "Ocultar sugestões iniciais (reative em Recursos e Extensões)",
+    "sumZeroTools": "Texto puro (0 ferramentas)",
+    "sumFiles": "Arquivos no escopo",
+    "sumSchedule": "Agendamento",
+    "sumWeb": "Busca na web",
+    "sumImg": "Imagens/arquivos",
+    "sumPlugins": "{0} plugin(s)",
+    "sumMcps": "{0} MCP(s)",
+    "sumNoExt": "Sem ferramentas externas",
+    "sumRules": "Preferências do usuário",
+    "sumSparkLbl": "Espaço Spark",
+    "sumPureLbl": "Chat Pure",
+    "sumTpl": "{0} · {1} (Clique para gerenciar)",
+    "pureTextBadge": "Pure · Somente texto",
+    "polTitle": "Recursos e Extensões do Chat",
+    "polSub": "Pure e Spark são configurados de forma independente; afeta apenas o Chat e nunca altera sua configuração de Código.",
+    "polTabPure": "Pure (Chat diário)",
+    "polTabSpark": "Spark (Arquivos e tarefas)",
+    "polSecSpark": "Recursos de Arquivos e Tarefas do Spark",
+    "polSecPure": "Recursos de Chat Diário do Pure",
+    "polWebLbl": "Pesquisa na web e leitura de páginas",
+    "polWebDescPure": "Pesquisa na web sob demanda e lê páginas da web",
+    "polWebDescSpark": "Consulta fatos, verifica páginas ao vivo e resume resultados",
+    "polImgLbl": "Geração de imagens e anexos",
+    "polImgDescPure": "Gera imagens e analisa imagens ou arquivos enviados",
+    "polImgDescSpark": "Gera imagens e analisa documentos, planilhas e capturas enviadas",
+    "polRulesLbl": "Manter minhas preferências de idioma e estilo",
+    "polRulesDescPure": "Mantém seu estilo de escrita preferido no modo de chat limpo",
+    "polRulesDescSpark": "Mantém suas preferências de comunicação isolando extensões de dev",
+    "polZeroLbl": "Modo texto puro (zero ferramentas)",
+    "polZeroDesc": "Desativa todas as ferramentas e extensões externas para perguntas em texto puro",
+    "polFileLbl": "Ler e gravar pasta de trabalho",
+    "polFileDesc": "Organiza, edita e arquiva documentos dentro da pasta Spark selecionada",
+    "polSchedLbl": "Agendamentos e lembretes programados",
+    "polSchedDesc": "Cria lembretes, agendamentos recorrentes e tarefas com horário",
+    "polSandLbl": "Proteção de confirmação de segurança",
+    "polSandDesc": "Limita o trabalho à pasta selecionada e confirma ações arriscadas (recomendado)",
+    "polPluginsHdr": "Extensões permitidas (todas desativadas por padrão)",
+    "polEnabledCnt": "Ativadas {0} / {1}",
+    "polPluginsLoading": "Carregando plugins instalados…",
+    "polPluginsEmpty": "Nenhum plugin disponível detectado",
+    "tagBuiltin": "Integrado",
+    "tagDisabled": "Desativado",
+    "tagRules": "Regras",
+    "tagSkills": "Skills",
+    "tagHasTools": "Ferramentas",
+    "tagHooksBlocked": "Hooks automáticos bloqueados",
+    "polMcpHdr": "Servidores de ferramentas externas permitidos (MCP, desativados por padrão)",
+    "polMcpLoading": "Carregando servidores de ferramentas externas…",
+    "polMcpEmpty": "Nenhum servidor de ferramentas externas detectado",
+    "mcpToolCnt": "{0} ferramentas",
+    "mcpReadyDesc": "Pronto · Ativado apenas para este modo de Chat quando marcado",
+    "mcpOnDemandDesc": "Ativar sob demanda",
+    "polUiSec": "Exibição da Interface",
+    "polTelLbl": "Mostrar barra de status compacta acima da entrada",
+    "polTelDesc": "Mostra velocidade de geração e uso de contexto; oculte para uma visão mais limpa",
+    "polChipsLbl": "Mostrar sugestões iniciais na tela inicial",
+    "polChipsDesc": "Mostra prompts rápidos abaixo da caixa de entrada; oculte para mais espaço limpo",
+    "resetDefault": "Restaurar padrões",
+    "saveAndApply": "Salvar e aplicar",
+    "savedToast": "Configurações salvas para novos chats"
   }
 }
