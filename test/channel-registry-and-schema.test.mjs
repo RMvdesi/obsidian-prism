@@ -154,6 +154,9 @@ test('CONFIG_SCHEMA is the single source of truth for DEFAULT_CONFIG, VALIDATORS
   assert.equal(cdp.validateConfigEntry('hiddenDockTabs', 'wallpaper,appearance'), false);
   assert.equal(cdp.validateConfigEntry('hiddenDockTabs', 'wallpaper,'), false);
   assert.equal(cdp.validateConfigEntry('prismDockPinned', false), true);
+  assert.equal(cdp.validateConfigEntry('inlineDiff', 'on'), true);
+  assert.equal(cdp.validateConfigEntry('inlineDiff', 'off'), true);
+  assert.equal(cdp.validateConfigEntry('inlineDiff', 'context-only'), false);
 
   // reconcileConfigAliases handles legacy aliases cleanly
   const reconciled = cdp.reconcileConfigAliases({
@@ -180,10 +183,11 @@ test('CONFIG_SCHEMA is the single source of truth for DEFAULT_CONFIG, VALIDATORS
   assert.equal(reconciled.prismDockPinned, true);
   assert.equal(reconciled.hiddenDockTabs, 'wallpaper,ai');
 
-  const strFalse = cdp.reconcileConfigAliases({ homeRipple: 'false', sidebarRestyle: 'FALSE', sidebar: 'FALSE' });
+  const strFalse = cdp.reconcileConfigAliases({ homeRipple: 'false', sidebarRestyle: 'FALSE', sidebar: 'FALSE', inlineDiff: false });
   assert.equal(strFalse.homeRipple, false);
   assert.equal(strFalse.sidebarRestyle, false);
   assert.equal(strFalse.sidebar, 'off');
+  assert.equal(strFalse.inlineDiff, 'off');
 
   const wbSpec = cdp.CHANNEL_REGISTRY.find((c) => c.id === 'workbenchEnhancer');
   assert.ok(wbSpec);
@@ -278,6 +282,7 @@ test('CHANNEL_REGISTRY contract covers all 16 delayed/on-demand channels with va
     sidebarStudio: 'off',
     hostLocalization: 'off',
     thoughtTranslate: 'off',
+    inlineDiff: 'off',
     periodicModelPicker: 'off',
     mascot: 'off',
     homeLayout: 'native',
@@ -303,6 +308,9 @@ test('CHANNEL_REGISTRY contract covers all 16 delayed/on-demand channels with va
   assert.equal(cdp.findChannel('visualAccents').build(gatedOffCfg), '');
   assert.equal(cdp.findChannel('thought').shouldEnable(gatedOffCfg), false);
   assert.equal(cdp.findChannel('thought').build(gatedOffCfg), '');
+  assert.equal(cdp.findChannel('inlineDiff').shouldEnable(gatedOffCfg), false);
+  assert.equal(cdp.findChannel('inlineDiff').build(gatedOffCfg), '');
+  assert.ok(cdp.findChannel('inlineDiff').configKeys.includes('inlineDiff'), 'inlineDiff channel must declare inlineDiff configKey');
   assert.equal(cdp.findChannel('periodicPicker').shouldEnable(gatedOffCfg), false);
   assert.equal(cdp.findChannel('periodicPicker').build(gatedOffCfg), '');
   assert.equal(cdp.findChannel('mascot').shouldEnable(gatedOffCfg), false);
@@ -330,7 +338,7 @@ test('CHANNEL_REGISTRY contract covers all 16 delayed/on-demand channels with va
 
   const offReport = cdp.getChannelBudgetReport(gatedOffCfg, { noDiskCache: true });
   assert.equal(offReport.ok, true);
-  for (const id of ['omni', 'sidebar', 'swarmI18n', 'thought', 'periodicPicker', 'mascot', 'mascotBond', 'homeStudio', 'telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu', 'projectPartitions', 'sidePanelVtabs', 'customAssets', 'visualAccents', 'promptEnhancer', 'contextGuard']) {
+  for (const id of ['omni', 'sidebar', 'swarmI18n', 'thought', 'inlineDiff', 'periodicPicker', 'mascot', 'mascotBond', 'homeStudio', 'telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu', 'projectPartitions', 'sidePanelVtabs', 'customAssets', 'visualAccents', 'promptEnhancer', 'contextGuard']) {
     const row = offReport.channels.find((c) => c.id === id);
     assert.equal(row.enabled, false);
     assert.equal(row.bytes, 0);
@@ -571,10 +579,10 @@ test('Phase 4D: settings-panel schema aligns with schema.cjs, cdp.js prunes 8 zo
   assert.equal(rootAttrs.get('data-theme'), 'dark', 'REMOVE_EXPRESSION must NEVER delete host documentElement[data-theme]');
 });
 
-test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 78 keys in src/config/schema.cjs', () => {
+test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 79 keys in src/config/schema.cjs', () => {
   const schema = cdp.CONFIG_SCHEMA;
   const allSchemaKeys = Object.keys(schema).sort();
-  assert.equal(allSchemaKeys.length, 78, 'CONFIG_SCHEMA expected 78 keys');
+  assert.equal(allSchemaKeys.length, 79, 'CONFIG_SCHEMA expected 79 keys');
 
   const canonicalLangs = [...schema.language.values];
   const autoOnOff = ['auto', 'on', 'off'];
@@ -748,7 +756,7 @@ test('settings-panel PRISM_SETTINGS_SCHEMA stays 100% in sync with all non-dockO
     'userBubbleStyle', 'permissionIconTone', 'uiFontSize',
     'sidePanelVerticalTabs', 'customCss', 'uiFont', 'uiFontCustom',
     'terminalFont', 'terminalFontCustom', 'promptEnhancer', 'contextGuard',
-    'compactThreshold', 'telemetryMetrics', 'telemetrySpeedCard', 'telemetryCardOrder', 'storageGuard',
+    'compactThreshold', 'telemetryMetrics', 'telemetrySpeedCard', 'telemetryCardOrder', 'storageGuard', 'inlineDiff',
   ]);
 
   // Verify visualAccents channel tracks themeOverride for hot theme switching

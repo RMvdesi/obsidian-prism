@@ -412,3 +412,104 @@ test('Surgery 1 & 2: thought binding teardown, staggered Tier 2/3 batches, skipp
   assert.equal(verifiedCount, 1);
   assert.equal(healEvals.includes('CH1_SHOULD_NOT_RUN'), false, 'Intact Ch1 probe must NOT re-evaluate 388KB Ch1');
 });
+
+test('Ch6 inlineDiff live toggle on -> off -> on tears down binding/script/DOM symmetrically and re-mounts cleanly', async () => {
+  let cfg = { ...cdp.DEFAULT_CONFIG, inlineDiff: 'on' };
+  const evals = [];
+  const addedBindings = [];
+  const removedBindings = [];
+  const addedScripts = [];
+  const removedScripts = [];
+
+  const entry = {
+    inlineDiffScriptId: 'diff-doc-1',
+    inlineDiffMounted: true,
+    inlineDiffBindingAdded: true,
+    inlineDiffSkipped: false,
+    lastInlineDiffHash: 'diff-hash-1',
+    lastInlineDiffScriptHash: 'diff-hash-1',
+    channelStates: { inlineDiff: { status: 'mounted' } },
+    session: {
+      closed: false,
+      async evaluate(expr) {
+        evals.push(String(expr));
+        if (String(expr) === 'FAST_REFRESH') return { ok: true, refreshed: true };
+        return { ok: true, status: 'mounted', codeHash: 'diff-hash-2' };
+      },
+      async send(method, params) {
+        if (method === 'Runtime.addBinding') addedBindings.push(params?.name);
+        if (method === 'Runtime.removeBinding') removedBindings.push(params?.name);
+        if (method === 'Page.addScriptToEvaluateOnNewDocument') {
+          addedScripts.push(params?.source);
+          return { identifier: `diff-doc-${addedScripts.length + 1}` };
+        }
+        if (method === 'Page.removeScriptToEvaluateOnNewDocument') removedScripts.push(params?.identifier);
+        return {};
+      },
+    },
+  };
+
+  const exprs = new Map([['inlineDiff', 'INLINE_DIFF_EXPR_ON']]);
+  const orch = {
+    _broadcastPending: false,
+    _broadcastRunning: false,
+    _broadcastWaiters: [],
+    _configSeq: 2,
+    _cdpFileSig: 'sig-1',
+    _lastBroadcastCfg: { ...cfg },
+    injectExpr: 'CH1_EXPR',
+    codeHash: 'ch1-hash',
+    readCdpFileSig: () => 'sig-1',
+    getChannelCacheOpts: () => ({ deferCacheWrite: true }),
+    scheduleBundleCacheFlush: () => {},
+    isRunning: () => true,
+    ensureOmniServer: async () => null,
+    ensureSidebarService: async () => null,
+    invokeRebuildBundle: () => {},
+    getCdp: () => ({
+      ...cdp,
+      readConfig: () => ({ ...cfg }),
+      buildInjectExpression: () => 'CH1_EXPR_2',
+      buildConfigRefreshExpression: () => 'FAST_REFRESH',
+    }),
+    getChannelCleanupExpression: (spec) => (spec?.id === 'inlineDiff' ? cdp.INLINE_DIFF_REMOVE_EXPRESSION : ''),
+    services: { syncOptionalServices: async () => {}, stopOmniServer: async () => {} },
+    swarmManager: { syncSwarmSessionsForConfig: async () => {}, syncIsolatedHostI18n: async () => null, resetCompiledCache: () => {} },
+    sessionRegistry: { sessions: new Map([['w1', entry]]), runExclusive: async (_e, fn) => fn() },
+    getRegisteredChannel: (id) => cdp.findChannel(id),
+    isChannelEnabled: (spec, c) => spec.id === 'inlineDiff' && c.inlineDiff !== 'off',
+    hasChannelFile: (spec) => spec.id === 'inlineDiff',
+    getChannelExpr: (id) => exprs.get(id) || '',
+    setChannelExpr: (id, v) => { exprs.set(id, v); return v; },
+    buildChannelExpr: (spec, c) => {
+      const next = spec.id === 'inlineDiff' && c.inlineDiff !== 'off' ? 'INLINE_DIFF_EXPR_REMOUNT' : '';
+      exprs.set(spec.id, next);
+      return next;
+    },
+    ensureChannelExpr: (spec, c) => exprs.get(spec.id) || orch.buildChannelExpr(spec, c),
+    getChannelExprHash: (spec, expr) => (expr ? `${spec.id}-hash-2` : ''),
+    getChannelCfgSig: (spec, c, expr) => (expr && c.inlineDiff !== 'off' ? `${spec.id}-hash-2` : ''),
+  };
+
+  // 1) Toggle inlineDiff -> 'off': symmetric teardown
+  cfg = { ...cfg, inlineDiff: 'off' };
+  await runBroadcastConfigRefresh(orch);
+  assert.equal(exprs.get('inlineDiff'), '', 'Disabled inlineDiff must clear channel expr to 0 B');
+  assert.ok(removedBindings.includes('__agPrismInlineDiffCall'), 'Disabling inlineDiff must remove CDP binding');
+  assert.ok(evals.some((e) => e.includes('ag-prism-inline-diff-css') && e.includes('delete window.__agPrismInlineDiff')), 'Disabling inlineDiff must evaluate INLINE_DIFF_REMOVE_EXPRESSION');
+  assert.ok(removedScripts.includes('diff-doc-1'), 'Disabling inlineDiff must remove NewDocument script');
+  assert.equal(entry.inlineDiffMounted, false);
+  assert.equal(entry.inlineDiffScriptId, null);
+  assert.equal(entry.inlineDiffBindingAdded, false);
+
+  // 2) Toggle inlineDiff -> 'on': clean re-mount
+  evals.length = 0;
+  cfg = { ...cfg, inlineDiff: 'on' };
+  await runBroadcastConfigRefresh(orch);
+  assert.equal(exprs.get('inlineDiff'), 'INLINE_DIFF_EXPR_REMOUNT');
+  assert.ok(addedBindings.includes('__agPrismInlineDiffCall'), 'Re-enabling inlineDiff must re-add CDP binding');
+  assert.ok(evals.includes('INLINE_DIFF_EXPR_REMOUNT'), 'Re-enabling inlineDiff must evaluate Ch6 payload');
+  assert.ok(addedScripts.includes('INLINE_DIFF_EXPR_REMOUNT'), 'Re-enabling inlineDiff must register NewDocument script');
+  assert.equal(entry.inlineDiffMounted, true);
+  assert.equal(entry.inlineDiffBindingAdded, true);
+});

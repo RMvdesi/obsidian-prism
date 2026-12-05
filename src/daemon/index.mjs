@@ -170,6 +170,7 @@ export class PrismDaemon extends PrismDaemonCompatBase {
       redact: (t) => this._redactSensitiveText(t),
       isOmniEnabled: () => this._isOmniEnabled(),
       isSidebarStudioEnabled: () => this._isSidebarStudioEnabled(),
+      isInlineDiffEnabled: () => this._isInlineDiffEnabled(),
       isSwarmTargetInfo: (info) => this._isSwarmTargetInfo(info),
       hasSwarmSession: (tid) => this.channelOrchestrator.swarmManager.swarmSessions.has(tid),
       onSwarmTargetEvent: (info) => this.channelOrchestrator.swarmManager.handleSwarmTargetEvent(info),

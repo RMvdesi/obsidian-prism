@@ -836,9 +836,9 @@ namespace AgyClaudeStyle
         private static readonly string[] AutoOnOffValues = new string[]{"auto","on","off"};
         private static readonly string[] StrictOnBoolKeys = new string[]{"ignoreReducedMotion","sidebarCompact","codeLigatures","autoArchiveOnExit","prismDockPinned","telemetrySpeedCard"};
         private static readonly string[] NotOffBoolKeys = new string[]{"homeGlow","smoothCaret","contextMenu","showDownloadableContent"};
-        private static readonly string[] BoolToOnOffKeys = new string[]{"telemetryModule","effortSliderModule","effortMemory","sidebarNavFold","projectPartitions","omniModule","sidebarStudio","autoUpdate","sidePanelVerticalTabs","customCss","promptEnhancer","contextGuard","storageGuard"};
+        private static readonly string[] BoolToOnOffKeys = new string[]{"telemetryModule","effortSliderModule","effortMemory","sidebarNavFold","projectPartitions","omniModule","sidebarStudio","autoUpdate","sidePanelVerticalTabs","customCss","promptEnhancer","contextGuard","storageGuard","inlineDiff"};
 
-        // Schema (78 keys)
+        // Schema (79 keys)
         private static readonly string[,] EnumSchemaSpecs = new string[,]
         {
             {"language","auto","L"},{"lang","auto","L"},{"palette","obsidian","host,obsidian,warm,claude"},{"themeOverride","auto","auto,dark,light"},{"lightPreset","crystal","crystal,alabaster"},{"darkAuraStyle","prism","prism,neon"},
@@ -850,7 +850,7 @@ namespace AgyClaudeStyle
             {"chatFont","default","default,system-sans,noto-sans,inter,harmony,custom"},{"uiFontSize","default","default,12px,14px,16px"},{"codeFont","default","default,jetbrains,cascadia,sfmono,custom"},{"ambientIntensity","100","0,35,70,100"},
             {"darkAura","subtle","subtle,balanced,vivid"},{"thoughtView","immersive","immersive,bilingual"},{"omniModule","on","O"},{"linkTarget","builtin","builtin,external"},{"sidebarStudio","off","O"},{"hostLocalization","auto","A"},
             {"autoUpdate","off","O"},{"updateChannel","stable","stable,beta"},{"sidePanelVerticalTabs","off","O"},{"customCss","off","O"},{"uiFont","default","default,system-sans,noto-sans,inter,harmony,custom"},
-            {"terminalFont","default","default,jetbrains,cascadia,sfmono,nerd-mono,custom"},{"promptEnhancer","off","O"},{"contextGuard","off","O"},{"compactThreshold","80","off,75,80,85,90"},{"storageGuard","on","O"}
+            {"terminalFont","default","default,jetbrains,cascadia,sfmono,nerd-mono,custom"},{"promptEnhancer","off","O"},{"contextGuard","off","O"},{"compactThreshold","80","off,75,80,85,90"},{"storageGuard","on","O"},{"inlineDiff","on","O"}
         };
         private static readonly string[] BoolSchemaDefaultTrueKeys = new string[]{"homeRipple","homeGlow","composerRestyle","sidebarRestyle","smoothCaret","contextMenu","showDownloadableContent"};
         private static readonly string[] BoolSchemaDefaultFalseKeys = new string[]{"ignoreReducedMotion","sidebarCompact","codeLigatures","autoArchiveOnExit","prismDockPinned","telemetrySpeedCard"};
@@ -3527,7 +3527,7 @@ namespace AgyClaudeStyle
                     "    try { w.__agPrismTelemetry?.sync?.(e); } catch {}\n" +
                     "    try { w.__agPrismEffortSlider?.sync?.(e); } catch {}\n" +
                     "    try { w.__agPrismThought?.sync?.(e); } catch {}\n" +
-                    "    try { w.__agPrismInlineDiff?.sync?.(e); } catch {}\n" +
+                    "    try { if (e && (e.inlineDiff === 'off' || e.inlineDiff === false)) w.__agPrismInlineDiff?.destroy?.(); else w.__agPrismInlineDiff?.sync?.(e); } catch {}\n" +
                     "    try { if (e.omniModule === 'off') w.__agPrismOmni?.destroy?.(); else w.__agPrismOmni?.sync?.(e, w.__agPrismOmniServerMeta || null); } catch {}\n" +
                     "    if (e && e.sidebarStudio !== 'on') {\n" +
                     "      try { w.__agPrismSidebar?.sync?.(e, w.__agPrismSidebarMeta || null); } catch {}\n" +
@@ -3726,15 +3726,9 @@ namespace AgyClaudeStyle
             StringBuilder sb = new StringBuilder(clientSource.Length + settingsUiSource.Length + bootCfgJson.Length + 3072);
             sb.Append(SubchannelHostGuardPrefix).Append(
                 "  const getSettingsSec = () => { try { return document.getElementById?.('ag-cs-settings-sec') || document.getElementById?.('ag-prism-settings-sec') || null; } catch { return null; } };\n" +
-                "  const cleanupThought = () => {\n" +
-                "    try { window.__agPrismThought?.destroy?.(); } catch {}\n" +
-                "    try { document.querySelectorAll?.('[data-testid=\"prism-thought-ai-config\"]')?.forEach?.((el) => el.remove()); } catch {}\n" +
-                "    try { delete window.__agPrismThought; } catch {}\n" +
-                "    try { delete globalThis.__agPrismThought; } catch {}\n" +
-                "    try { delete window.__agPrismThoughtSettingsUi; } catch {}\n" +
-                "    try { delete globalThis.__agPrismThoughtSettingsUi; } catch {}\n" +
-                "    try { const sec = getSettingsSec(); if (sec) { sec.__prismThoughtUiHandle = null; sec.__prismMountThoughtUi?.(); } } catch {}\n" +
-                "  };\n" +
+                "  const cleanupThought = () => { try { "
+            ).Append(ThoughtRemoveExpression).Append(
+                "; } catch {} };\n" +
                 "  const getLiveCfg = () => { try { const st = window.__agPrism?.getState?.(); return st && st.cfg && typeof st.cfg === 'object' ? st.cfg : null; } catch { return null; } };\n" +
                 "  const bootCfg = ").Append(bootCfgJson).Append(";\n" +
                 "  const initialLiveCfg = getLiveCfg();\n" +
@@ -3787,6 +3781,19 @@ namespace AgyClaudeStyle
             "  return { ok: true, status: 'off' };\n" +
             "})()";
 
+        public static bool ShouldEnableInlineDiff(Dictionary<string, object> cfg)
+        {
+            if (cfg == null) return true;
+            Dictionary<string, object> reconciled = ReconcileConfigAliases(cfg);
+            object rawObj;
+            if (!reconciled.TryGetValue("inlineDiff", out rawObj) || rawObj == null) return true;
+            if (rawObj is bool) return (bool)rawObj;
+            string rawStr = rawObj as string;
+            if (string.IsNullOrEmpty(rawStr)) return true;
+            string raw = rawStr.Trim().ToLowerInvariant();
+            return raw != "off" && raw != "false" && raw != "0" && raw != "none";
+        }
+
         public static string BuildInlineDiffExpression(string baseDir, PluginManifest manifest)
         {
             Dictionary<string, object> config = ReadConfig(baseDir, manifest);
@@ -3795,6 +3802,7 @@ namespace AgyClaudeStyle
 
         public static string BuildInlineDiffExpression(string pluginDir, Dictionary<string, object> cfg)
         {
+            if (!ShouldEnableInlineDiff(cfg)) return "";
             string clientPath = ResolveSafePluginFile(pluginDir, "vendor/inline-diff/inline-diff-client.js");
             if (string.IsNullOrEmpty(clientPath)) return "";
 
@@ -3810,22 +3818,17 @@ namespace AgyClaudeStyle
 
             StringBuilder sb = new StringBuilder(clientSource.Length + bootCfgJson.Length + 2560);
             sb.Append(SubchannelHostGuardPrefix).Append(
-                "  const cleanupInlineDiff = () => {\n" +
-                "    try { (window.__agPrismInlineDiff || globalThis.__agPrismInlineDiff)?.destroy?.(); } catch {}\n" +
-                "    try { document.getElementById?.('ag-prism-inline-diff-css')?.remove?.(); } catch {}\n" +
-                "    try { document.querySelectorAll?.('.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu')?.forEach?.((el) => el.remove()); } catch {}\n" +
-                "    try { delete window.__agPrismInlineDiff; } catch {}\n" +
-                "    try { delete globalThis.__agPrismInlineDiff; } catch {}\n" +
-                "    try { delete window.__agPrismInlineDiffFactory; } catch {}\n" +
-                "    try { delete globalThis.__agPrismInlineDiffFactory; } catch {}\n" +
-                "    try { delete window.__agPrismInlineDiffResolve; } catch {}\n" +
-                "  };\n" +
+                "  const cleanupInlineDiff = () => { try { "
+            ).Append(InlineDiffRemoveExpression).Append(
+                "; } catch {} };\n" +
                 "  const getLiveCfg = () => { try { const st = window.__agPrism?.getState?.(); return st && st.cfg && typeof st.cfg === 'object' ? st.cfg : null; } catch { return null; } };\n" +
                 "  const bootCfg = ").Append(bootCfgJson).Append(";\n" +
                 "  const targetHash = ").Append(hashJson).Append(";\n" +
                 "  const mountOrReuse = () => {\n" +
                 "    if (needDomMarkerOnReady && !hasDomMarker() && (isPlainHttpLocalhost || !/\\bantigravity\\b/i.test(String(document.title || '')))) return { ok: false, status: 'skipped-non-host' };\n" +
-                "    const effectiveCfg = getLiveCfg() || bootCfg;\n" +
+                "    const liveCfg = getLiveCfg();\n" +
+                "    if (liveCfg && (liveCfg.inlineDiff === 'off' || liveCfg.inlineDiff === false)) { cleanupInlineDiff(); return { ok: true, status: 'off', skippedByLiveCfg: true }; }\n" +
+                "    const effectiveCfg = liveCfg || bootCfg;\n" +
                 "    const existing = window.__agPrismInlineDiff || globalThis.__agPrismInlineDiff;\n" +
                 "    if (existing && !existing.getDebugState?.()?.destroyed && existing.__prismCodeHash === targetHash && typeof existing.sync === 'function') {\n" +
                 "      try { existing.sync(effectiveCfg); } catch {}\n" +

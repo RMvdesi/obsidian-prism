@@ -124,8 +124,10 @@ export async function verifyAndHealEntryUnlocked(orch, entry, force = false) {
     const plan = planChannelsForHeal(orch, entry, cfg, probe, now);
     const omniPlan = plan.items.find((i) => i.spec.id === 'omni');
     const sidebarPlan = plan.items.find((i) => i.spec.id === 'sidebar');
+    const inlineDiffPlan = plan.items.find((i) => i.spec.id === 'inlineDiff');
     const omniEnabled = Boolean(omniPlan?.enabled);
     const sidebarEnabled = Boolean(sidebarPlan?.enabled);
+    const inlineDiffEnabled = Boolean(inlineDiffPlan?.enabled);
 
     const probeCh1Intact = Boolean(
       probe.hasPrism &&
@@ -163,7 +165,7 @@ export async function verifyAndHealEntryUnlocked(orch, entry, force = false) {
           bindTask(THOUGHT_BINDING),
           bindTask(USAGE_BINDING),
           bindTask(PRISM_DOCK_BINDING),
-          orch.ensureBinding(entry, 'inlineDiff', 2600, true),
+          inlineDiffEnabled ? orch.ensureBinding(entry, 'inlineDiff', 2600, true) : null,
           omniEnabled ? bindTask(OMNI_BINDING) : null,
           sidebarEnabled ? orch.ensureBinding(entry, 'sidebar', 2600, true) : null,
         ].filter(Boolean)

@@ -477,6 +477,7 @@ export class SessionRegistry {
       const liveCdp = this._deps.getCdp();
       const omniEnabled = Boolean(this._deps.isOmniEnabled?.());
       const sidebarEnabled = Boolean(this._deps.isSidebarStudioEnabled?.());
+      const inlineDiffEnabled = this._deps.isInlineDiffEnabled ? Boolean(this._deps.isInlineDiffEnabled()) : true;
       const seenBindings = new Set();
       const addUniqueBinding = (bindingName, swallowErr = false) => {
         if (!bindingName || seenBindings.has(bindingName)) return null;
@@ -496,14 +497,14 @@ export class SessionRegistry {
         addUniqueBinding(REPO_BINDING),
         addUniqueBinding(THOUGHT_BINDING),
         addUniqueBinding(USAGE_BINDING),
-        addUniqueBinding(INLINE_DIFF_BINDING),
+        inlineDiffEnabled ? addUniqueBinding(INLINE_DIFF_BINDING) : null,
         addUniqueBinding(PRISM_DOCK_BINDING),
         omniEnabled ? addUniqueBinding(OMNI_BINDING) : null,
         sidebarEnabled ? addUniqueBinding(SIDEBAR_BINDING) : null,
       ].filter(Boolean);
       await Promise.all(handshakeTasks);
       entry.thoughtBindingAdded = true;
-      entry.inlineDiffBindingAdded = true;
+      if (inlineDiffEnabled) entry.inlineDiffBindingAdded = true;
       entry.prismDockBindingAdded = true;
       if (omniEnabled) entry.omniBindingAdded = true;
       if (sidebarEnabled) entry.sidebarBindingAdded = true;
