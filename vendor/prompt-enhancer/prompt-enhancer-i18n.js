@@ -32,6 +32,8 @@
       bridgeOffline: '提示词优化服务未连接，请检查配置。',
       failed: '优化失败，请稍后重试。',
       cancelled: '已取消优化。',
+      tokenWarning: '检测到关键路径、链接或代码标识可能被改写，请在预览中确认后再替换。',
+      langWarning: '检测到输出语言与原文不一致，请在预览中确认后再替换。',
       charCount: '字符',
     }),
     'zh-TW': Object.freeze({
@@ -61,6 +63,8 @@
       bridgeOffline: '提示詞優化服務未連線，請檢查設定。',
       failed: '優化失敗，請稍後重試。',
       cancelled: '已取消優化。',
+      tokenWarning: '偵測到關鍵路徑、連結或程式碼識別字可能被改寫，請在預覽中確認後再替換。',
+      langWarning: '偵測到輸出語言與原文不一致，請在預覽中確認後再替換。',
       charCount: '字元',
     }),
     en: Object.freeze({
@@ -90,6 +94,8 @@
       bridgeOffline: 'Prompt enhancer service is offline. Please check configuration.',
       failed: 'Enhancement failed. Please try again.',
       cancelled: 'Enhancement cancelled.',
+      tokenWarning: 'Protected paths, URLs, or identifiers may have changed. Review in preview before replacing.',
+      langWarning: 'Output language differs from original prompt. Review in preview before replacing.',
       charCount: 'chars',
     }),
     ja: Object.freeze({
@@ -119,6 +125,8 @@
       bridgeOffline: '最適化サービスに接続できません。設定を確認してください。',
       failed: '最適化に失敗しました。もう一度お試しください。',
       cancelled: '最適化をキャンセルしました。',
+      tokenWarning: 'パス・URL・識別子などの重要トークンが変更された可能性があります。プレビューで確認してから置換してください。',
+      langWarning: '出力言語が原文と異なる可能性があります。プレビューで確認してから置換してください。',
       charCount: '文字',
     }),
     ko: Object.freeze({
@@ -148,6 +156,8 @@
       bridgeOffline: '프롬프트 개선 서비스가 오프라인입니다. 설정을 확인해 주세요.',
       failed: '개선에 실패했습니다. 다시 시도해 주세요.',
       cancelled: '개선이 취소되었습니다.',
+      tokenWarning: '경로, URL 또는 식별자가 변경되었을 수 있습니다. 미리보기에서 확인한 뒤 교체하세요.',
+      langWarning: '출력 언어가 원문과 다를 수 있습니다. 미리보기에서 확인한 뒤 교체하세요.',
       charCount: '자',
     }),
     es: Object.freeze({
@@ -177,6 +187,8 @@
       bridgeOffline: 'El servicio de mejora no esta disponible. Revisa la configuracion.',
       failed: 'No se pudo mejorar el prompt. Intentalo de nuevo.',
       cancelled: 'Mejora cancelada.',
+      tokenWarning: 'Pueden haber cambiado rutas, URLs o identificadores protegidos. Revisa la vista previa antes de reemplazar.',
+      langWarning: 'El idioma de salida difiere del original. Revisa la vista previa antes de reemplazar.',
       charCount: 'caracteres',
     }),
     fr: Object.freeze({
@@ -206,6 +218,8 @@
       bridgeOffline: 'Le service d amelioration est hors ligne. Verifiez la configuration.',
       failed: 'Echec de l amelioration. Veuillez reessayer.',
       cancelled: 'Amelioration annulee.',
+      tokenWarning: 'Des chemins, URLs ou identifiants proteges ont peut-etre change. Verifiez dans l apercu avant de remplacer.',
+      langWarning: 'La langue de sortie differe de l original. Verifiez dans l apercu avant de remplacer.',
       charCount: 'caracteres',
     }),
     de: Object.freeze({
@@ -235,6 +249,8 @@
       bridgeOffline: 'Prompt-Optimierungsdienst ist offline. Bitte Konfiguration pruefen.',
       failed: 'Optimierung fehlgeschlagen. Bitte erneut versuchen.',
       cancelled: 'Optimierung abgebrochen.',
+      tokenWarning: 'Geschuetzte Pfade, URLs oder Bezeichner wurden moeglicherweise geaendert. Bitte vor dem Ersetzen in der Vorschau pruefen.',
+      langWarning: 'Die Ausgabesprache weicht vom Original ab. Bitte vor dem Ersetzen in der Vorschau pruefen.',
       charCount: 'Zeichen',
     }),
     tr: Object.freeze({
@@ -264,6 +280,8 @@
       bridgeOffline: 'Istem iyilestirme hizmeti cevrimdisi. Lutfen yapilandirmayi kontrol edin.',
       failed: 'Iyilestirme basarisiz oldu. Lutfen tekrar deneyin.',
       cancelled: 'Iyilestirme iptal edildi.',
+      tokenWarning: 'Korunan yollar, URL ler veya tanimlayicilar degismis olabilir. Degistirmeden once onizlemeden kontrol edin.',
+      langWarning: 'Cikti dili orijinal metinden farkli gorunuyor. Degistirmeden once onizlemeden kontrol edin.',
       charCount: 'karakter',
     }),
   });

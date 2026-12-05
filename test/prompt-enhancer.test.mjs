@@ -17,10 +17,15 @@ const peClient = require('../vendor/prompt-enhancer/prompt-enhancer-client.js');
 import {
   PromptEnhancerService,
   isReasoningModel,
+  buildEnhancementSystemPrompt,
+  stripPromptAsterisks,
   cleanEnhancedOutput,
+  extractUrls,
+  restoreMissingUrls,
   detectOutputIssue,
   sanitizeEnhancerTurns,
 } from '../vendor/prompt-enhancer/enhancer-service.mjs';
+import { createLlmProfilesService } from '../src/daemon/llm-profiles-service.mjs';
 
 function createMockDom({ initialText = '', cascadeId = 'cid-alpha', language = 'en' } = {}) {
   const listeners = [];
@@ -728,4 +733,157 @@ test('Ch23 P1-3 regression: domBus filter and onDomMutations short-circuit Lexic
   doc.querySelectorAll = origQsa;
   rt.destroy();
   realBus.dispose(doc, win);
+});
+
+test('Ch23 hardening: URL CJK boundary, in-place truncated URL fix, glob protection, lang guard, and 60s default timeout', async (t) => {
+  // 1. CJK adjacent to URL must not be swallowed, and truncated query/hash must be restored in place
+  const origWithCjk = '请查看https://example.com/docs/api?v=2#auth的说明';
+  assert.deepEqual(extractUrls(origWithCjk), ['https://example.com/docs/api?v=2#auth']);
+  const restored = restoreMissingUrls(origWithCjk, '请参考 (https://example.com/docs/api) 进行接口调试。');
+  assert.equal(restored, '请参考 (https://example.com/docs/api?v=2#auth) 进行接口调试。');
+
+  // 2. Glob patterns preserved while markdown emphasis and bullets are cleaned
+  const globInput = '* 检查 `**keep**` 和 src/**/*.ts 以及 **/*.mjs，注意 **重点** 和 *细节*';
+  assert.equal(
+    stripPromptAsterisks(globInput),
+    '- 检查 `**keep**` 和 src/**/*.ts 以及 **/*.mjs，注意 重点 和 细节'
+  );
+
+  // 3. System prompt must not emit contradictory Lang clause; detectOutputIssue catches language-mismatch both ways
+  const sysPrompt = buildEnhancementSystemPrompt('debug', { lang: 'zh-CN', includeRecentContext: true });
+  assert.equal(/Lang:/i.test(sysPrompt), false);
+  assert.equal(
+    detectOutputIssue('请帮我排查登录接口为什么返回五百错误', 'Please investigate why the login endpoint returns HTTP 500 errors.'),
+    'language-mismatch'
+  );
+  assert.equal(
+    detectOutputIssue('Please investigate why the login endpoint returns HTTP 500 errors.', '请排查登录接口返回五百错误的原因并给出修复方案。'),
+    'language-mismatch'
+  );
+
+  // 4. Service enhances with paired recentContext (maxTurns = recentContextCount * 2) and emits warning on language-mismatch
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pe-harden-'));
+  let capturedUserMsg = '';
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      const body = JSON.parse(raw || '{}');
+      capturedUserMsg = String(body?.messages?.find((m) => m.role === 'user')?.content || '');
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        choices: [{ message: { content: 'Please debug the authentication handler thoroughly and inspect server logs.' } }],
+      }));
+    });
+  });
+  t.after(async () => {
+    await new Promise((r) => server.close(r));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}/v1`;
+
+  const svc = new PromptEnhancerService({ configDir: tmpDir, legacyConfigDir: tmpDir, getEnabled: () => true });
+  svc._llmProfilesService.saveProfile({
+    id: 'p1', name: 'P1', protocol: 'openai-compat', baseUrl: base, apiKey: 'sk-test-harden-1234', defaultModel: 'gpt-4o', enabled: true,
+  });
+  const enhRes = await svc.enhance({
+    prompt: '请帮我排查登录接口为什么突然报错了',
+    profileId: 'p1',
+    model: 'gpt-4o',
+    includeRecentContext: true,
+    recentContextCount: 1,
+    turns: [
+      { role: 'user', text: '旧问题' },
+      { role: 'assistant', text: '旧回答' },
+      { role: 'user', text: '当前用户提问' },
+      { role: 'assistant', text: '当前助手回答' },
+    ],
+  });
+  assert.equal(enhRes.ok, true);
+  assert.equal(enhRes.warning, 'language-mismatch');
+  assert.ok(capturedUserMsg.includes('[user]\n当前用户提问'), 'recentContextCount=1 must keep paired user turn');
+  assert.ok(capturedUserMsg.includes('[assistant]\n当前助手回答'), 'recentContextCount=1 must keep paired assistant turn');
+  assert.equal(capturedUserMsg.includes('旧提问') || capturedUserMsg.includes('旧问题'), false);
+
+  // 5. Default timeout in llm-profiles-service is 60000ms
+  const profilesSvc = createLlmProfilesService({ configDir: tmpDir, legacyConfigDir: tmpDir });
+  const saved = profilesSvc.saveProfile({
+    id: 'p-default-timeout', name: 'Default Timeout', protocol: 'openai-compat', baseUrl: base, apiKey: 'sk-test-123456', defaultModel: 'gpt-4o',
+  });
+  assert.equal(saved.profile.timeoutMs, 60000);
+});
+
+test('Ch23 client guards: missing-tokens / language-mismatch open preview instead of overwriting, and extractContext pairs turns & filters noise', async () => {
+  const { win, doc, editor } = createMockDom({ initialText: 'Fix `src/app.js` bug', language: 'en' });
+  const convView = doc.querySelector('[data-testid="conversation-view"]');
+
+  // Replace default single message with noisy reasoning + streaming + paired rounds + >1200 char assistant reply
+  convView.querySelector('[data-testid="user-message-bubble"]')?.remove();
+
+  const addBubble = (tid, text, extraAttr = null) => {
+    const d = doc.createElement('div');
+    d.setAttribute('data-testid', tid);
+    if (extraAttr) d.setAttribute(extraAttr[0], extraAttr[1]);
+    d.textContent = text;
+    convView.appendChild(d);
+    return d;
+  };
+  addBubble('user-message-bubble', 'Round 1 user');
+  addBubble('agent-response', 'Round 1 assistant');
+  addBubble('user-message-bubble', 'Round 2 user');
+  const reasonWrap = doc.createElement('div');
+  reasonWrap.setAttribute('data-message-type', 'reasoning');
+  const reasonInner = doc.createElement('div');
+  reasonInner.setAttribute('data-testid', 'agent-response');
+  reasonInner.textContent = 'Internal chain of thought';
+  reasonWrap.appendChild(reasonInner);
+  convView.appendChild(reasonWrap);
+
+  const longMid = 'X'.repeat(1300);
+  addBubble('agent-response', `HEAD_MARKER ${longMid} TAIL_MARKER`);
+  addBubble('agent-response', 'Streaming partial output', ['aria-busy', 'true']);
+
+  let sentPayload = null;
+  let mockRes = { ok: true, enhanced: 'Fix bug cleanly', tokensPreserved: false, warning: 'missing-tokens' };
+  win.__agPrismPromptEnhancerCall = (jsonStr) => {
+    const req = JSON.parse(jsonStr);
+    if (req.action === 'enhance') {
+      sentPayload = req.payload;
+      queueMicrotask(() => win.__agPrismPromptEnhancerResolve(req.id, mockRes));
+    }
+  };
+
+  const rt = peClient.createRuntime({
+    win, doc, config: { enabled: true, lang: 'en', includeRecentContext: true, recentContextCount: 1 },
+  });
+
+  // Case A: missing-tokens must open preview panel and NOT overwrite editor
+  const r1 = await rt.triggerEnhancement({ preview: false });
+  assert.equal(r1.ok, true);
+  assert.equal(r1.preview, true);
+  assert.equal(r1.warning, 'missing-tokens');
+  assert.equal(editor.value, 'Fix `src/app.js` bug');
+  assert.ok(doc.querySelector('[data-testid="prism-prompt-enhancer-panel"]'));
+  assert.match(doc.querySelector('[data-testid="prism-prompt-enhancer-notice"]').textContent, /identifiers may have changed/i);
+
+  // Verify extractContext skipped reasoning & streaming, paired Round 2, and preserved head+tail of >1200 chars
+  assert.equal(sentPayload.recentContext.length, 2);
+  assert.equal(sentPayload.recentContext[0].text, 'Round 2 user');
+  assert.ok(sentPayload.recentContext[1].text.startsWith('HEAD_MARKER'));
+  assert.ok(sentPayload.recentContext[1].text.endsWith('TAIL_MARKER'));
+  assert.equal(sentPayload.recentContext[1].text.includes('Internal chain of thought'), false);
+  assert.equal(sentPayload.recentContext[1].text.includes('Streaming partial output'), false);
+
+  // Case B: language-mismatch also opens preview panel instead of silently replacing
+  doc.querySelector('[data-testid="prism-prompt-enhancer-close"]').click();
+  mockRes = { ok: true, enhanced: '请修复这个问题', tokensPreserved: true, warning: 'language-mismatch' };
+  const r2 = await rt.triggerEnhancement({ preview: false });
+  assert.equal(r2.ok, true);
+  assert.equal(r2.preview, true);
+  assert.equal(r2.warning, 'language-mismatch');
+  assert.equal(editor.value, 'Fix `src/app.js` bug');
+  assert.match(doc.querySelector('[data-testid="prism-prompt-enhancer-notice"]').textContent, /Output language differs/i);
+
+  rt.destroy();
 });

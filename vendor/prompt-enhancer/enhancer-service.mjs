@@ -293,7 +293,7 @@ export class PromptEnhancerService {
     const incCtx = payload?.includeRecentContext !== undefined ? Boolean(payload.includeRecentContext) : Boolean(r.cfg.includeRecentContext);
     const ctxCnt = Number.isFinite(Number(payload?.recentContextCount)) ? Math.max(1, Math.min(10, Math.round(Number(payload.recentContextCount)))) : r.cfg.recentContextCount;
     const rawTurns = payload?.turns ?? payload?.recentContext ?? payload?.contextTurns;
-    const turns = incCtx && Array.isArray(rawTurns) && rawTurns.length ? sanitizeEnhancerTurns(rawTurns, { secretKeys: r.secrets, maxTurns: ctxCnt }) : [];
+    const turns = incCtx && Array.isArray(rawTurns) && rawTurns.length ? sanitizeEnhancerTurns(rawTurns, { secretKeys: r.secrets, maxTurns: ctxCnt * 2 }) : [];
     const taskType = classifyEnhancementTask(original);
     const systemPrompt = buildEnhancementSystemPrompt(taskType, { lang: payload?.lang, includeRecentContext: turns.length > 0 });
     const safeOutboundPrompt = redactAll(original, r.secrets, null);
@@ -323,7 +323,8 @@ export class PromptEnhancerService {
       const issue = detectOutputIssue(original, enhanced, ex);
       if (issue && ISSUE_MAP[issue]) return fail(ISSUE_MAP[issue][0], ISSUE_MAP[issue][1]);
       const tokensPreserved = issue !== 'missing-tokens';
-      return { ok: true, enhanced, original, taskType, model: r.model, protocol, profileId: r.profileId, profileName: r.profileName, latencyMs: res.latencyMs, tokensPreserved, ...(!tokensPreserved && { warning: 'missing-tokens' }), ...(ex.finishReason && { finishReason: ex.finishReason }) };
+      const warning = issue === 'missing-tokens' || issue === 'language-mismatch' ? issue : '';
+      return { ok: true, enhanced, original, taskType, model: r.model, protocol, profileId: r.profileId, profileName: r.profileName, latencyMs: res.latencyMs, tokensPreserved, ...(warning && { warning }), ...(ex.finishReason && { finishReason: ex.finishReason }) };
     } finally {
       if (ext) try { ext.removeEventListener('abort', onExt); } catch {}
       if (this._inflight.get(reqId) === ctl) this._inflight.delete(reqId);
