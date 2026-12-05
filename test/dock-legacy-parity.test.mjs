@@ -516,7 +516,20 @@ test('4. End-to-end Dock UI roundtrip: AI translation/cache/diagnose/suggester, 
     assert.equal(dock.getState().config.ambientIntensity, '0');
     assert.equal(dock.getState().config.smoothCaret, false);
 
-    // D) Topbar search direct routing for all 7 new search keywords
+    // C2) Workspace -> Models & Input -> Interaction & Reading: inlineDiff binary switch toggles 'on' <-> 'off'
+    dock.switchTab('workspace', 'models');
+    await new Promise((r) => setTimeout(r, 20));
+    const inlineDiffRow = mainEl.querySelector('[data-prism-key="inlineDiff"]');
+    assert.ok(inlineDiffRow, 'Workspace models subtab must render inlineDiff switch row');
+    const inlineDiffSw = inlineDiffRow.querySelector('[role="switch"]');
+    assert.ok(inlineDiffSw, 'inlineDiff row must contain a switch control');
+    assert.equal(inlineDiffSw.getAttribute('aria-checked'), 'true', 'inlineDiff must default to on');
+    inlineDiffSw.click();
+    assert.equal(dock.getState().config.inlineDiff, 'off', 'Clicking inlineDiff switch must patch inlineDiff=off');
+    inlineDiffSw.click();
+    assert.equal(dock.getState().config.inlineDiff, 'on', 'Clicking inlineDiff switch again must patch inlineDiff=on');
+
+    // D) Topbar search direct routing for all 7 new search keywords + inlineDiff
     const searchInp = shadow.querySelector('.dock-search-input');
     const searchTargets = [
       ['工具调用翻译', 'ai', ''],
@@ -526,6 +539,7 @@ test('4. End-to-end Dock UI roundtrip: AI translation/cache/diagnose/suggester, 
       ['language server', 'system', 'general'],
       ['还原归档', 'system', 'general'],
       ['场景预设', 'appearance', ''],
+      ['行内差异预览', 'workspace', 'models'],
     ];
     for (const [qStr, expTab, expSub] of searchTargets) {
       searchInp.value = qStr;

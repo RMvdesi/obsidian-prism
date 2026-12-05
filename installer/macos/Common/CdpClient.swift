@@ -422,7 +422,7 @@ enum CdpHelper {
     private static let strictOnBoolKeys = ["ignoreReducedMotion","sidebarCompact","codeLigatures","autoArchiveOnExit","prismDockPinned","telemetrySpeedCard"]
     private static let notOffBoolKeys = ["homeGlow","smoothCaret","contextMenu","showDownloadableContent"]
 
-    // Schema (78 keys)
+    // Schema (79 keys)
     private static let enumSchemaSpecs: [(String, String, String)] = [
         ("language","auto","L"),("lang","auto","L"),("palette","obsidian","host,obsidian,warm,claude"),("themeOverride","auto","auto,dark,light"),("lightPreset","crystal","crystal,alabaster"),("darkAuraStyle","prism","prism,neon"),
         ("motionLevel","ultra","off,subtle,standard,ultra"),("performanceMode","balanced","balanced,performance,quality,auto,eco"),("targetFps","180","60,120,180,native"),("telemetryModule","auto","A"),("telemetryQuotaMode","compact","compact,both"),
@@ -433,7 +433,7 @@ enum CdpHelper {
         ("chatFont","default","default,system-sans,noto-sans,inter,harmony,custom"),("uiFontSize","default","default,12px,14px,16px"),("codeFont","default","default,jetbrains,cascadia,sfmono,custom"),("ambientIntensity","100","0,35,70,100"),
         ("darkAura","subtle","subtle,balanced,vivid"),("thoughtView","immersive","immersive,bilingual"),("omniModule","on","O"),("linkTarget","builtin","builtin,external"),("sidebarStudio","off","O"),("hostLocalization","auto","A"),
         ("autoUpdate","off","O"),("updateChannel","stable","stable,beta"),("sidePanelVerticalTabs","off","O"),("customCss","off","O"),("uiFont","default","default,system-sans,noto-sans,inter,harmony,custom"),
-        ("terminalFont","default","default,jetbrains,cascadia,sfmono,nerd-mono,custom"),("promptEnhancer","off","O"),("contextGuard","off","O"),("compactThreshold","80","off,75,80,85,90"),("storageGuard","on","O"),
+        ("terminalFont","default","default,jetbrains,cascadia,sfmono,nerd-mono,custom"),("promptEnhancer","off","O"),("contextGuard","off","O"),("compactThreshold","80","off,75,80,85,90"),("storageGuard","on","O"),("inlineDiff","on","O"),
     ]
     private static let boolSchemaDefaultTrueKeys = ["homeRipple","homeGlow","composerRestyle","sidebarRestyle","smoothCaret","contextMenu","showDownloadableContent"]
     private static let boolSchemaDefaultFalseKeys = ["ignoreReducedMotion","sidebarCompact","codeLigatures","autoArchiveOnExit","prismDockPinned","telemetrySpeedCard"]
@@ -633,7 +633,7 @@ enum CdpHelper {
         }
         for k in strictOnBoolKeys { if let v = out[k], v.boolValue != nil || v.stringValue != nil { out[k] = .bool(toStrictOnBool(v)) } }
         for k in notOffBoolKeys { if let v = out[k], v.boolValue != nil || v.stringValue != nil { out[k] = .bool(toBoolOnOff(v)) } }
-        for k in ["telemetryModule","effortSliderModule","effortMemory","omniModule","sidebarStudio","autoUpdate","sidebarNavFold","projectPartitions","sidePanelVerticalTabs","customCss","promptEnhancer","contextGuard","storageGuard"] {
+        for k in ["telemetryModule","effortSliderModule","effortMemory","omniModule","sidebarStudio","autoUpdate","sidebarNavFold","projectPartitions","sidePanelVerticalTabs","customCss","promptEnhancer","contextGuard","storageGuard","inlineDiff"] {
             if let v = out[k], case .bool(let b) = v { out[k] = .string(b ? "on" : "off") }
         }
         if out["palette"]?.stringValue == "claude" { out["palette"] = .string("warm") }
@@ -1655,7 +1655,7 @@ enum CdpHelper {
             "    try { window.__agPrismTelemetry?.sync?.(effectiveCfg); } catch {}\n" +
             "    try { window.__agPrismEffortSlider?.sync?.(effectiveCfg); } catch {}\n" +
             "    try { window.__agPrismThought?.sync?.(effectiveCfg); } catch {}\n" +
-            "    try { window.__agPrismInlineDiff?.sync?.(effectiveCfg); } catch {}\n" +
+            "    try { if (effectiveCfg && (effectiveCfg.inlineDiff === 'off' || effectiveCfg.inlineDiff === false)) window.__agPrismInlineDiff?.destroy?.(); else window.__agPrismInlineDiff?.sync?.(effectiveCfg); } catch {}\n" +
             "    try { if (effectiveCfg.omniModule === 'off') window.__agPrismOmni?.destroy?.(); else window.__agPrismOmni?.sync?.(effectiveCfg, window.__agPrismOmniServerMeta || null); } catch {}\n" +
             "    if (effectiveCfg && effectiveCfg.sidebarStudio !== 'on') {\n" +
             "      try { window.__agPrismSidebar?.sync?.(effectiveCfg, window.__agPrismSidebarMeta || null); } catch {}\n" +
@@ -1803,12 +1803,7 @@ enum CdpHelper {
         sb.append(subchannelHostGuardPrefix)
         sb.append(
             "  const getSettingsSec = () => { try { return document.getElementById?.('ag-cs-settings-sec') || document.getElementById?.('ag-prism-settings-sec') || null; } catch { return null; } };\n" +
-            "  const cleanupThought = () => {\n" +
-            "    try { window.__agPrismThought?.destroy?.(); } catch {}\n" +
-            "    try { document.querySelectorAll?.('[data-testid=\"prism-thought-ai-config\"]')?.forEach?.((el) => el.remove()); } catch {}\n" +
-            "    try { delete window.__agPrismThought; delete globalThis.__agPrismThought; delete window.__agPrismThoughtSettingsUi; delete globalThis.__agPrismThoughtSettingsUi; } catch {}\n" +
-            "    try { const sec = getSettingsSec(); if (sec) { sec.__prismThoughtUiHandle = null; sec.__prismMountThoughtUi?.(); } } catch {}\n" +
-            "  };\n" +
+            "  const cleanupThought = () => { try { \(thoughtRemoveExpression); } catch {} };\n" +
             "  const getLiveCfg = () => { try { const st = window.__agPrism?.getState?.(); return st && st.cfg && typeof st.cfg === 'object' ? st.cfg : null; } catch { return null; } };\n" +
             "  const bootCfg = "
         )
@@ -1846,16 +1841,17 @@ enum CdpHelper {
             "    try { mountedThought?.sync?.(effectiveCfg); } catch {}\n" +
             "    try { window.__agPrism?.syncAbsorbed?.(); } catch {}\n" +
             "    try { getSettingsSec()?.__prismMountThoughtUi?.(); } catch {}\n" +
-            "    return { ok: true, status: 'mounted', codeHash: targetHash };\n" +
-            "  };\n" +
-            "  if ((needDomMarkerOnReady || !document.documentElement) && typeof document.addEventListener === 'function') {\n" +
-            "    document.addEventListener('DOMContentLoaded', () => { try { mountOrReuse(); } catch {} }, { once: true });\n" +
-            "    return { ok: true, status: 'deferred', codeHash: targetHash };\n" +
-            "  }\n" +
-            "  return mountOrReuse();\n})()"
+            "    return { ok: true, status: 'mounted', codeHash: targetHash };\n  };\n"
         )
+        sb.append(subchannelDeferTailJs)
         return sb
     }
+
+    private static let subchannelDeferTailJs =
+        "  if ((needDomMarkerOnReady || !document.documentElement) && typeof document.addEventListener === 'function') {\n" +
+        "    document.addEventListener('DOMContentLoaded', () => { try { mountOrReuse(); } catch {} }, { once: true });\n" +
+        "    return { ok: true, status: 'deferred', codeHash: targetHash };\n" +
+        "  }\n  return mountOrReuse();\n})()"
 
     static let inlineDiffRemoveExpression: String = """
     (() => {
@@ -1867,12 +1863,24 @@ enum CdpHelper {
     })()
     """
 
+    static func shouldEnableInlineDiff(_ cfg: [String: JsonValue]?) -> Bool {
+        guard let cfg = cfg else { return true }
+        let reconciled = reconcileConfigAliases(cfg)
+        guard let val = reconciled["inlineDiff"] else { return true }
+        if case .bool(let b) = val { return b }
+        if let s = val.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !s.isEmpty {
+            return s != "off" && s != "false" && s != "0" && s != "none"
+        }
+        return true
+    }
+
     static func buildInlineDiffExpression(baseDir: String, manifest: PluginManifest) -> String {
         let config = readConfig(baseDir: baseDir, manifest: manifest)
         return buildInlineDiffExpression(baseDir: baseDir, cfg: config)
     }
 
     static func buildInlineDiffExpression(baseDir: String, cfg: [String: JsonValue]?) -> String {
+        if !shouldEnableInlineDiff(cfg) { return "" }
         guard let clientPath = resolveSafePluginFile(baseDir: baseDir, relPath: "vendor/inline-diff/inline-diff-client.js"),
               let clientSource = try? String(contentsOfFile: clientPath, encoding: .utf8), !clientSource.isEmpty else {
             return ""
@@ -1886,12 +1894,7 @@ enum CdpHelper {
         sb.reserveCapacity(clientSource.count + bootCfgJson.count + 2560)
         sb.append(subchannelHostGuardPrefix)
         sb.append(
-            "  const cleanupInlineDiff = () => {\n" +
-            "    try { (window.__agPrismInlineDiff || globalThis.__agPrismInlineDiff)?.destroy?.(); } catch {}\n" +
-            "    try { document.getElementById?.('ag-prism-inline-diff-css')?.remove?.(); } catch {}\n" +
-            "    try { document.querySelectorAll?.('.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu')?.forEach?.((el) => el.remove()); } catch {}\n" +
-            "    try { delete window.__agPrismInlineDiff; delete globalThis.__agPrismInlineDiff; delete window.__agPrismInlineDiffFactory; delete globalThis.__agPrismInlineDiffFactory; delete window.__agPrismInlineDiffResolve; } catch {}\n" +
-            "  };\n" +
+            "  const cleanupInlineDiff = () => { try { \(inlineDiffRemoveExpression); } catch {} };\n" +
             "  const getLiveCfg = () => { try { const st = window.__agPrism?.getState?.(); return st && st.cfg && typeof st.cfg === 'object' ? st.cfg : null; } catch { return null; } };\n" +
             "  const bootCfg = "
         )
@@ -1901,7 +1904,9 @@ enum CdpHelper {
         sb.append(
             ";\n  const mountOrReuse = () => {\n" +
             "    if (needDomMarkerOnReady && !hasDomMarker() && (isPlainHttpLocalhost || !/\\bantigravity\\b/i.test(String(document.title || '')))) return { ok: false, status: 'skipped-non-host' };\n" +
-            "    const effectiveCfg = getLiveCfg() || bootCfg;\n" +
+            "    const liveCfg = getLiveCfg();\n" +
+            "    if (liveCfg && (liveCfg.inlineDiff === 'off' || liveCfg.inlineDiff === false)) { cleanupInlineDiff(); return { ok: true, status: 'off', skippedByLiveCfg: true }; }\n" +
+            "    const effectiveCfg = liveCfg || bootCfg;\n" +
             "    const existing = window.__agPrismInlineDiff || globalThis.__agPrismInlineDiff;\n" +
             "    if (existing && !existing.getDebugState?.()?.destroyed && existing.__prismCodeHash === targetHash && typeof existing.sync === 'function') {\n" +
             "      try { existing.sync(effectiveCfg); } catch {}\n" +
@@ -1917,14 +1922,9 @@ enum CdpHelper {
             "    if (mounted && typeof mounted === 'object') { mounted.__prismCodeHash = targetHash; try { window.__agPrismInlineDiff = mounted; } catch {} try { globalThis.__agPrismInlineDiff = mounted; } catch {} }\n" +
             "    if (typeof factory === 'function') { try { window.__agPrismInlineDiffFactory = factory; } catch {} try { globalThis.__agPrismInlineDiffFactory = factory; } catch {} }\n" +
             "    try { mounted?.sync?.(effectiveCfg); } catch {}\n" +
-            "    return { ok: true, status: 'mounted', codeHash: targetHash };\n" +
-            "  };\n" +
-            "  if ((needDomMarkerOnReady || !document.documentElement) && typeof document.addEventListener === 'function') {\n" +
-            "    document.addEventListener('DOMContentLoaded', () => { try { mountOrReuse(); } catch {} }, { once: true });\n" +
-            "    return { ok: true, status: 'deferred', codeHash: targetHash };\n" +
-            "  }\n" +
-            "  return mountOrReuse();\n})()"
+            "    return { ok: true, status: 'mounted', codeHash: targetHash };\n  };\n"
         )
+        sb.append(subchannelDeferTailJs)
         return sb
     }
 

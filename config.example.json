@@ -74,5 +74,6 @@
   "telemetryMetrics": "",
   "telemetrySpeedCard": false,
   "telemetryCardOrder": "",
-  "storageGuard": "on"
+  "storageGuard": "on",
+  "inlineDiff": "on"
 }

@@ -478,9 +478,17 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
     });
   }
 
-  // 第六通道独立注入（Inline Diff 展开预览 + 样式与右键菜单）：与 Channel 1 解耦，缺文件时安全返回 ''，支持 codeHash 幂等跳过与热重载
+  function shouldEnableInlineDiff(config = null) {
+    const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
+    return cfg?.inlineDiff !== 'off' && cfg?.inlineDiff !== false;
+  }
+
+  // 第六通道独立注入（Inline Diff 展开预览 + 样式与右键菜单）：与 Channel 1 解耦，缺文件或 inlineDiff='off' 时安全返回 ''（0 B 零注入），支持 codeHash 幂等跳过与热重载
   function buildInlineDiffInjectExpression(config = null, opts = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
+    if (!shouldEnableInlineDiff(cfg)) {
+      return '';
+    }
     let minCode = '';
     let codeHash = '';
     if (opts && typeof opts.customClientSource === 'string') {
@@ -527,7 +535,12 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       if (needDomMarkerOnReady && !hasDomMarker() && (isPlainHttpLocalhost || !/\\bantigravity\\b/i.test(String(document.title || '')))) {
         return { ok: false, status: 'skipped-non-host' };
       }
-      const effectiveCfg = getLiveCfg() || bootCfg;
+      const liveCfg = getLiveCfg();
+      if (liveCfg && (liveCfg.inlineDiff === 'off' || liveCfg.inlineDiff === false)) {
+        cleanupInlineDiff();
+        return { ok: true, status: 'off', skippedByLiveCfg: true };
+      }
+      const effectiveCfg = liveCfg || bootCfg;
       const existing = window.__agPrismInlineDiff || globalThis.__agPrismInlineDiff;
       if (existing && !existing.getDebugState?.()?.destroyed && existing.__prismCodeHash === targetHash && typeof existing.sync === 'function') {
         try { existing.sync(effectiveCfg); } catch {}
@@ -572,6 +585,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     isSafeV2SidebarClientSource,
     buildOmniClientExpression,
     buildSidebarStudioExpression,
+    shouldEnableInlineDiff,
     buildInlineDiffInjectExpression,
   };
 }

@@ -384,7 +384,7 @@ test('3. 9-locale parity, 0 Hanzi in dock-i18n-latin.js, and 0 banned game terms
     'wsMetSpeed', 'wsMetTtft', 'wsMetCache', 'wsMetTokens', 'wsMetContext', 'wsGrpContextGuard',
     'wsContextGuard', 'wsCompactThreshold', 'wsContextGuardSafeHint', 'wsSidePanelVtabs',
     'dock.ai.promptEnhancer', 'masCodexTitle', 'masCodexDesc', 'masCodexBtn', 'masCodexSummary',
-    'dock.sys.storageGuard', 'dock.sys.storageGuardDesc',
+    'dock.sys.storageGuard', 'dock.sys.storageGuardDesc', 'wsInlineDiff', 'wsInlineDiffDesc',
   ];
   for (const k of TRACK_B_KEYS) assert.ok(enKeys.includes(k), `missing Track B i18n key in en: ${k}`);
 
@@ -958,10 +958,12 @@ test('7. Track B runtime alignment: store/schema 13-key parity and positional op
   for (const k of [
     'sidePanelVerticalTabs', 'customCss', 'uiFont', 'uiFontCustom', 'terminalFont', 'terminalFontCustom',
     'promptEnhancer', 'contextGuard', 'compactThreshold', 'telemetryMetrics', 'telemetrySpeedCard',
-    'telemetryCardOrder', 'storageGuard',
+    'telemetryCardOrder', 'storageGuard', 'inlineDiff',
   ]) {
     assert.equal(storeDef[k], schema.DEFAULT_CONFIG[k], `store.DEFAULT_CONFIG.${k} must match schema.cjs`);
   }
+  assert.equal(sandbox.__agPrismDockStore.normCfgVal('inlineDiff', false), 'off');
+  assert.equal(sandbox.__agPrismDockStore.normCfgVal('inlineDiff', true), 'on');
 
   dock.open('workspace', 'telemetry');
   await new Promise((r) => setImmediate(r));

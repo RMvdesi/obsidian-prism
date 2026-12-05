@@ -32,9 +32,9 @@ const BINDING_BY_CHANNEL = Object.freeze({
   projectPartitions: { name: (cdp) => cdp?.PARTITIONS_BINDING || PARTITIONS_BINDING, addedField: 'projectPartitionsBindingAdded' },
   prismDock: { name: (cdp) => cdp?.PRISM_DOCK_BINDING || PRISM_DOCK_BINDING, addedField: 'prismDockBindingAdded' },
 });
-const BINDING_MANAGED_CHANNELS = Object.freeze(['thought', 'wallpaper', 'suggester', 'promptEnhancer', 'projectPartitions', 'prismDock']);
+const BINDING_MANAGED_CHANNELS = Object.freeze(['thought', 'inlineDiff', 'wallpaper', 'suggester', 'promptEnhancer', 'projectPartitions', 'prismDock']);
 const BINDING_MANAGED_SET = new Set(BINDING_MANAGED_CHANNELS);
-const TEARDOWN_BINDING_CHANNELS = Object.freeze(['sidebar', 'inlineDiff', ...BINDING_MANAGED_CHANNELS]);
+const TEARDOWN_BINDING_CHANNELS = Object.freeze(['sidebar', ...BINDING_MANAGED_CHANNELS]);
 const HASH_RECONCILE_CHANNELS = new Set(['wallpaper', 'projectPartitions', 'prismDock']);
 const BOOT_AFTER_CH1_YIELD_MS = 16;
 const BOOT_TIER2_STAGGER_MS = 32;
@@ -117,6 +117,7 @@ export async function removeChannelBinding(orch, entry, channelId, timeoutMs = 2
   if (!meta || !entry || entry.session.closed) return;
   if (channelId === 'sidebar' && !entry.sidebarBindingAdded) return;
   if (channelId === 'projectPartitions' && !entry.projectPartitionsBindingAdded) return;
+  if (channelId === 'inlineDiff' && !entry.inlineDiffBindingAdded) return;
   const bindingName = meta.name(orch.getCdp());
   if (bindingName) {
     await entry.session.send('Runtime.removeBinding', { name: bindingName }, timeoutMs).catch(() => {});
@@ -175,7 +176,7 @@ export async function recordTrackableSkipOutcome(orch, entry, spec, evalRes, has
       if (f.skippedField) entry[f.skippedField] = false;
       entry[f.sigField] = hash;
       recordChannelSkipped(entry, spec.id, { codeHash: hash });
-      if (spec.id === 'projectPartitions') await removeChannelBinding(orch, entry, spec.id);
+      if (spec.id === 'projectPartitions' || spec.id === 'inlineDiff') await removeChannelBinding(orch, entry, spec.id);
     } else {
       entry[f.mountedField] = true;
       if (f.skippedField) entry[f.skippedField] = false;
