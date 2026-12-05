@@ -454,6 +454,13 @@ test('5. style.css .agy-overlay button sizing rule uses zero :has(), skips palet
     assert.ok(l.includes(pillExcl), `overlay .rounded-full rule must exempt [role="switch"]: ${l}`);
   }
   assert.ok(flatStyleCss.includes(pillExcl), 'flattened CSS must retain [role="switch"] exemption on .rounded-full badge rules');
+  for (const extraExcl of ['[role="checkbox"]', ':empty', '.rounded-full .rounded-full', '.w-7', '.w-3\\.5', 'button', 'svg']) {
+    assert.ok(
+      rawPillLines.every((l) => l.includes(extraExcl)),
+      `overlay .rounded-full rule must exempt non-role-switch toggle/icon selector ${extraExcl}`
+    );
+  }
+  assert.ok(flatSel.includes(':not(.rounded-full)'), 'flattened .agy-overlay button sizing rule must exempt .rounded-full controls');
 });
 
 test('6. style.css bottom-0 fade overlay mask rule excludes [data-testid="conversation-navigator"] and full-height side rails with 0 :has()', () => {
