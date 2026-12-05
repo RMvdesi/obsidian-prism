@@ -725,3 +725,44 @@ test('2D Periodic Table frosted glass compositor ::before, zero-reflow transitio
   assert.ok(bytes2d > 10000 && bytes2d < 260 * 1024, `Ch8 2D payload out of bounds: ${bytes2d} B`);
   assert.ok(bytes3d > 100000 && bytes3d <= 839680 && bytes3d < 836000, `Ch8 3D payload exceeds budget: ${bytes3d} B`);
 });
+
+test('3D periodic picker post-hold click suppression is strictly scoped to triggerBtn and never swallows unrelated document clicks', () => {
+  const sb = createInteractionSandbox();
+  sb.load(LOAD_3D);
+  const ctrl = sb.win.__agPrismPeriodicPickerFactory.mountPeriodicPicker({ root: sb.win, doc: sb.doc, mode: 'on' });
+  const badge = sb.triggerBtn.querySelector('.ag-pp-mini-keycap');
+  assert.ok(badge, '3D must mount .ag-pp-mini-keycap on triggerBtn');
+
+  const outsideItem = sb.doc.createElement('button');
+  outsideItem.textContent = 'Gemini 4 Carbon High';
+  sb.doc.body.appendChild(outsideItem);
+
+  let outsideClicks = 0;
+  let triggerClicks = 0;
+  outsideItem.addEventListener('click', () => { outsideClicks += 1; });
+  sb.triggerBtn.addEventListener('click', () => { triggerClicks += 1; });
+
+  // 1) Long-press arms 800ms click suppression targeting triggerBtn; an immediate click on an unrelated element must pass through and clear the window
+  badge.dispatchEvent(new sb.PointerEvent('pointerdown', { clientX: 112, clientY: 694 }));
+  sb.advance(430);
+  assert.equal(ctrl.isOpen(), true, '420ms hold must open 3D picker');
+  sb.triggerBtn.dispatchEvent(new sb.PointerEvent('pointerup', { clientX: 112, clientY: 694 }));
+
+  const outsideClickEv = new sb.MouseEvent('click', { bubbles: true, cancelable: true });
+  outsideItem.dispatchEvent(outsideClickEv);
+  assert.equal(outsideClickEv.defaultPrevented, false, 'Unrelated document click must never be swallowed during post-hold suppression window');
+  assert.equal(outsideClicks, 1, 'Unrelated element click listener must fire normally');
+
+  // 2) Long-press close arms suppression again; a trailing click on triggerBtn itself must still be suppressed
+  badge.dispatchEvent(new sb.PointerEvent('pointerdown', { clientX: 112, clientY: 694 }));
+  sb.advance(430);
+  assert.equal(ctrl.isOpen(), false, '420ms hold while open must close 3D picker');
+  sb.triggerBtn.dispatchEvent(new sb.PointerEvent('pointerup', { clientX: 112, clientY: 694 }));
+
+  const triggerClickEv = new sb.MouseEvent('click', { bubbles: true, cancelable: true });
+  sb.triggerBtn.dispatchEvent(triggerClickEv);
+  assert.equal(triggerClickEv.defaultPrevented, true, 'Trailing synthetic/browser click on triggerBtn itself must still be suppressed');
+  assert.equal(triggerClicks, 0, 'Suppressed triggerBtn click must not reopen native dropdown');
+
+  ctrl.destroy();
+});

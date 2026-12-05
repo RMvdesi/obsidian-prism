@@ -1910,19 +1910,81 @@ delete m.__cesSubUb; delete m.__cesSubBd;
 };
 _boundSubs.add(m);
 }
+var _dismissedSubStamp = typeof WeakMap === "function" ? new WeakMap() : null;
+function _hasVisibleNestedSubmenu(panel) {
+if (!doc?.querySelectorAll) return false;
+var menus = doc.querySelectorAll('[role="menu"]');
+for (var i = 0; i < menus.length; i += 1) {
+var menu = menus[i];
+if (!menu || menu === panel || menu === activeShell || menu.contains?.(panel)) continue;
+if (menu.getAttribute?.(_A_HP) === "1" || menu.getAttribute?.(_A_L3) === "1") continue;
+if (menu.closest?.("[" + _A_HP + '="1"],[' + _A_L3 + '="1"]')) continue;
+if (_isTrigVisible(menu)) return true;
+}
+return false;
+}
+function _releasePanelInertLock(panel) {
+if (!panel) return;
+if (_hasVisibleNestedSubmenu(panel)) {
+if (activeSection?.hasAttribute?.("data-base-ui-inert")) activeSection.removeAttribute("data-base-ui-inert");
+return;
+}
+var shell = activeShell || findPanelShell(panel);
+if (shell?.style && shell.style.pointerEvents === "none") { try { shell.style.pointerEvents = ""; } catch {} }
+if (panel.style && panel.style.pointerEvents === "none") { try { panel.style.pointerEvents = ""; } catch {} }
+if (shell?.hasAttribute?.("data-base-ui-inert")) { try { shell.removeAttribute("data-base-ui-inert"); } catch {} }
+if (panel.hasAttribute?.("data-base-ui-inert")) { try { panel.removeAttribute("data-base-ui-inert"); } catch {} }
+for (var inertNode of panel.querySelectorAll?.("[data-base-ui-inert]") || []) {
+try { inertNode.removeAttribute("data-base-ui-inert"); } catch {}
+}
+}
+function _dismissNestedSubmenu(subMenuEl) {
+if (!subMenuEl || subMenuEl.isConnected === false) return false;
+if (subMenuEl === activePanel || subMenuEl === activeShell || subMenuEl.contains?.(activePanel)) return false;
+if (subMenuEl.getAttribute?.("role") !== "menu") return false;
+if (_dismissedSubStamp) {
+var prevAt = _dismissedSubStamp.get(subMenuEl) || 0;
+if (Date.now() - prevAt < 80) return false;
+_dismissedSubStamp.set(subMenuEl, Date.now());
+}
+var fiberKey = Object.keys(subMenuEl).find((k) => k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$"));
+var fiber = fiberKey ? subMenuEl[fiberKey] : null;
+for (var depth = 0; fiber && depth < 18; depth += 1, fiber = fiber.return) {
+var props = fiber.memoizedProps;
+if (props && (props.modelOptions || typeof props.setIsOpen === "function")) break;
+var store = props && (props.value?.store || props.store);
+if (store && typeof store.setOpen === "function") {
+try {
+var evCtor = win?.Event || (typeof Event === "function" ? Event : null);
+var syntheticEvent = evCtor ? new evCtor("none") : {};
+store.setOpen(false, { reason: "none", event: syntheticEvent, cancel() {}, allowPropagation() {}, isCanceled: false, isPropagationAllowed: false });
+return true;
+} catch {}
+break;
+}
+}
+return false;
+}
 function _syHide(p) {
-var nh = new Set(), ga = (e, k) => e?.getAttribute?.(k), hp = (e) => !!(e && (e === p || e.contains?.(p) || e.querySelector?.(_S_MP))), l2 = (e) => { if (!e) return false; if (ga(e, _A_L2) === "1" || e.querySelector?.("[" + _A_L2 + '="1"],' + _S_OR)) return true; for (var b of _boundSubs) if (b && (b === e || e.contains?.(b))) return true; return false; }, isPr = (e) => e && /^div$/i.test(e.tagName) && ga(e, "role") === "presentation", m, q, oe, c, isO;
+var nh = new Set(), dismissMenus = [], ga = (e, k) => e?.getAttribute?.(k), hp = (e) => !!(e && (e === p || e.contains?.(p) || e.querySelector?.(_S_MP))), l2 = (e) => { if (!e) return false; if (ga(e, _A_L2) === "1" || e.querySelector?.("[" + _A_L2 + '="1"],' + _S_OR)) return true; for (var b of _boundSubs) if (b && (b === e || e.contains?.(b))) return true; return false; }, isPr = (e) => e && /^div$/i.test(e.tagName) && ga(e, "role") === "presentation", m, q, oe, c, isO;
 if (p) {
 if (activeSection?.hasAttribute?.("data-base-ui-inert")) activeSection.removeAttribute("data-base-ui-inert");
 for (oe of doc?.querySelectorAll?.(_S_EOPT + "," + _S_OE + "," + _S_EH) || []) {
 isO = ga(oe, "data-testid") === _OP_E;
 if (isO && !hp(oe) && ga(oe, _A_L2) !== "1") nh.add(oe);
-if ((m = oe.closest?.('[role="menu"]')) && !hp(m) && (!isO || !l2(m))) { nh.add(m); if (!isO && isPr(q = m.parentElement) && !hp(q)) nh.add(q); }
+if ((m = oe.closest?.('[role="menu"]')) && !hp(m) && (!isO || !l2(m))) { nh.add(m); dismissMenus.push(m); if (!isO && isPr(q = m.parentElement) && !hp(q)) nh.add(q); }
 if (isO) for (c = oe.parentElement; c && c !== doc.body; c = c.parentElement) if (isPr(c) && !hp(c) && !l2(c)) nh.add(c);
 }
 }
 for (c of _hiddenEffSubs) if (!c || c.isConnected === false || !nh.has(c)) { try { c?.removeAttribute(_A_HP); } catch {} _hiddenEffSubs.delete(c); }
 for (c of nh) { try { if (ga(c, _A_HP) !== "1") c.setAttribute(_A_HP, "1"); } catch {} _hiddenEffSubs.add(c); }
+if (p && (dismissMenus.length > 0 || _hiddenL3.size > 0)) {
+_releasePanelInertLock(p);
+for (var dm of dismissMenus) { ((targetMenu) => { qM(() => { _dismissNestedSubmenu(targetMenu); if (activePanel === p) _releasePanelInertLock(p); }); })(dm); }
+for (var l3Menu of _hiddenL3.keys()) { if (l3Menu?.getAttribute?.("role") === "menu") ((targetMenu) => { qM(() => { _dismissNestedSubmenu(targetMenu); }); })(l3Menu); }
+} else if (p) {
+_releasePanelInertLock(p);
+}
 }
 function _sySubs(panel, c, p) {
 _boundSubs.forEach((m) => { if (!m || m.isConnected === false || !panel || !_isSub(m, c)) _ubSub(m); });
@@ -2041,9 +2103,31 @@ if (_isF(ME)) [["mouseenter", false], ["mouseover", true], ["mousemove", true]].
 else if (!_isF(PE) && _isF(EV)) trigger.dispatchEvent(new EV("pointerenter", { bubbles: false, cancelable: true }));
 } catch {} finally { uSyn = false; }
 }
+function _dismissOpenUsageMenu(usageTriggerEl) {
+var trig = (usageTriggerEl && usageTriggerEl.getAttribute?.("aria-expanded") === "true" ? usageTriggerEl : null);
+if (!trig) {
+for (var cand of panel.querySelectorAll?.('[aria-haspopup="menu"][aria-expanded="true"]') || []) {
+if (fUsg(cand)) { trig = cand; break; }
+}
+}
+if (!trig) return;
+var ctrlId = trig.getAttribute?.("aria-controls") || trig.querySelector?.("[aria-controls]")?.getAttribute?.("aria-controls");
+var subMenu = ctrlId && doc?.getElementById ? doc.getElementById(ctrlId) : null;
+if (subMenu && _dismissNestedSubmenu(subMenu)) {
+qM(() => { if (activePanel === panel) _releasePanelInertLock(panel); });
+return;
+}
+try {
+var PE = win?.PointerEvent || (typeof PointerEvent !== "undefined" ? PointerEvent : null);
+var ME = win?.MouseEvent || (typeof MouseEvent !== "undefined" ? MouseEvent : null);
+uSyn = true;
+if (_isF(PE)) trig.dispatchEvent(new PE("pointerleave", { bubbles: false, cancelable: true }));
+if (_isF(ME)) trig.dispatchEvent(new ME("mouseleave", { bubbles: false, cancelable: true }));
+} catch {} finally { uSyn = false; }
+}
 function onPeC(ev) {
 if (uSyn) return;
-if (fEg(ev.target)) { rstUsg(); _stp(ev); return; }
+if (fEg(ev.target)) { var prevU = uOk ? uEl : null; rstUsg(); _dismissOpenUsageMenu(prevU); _stp(ev); return; }
 var trigger = fUsg(ev.target);
 if (!trigger) { rstUsg(); return; }
 if ((uOk || uTm) && uEl === trigger) { if (!uOk) _stp(ev); return; }
@@ -2054,7 +2138,7 @@ uTm = setTimeout(() => { uTm = null; _emitUsg(trigger, cx, cy, pid, pt); }, 300)
 }
 function onPoC(ev) {
 if (uSyn) return;
-if (fEg(ev.target)) { if (uOk || uTm) rstUsg(); _stp(ev); return; }
+if (fEg(ev.target)) { var prevU = uOk ? uEl : null; if (uOk || uTm) rstUsg(); _dismissOpenUsageMenu(prevU); _stp(ev); return; }
 var trigger = fUsg(ev.target);
 if (!trigger) { if (uOk || uTm) rstUsg(); return; }
 if (!uOk) {

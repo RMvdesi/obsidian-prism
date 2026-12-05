@@ -5886,6 +5886,15 @@
           return;
         }
         if (ev && overlayEl && typeof overlayEl.contains === 'function' && overlayEl.contains(ev.target)) return;
+        if (suppressTargetBtn && ev && !isTargetWithinNode(suppressTargetBtn, ev.target)) {
+          suppressUntilMs = 0;
+          suppressTargetBtn = null;
+          if (suppressTimer) {
+            clearTimer(suppressTimer);
+            suppressTimer = 0;
+          }
+          return;
+        }
         if (ev) {
           if (typeof ev.preventDefault === 'function') ev.preventDefault();
           if (typeof ev.stopPropagation === 'function') ev.stopPropagation();

@@ -2213,3 +2213,155 @@ test('Scenario 14 (View Usage hover/click regression after mouseenter/mouseover 
 
   agObs.stop();
 });
+
+test('Scenario 15 (Base UI nested submenu inert lock & View Usage handoff): hidden effort submenus are cleanly dismissed via Base UI store.setOpen without closing outer menu, parent pointer-events/inert lock is released, visible submenus are preserved, and moving from View Usage back to model rows dismisses the usage submenu', async () => {
+  const env = createSimEnv();
+  class FakePointerEvent {
+    constructor(type, init = {}) {
+      this.type = type;
+      Object.assign(this, init);
+    }
+  }
+  class FakeMouseEvent {
+    constructor(type, init = {}) {
+      this.type = type;
+      Object.assign(this, init);
+    }
+  }
+  env.win.PointerEvent = FakePointerEvent;
+  env.win.MouseEvent = FakeMouseEvent;
+
+  const neonHigh = { label: 'Gemini 4 Neon (High)', modelId: 'gemini-4-neon-high', value: 1532 };
+  const neonMed = { label: 'Gemini 4 Neon (Medium)', modelId: 'gemini-4-neon-medium', value: 1533 };
+  let outerSetIsOpenCalls = 0;
+  const selectorCtx = {
+    effortIndex: new Map([['gemini-4-neon', new Map([['medium', neonMed], ['high', neonHigh]])]]),
+    modelOptions: [neonMed, neonHigh],
+    selectedModel: neonHigh,
+    setIsOpen() { outerSetIsOpenCalls += 1; },
+  };
+
+  const trigger = env.makeTrigger('Gemini 4 Neon', 'High');
+  env.body.appendChild(trigger);
+  const shell = env.makeEl('div', { attrs: { role: 'menu' } });
+  const { panel, listWrap } = env.makePanel();
+  const { row: groupRow } = env.addGroupRow(listWrap, 'Gemini 4 Neon', 'High');
+  const viewUsageRow = env.makeEl('div', {
+    attrs: { role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
+    className: 'agy-overlay-item',
+  });
+  viewUsageRow.appendChild(env.makeEl('span', { text: '查看用量明细' }));
+  panel.appendChild(viewUsageRow);
+  shell.appendChild(panel);
+  env.body.appendChild(shell);
+  env.attachFiberChain(panel, { selectorCtx, convId: 'conv-inert-15', globalModelCtx: { setModelConfigByLabelForConversation() {} } });
+
+  const agObs = upstreamLib.installAntigravityObserver({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+  });
+
+  // Subcase A: Base UI opens a hidden effort submenu and locks the parent shell with pointer-events:none + data-base-ui-inert
+  const effSubMenu = env.makeEl('div', { attrs: { role: 'menu', 'data-nested': '' } });
+  effSubMenu.appendChild(env.makeEl('div', { attrs: { 'data-testid': 'model-selector-effort-option' }, text: 'High' }));
+  const effDismissCalls = [];
+  effSubMenu.__reactFiber$sub = {
+    memoizedProps: {},
+    return: {
+      memoizedProps: {
+        value: {
+          store: {
+            setOpen(open, details) {
+              effDismissCalls.push({ open, details });
+              if (open === false) effSubMenu.remove();
+            },
+          },
+        },
+      },
+      return: {
+        memoizedProps: { modelOptions: selectorCtx.modelOptions, setIsOpen: selectorCtx.setIsOpen },
+        return: null,
+      },
+    },
+  };
+  env.body.appendChild(effSubMenu);
+  shell.style.pointerEvents = 'none';
+  panel.setAttribute('data-base-ui-inert', '');
+  groupRow.setAttribute('data-base-ui-inert', '');
+  viewUsageRow.setAttribute('data-base-ui-inert', '');
+  const sliderSection = panel.querySelector('.ces-ag-effort-row')?.parentElement;
+  assert.ok(sliderSection, 'Inline effort slider must be mounted');
+  sliderSection.setAttribute('data-base-ui-inert', '');
+
+  agObs.rescan();
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.equal(effDismissCalls.length, 1, 'Hidden effort submenu must be dismissed via Base UI store.setOpen');
+  assert.equal(effDismissCalls[0].open, false, 'store.setOpen must be called with false');
+  assert.equal(effDismissCalls[0].details.reason, 'none', 'store.setOpen details.reason must be "none"');
+  assert.ok(effDismissCalls[0].details.event && effDismissCalls[0].details.event.type === 'none', 'store.setOpen details must include a synthetic Event object');
+  assert.equal(outerSetIsOpenCalls, 0, 'Dismissing nested submenu must never call outer panel setIsOpen');
+  assert.equal(shell.style.pointerEvents, '', 'Parent shell pointer-events:none lock must be released');
+  assert.equal(panel.hasAttribute('data-base-ui-inert'), false, 'Panel data-base-ui-inert must be cleared');
+  assert.equal(panel.querySelectorAll('[data-base-ui-inert]').length, 0, 'All panel child data-base-ui-inert attributes must be cleared');
+
+  // Subcase B: Legitimate visible nested submenu (View Usage) must keep parent lock intact while leaving slider interactive
+  const usageSubMenu = env.makeEl('div', { attrs: { id: 'usage-sub-15', role: 'menu', 'data-nested': '' } });
+  usageSubMenu.appendChild(env.makeEl('div', { text: 'Weekly quota 99%' }));
+  const usageDismissCalls = [];
+  usageSubMenu.__reactFiber$usage = {
+    memoizedProps: {
+      value: {
+        store: {
+          setOpen(open, details) {
+            usageDismissCalls.push({ open, details });
+            if (open === false) {
+              viewUsageRow.setAttribute('aria-expanded', 'false');
+              usageSubMenu.remove();
+            }
+          },
+        },
+      },
+    },
+    return: null,
+  };
+  env.body.appendChild(usageSubMenu);
+  viewUsageRow.setAttribute('aria-expanded', 'true');
+  viewUsageRow.setAttribute('aria-controls', 'usage-sub-15');
+  shell.style.pointerEvents = 'none';
+  groupRow.setAttribute('data-base-ui-inert', '');
+  sliderSection.setAttribute('data-base-ui-inert', '');
+
+  agObs.rescan();
+  await Promise.resolve();
+  assert.equal(usageDismissCalls.length, 0, 'Visible legitimate submenu must not be auto-dismissed on rescan');
+  assert.equal(shell.style.pointerEvents, 'none', 'Parent shell lock must stay intact while a visible submenu is open');
+  assert.equal(sliderSection.hasAttribute('data-base-ui-inert'), false, 'Inline slider must stay free of data-base-ui-inert');
+
+  // Subcase C: Moving pointer from expanded View Usage back onto a model group row dismisses View Usage submenu and unlocks parent
+  groupRow.dispatchEvent(new FakePointerEvent('pointerenter', { clientX: 60, clientY: 40, pointerId: 1, pointerType: 'mouse' }));
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(usageDismissCalls.length, 1, 'Hovering a model group row must dismiss the lingering View Usage submenu');
+  assert.equal(usageDismissCalls[0].open, false, 'View Usage submenu store.setOpen must be called with false');
+  assert.equal(viewUsageRow.getAttribute('aria-expanded'), 'false', 'View Usage trigger aria-expanded must reset to false');
+  assert.equal(shell.style.pointerEvents, '', 'Parent shell pointer-events lock must be released after View Usage dismiss');
+  assert.equal(panel.querySelectorAll('[data-base-ui-inert]').length, 0, 'Panel inert attributes must be cleared after View Usage dismiss');
+
+  // Subcase D: Fallback DOM unlock when a hidden effort submenu has no React Fiber store
+  const noFiberSub = env.makeEl('div', { attrs: { role: 'menu', 'data-nested': '' } });
+  noFiberSub.appendChild(env.makeEl('div', { attrs: { 'data-testid': 'model-selector-effort-option' }, text: 'Medium' }));
+  env.body.appendChild(noFiberSub);
+  shell.style.pointerEvents = 'none';
+  groupRow.setAttribute('data-base-ui-inert', '');
+
+  agObs.rescan();
+  await Promise.resolve();
+  assert.equal(noFiberSub.getAttribute('data-ces-hide-panel'), '1', 'Hidden effort submenu without Fiber must still receive data-ces-hide-panel="1"');
+  assert.equal(shell.style.pointerEvents, '', 'DOM fallback must clear parent shell pointer-events:none even without Fiber store');
+  assert.equal(groupRow.hasAttribute('data-base-ui-inert'), false, 'DOM fallback must clear panel child data-base-ui-inert');
+
+  agObs.stop();
+});
