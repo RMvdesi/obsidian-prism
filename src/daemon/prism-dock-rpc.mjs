@@ -9,6 +9,7 @@ import { createWeBridgeService } from './wallpaper-we-bridge.mjs';
 import { executeSceneDlcInstall, executeSceneDlcUninstall, resolveDlcContextOptions } from './wallpaper-runtime-lifecycle.mjs';
 import { annotateDlcState, handleDockActions, refreshLegacyLlmState, withDockHumanError } from './prism-dock-actions.mjs';
 import { handleCustomCssSettingAction } from './custom-css-loader.mjs';
+import { saveNetworkProxySync } from './network-proxy-store.mjs';
 const require = createRequire(import.meta.url);
 const { DEFAULT_CONFIG } = require('../config/schema.cjs');
 const { CHANNEL_STATIC_SPECS } = require('../channels/registry.cjs');
@@ -54,7 +55,15 @@ function resolveConfigDir(ctx, baseDir) {
   return typeof ctx.configDir === 'string' && ctx.configDir.trim() ? path.resolve(ctx.configDir.trim()) : baseDir;
 }
 
-export function refreshLlmCacheFromLegacy(rpc, thoughtMode) {
+export function refreshLlmCacheFromLegacy(rpc, thoughtMode, proxyInput = null, thoughtConfigFile = '') {
+  if (proxyInput && (proxyInput.proxyMode !== undefined || proxyInput.customProxyUrl !== undefined)) {
+    try {
+      const patch = {};
+      if (proxyInput.proxyMode !== undefined) patch.proxyMode = proxyInput.proxyMode;
+      if (proxyInput.customProxyUrl !== undefined) patch.customProxyUrl = proxyInput.customProxyUrl;
+      saveNetworkProxySync(patch, { thoughtConfigFile });
+    } catch {}
+  }
   if (!rpc?.channelOrchestrator?._rootDir) return;
   const ctx = { rpc };
   try { refreshLegacyLlmState(ctx, resolveBaseDir(ctx), thoughtMode); } catch {}

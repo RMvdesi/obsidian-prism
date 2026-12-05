@@ -188,14 +188,14 @@ export class PromptEnhancerService {
 
       const addrs = (Array.isArray(safety?.resolvedAddresses) ? safety.resolvedAddresses : []).map((a) => String(a || '').trim().replace(/^\[|\]$/g, '')).filter(Boolean);
       const ip = (proxy ? addrs.filter((a) => !isClashFakeIp(a)) : addrs)[0] || '', fam = net.isIP(ip);
-      if (!customFetch && !opaque && !opts.allowUnresolvedForProxy && (!proxy || !isExplicitLoopbackHost(host)) && fam !== 4 && fam !== 6 && !opts.skipDnsLookup) {
+      if (!customFetch && !opaque && !opts.allowUnresolvedForProxy && !proxy && fam !== 4 && fam !== 6 && !opts.skipDnsLookup) {
         this._log('outbound-blocked', 'Blocked outbound request: no validated IP for DNS pinning', secrets);
         return blk('ssrf_blocked', 'Blocked outbound request: no validated IP for DNS pinning');
       }
 
       const reqInit = { ...init, redirect: 'error', signal: ctl.signal };
       const res = customFetch ? await customFetch(cleanUrl, reqInit)
-        : proxy ? (await requestModelsViaProxy(cleanUrl, reqInit, ip, { ...pOpts, proxy }) || await createProxyFetch({ env: {}, config: { proxyMode: 'custom', customProxyUrl: proxy.href || `${proxy.protocol}//${proxy.hostname}:${proxy.port}/` }, dnsLookup, tlsOptions: opts.tlsOptions, maxResponseBytes: maxBytes, directFetchFn: () => { throw new Error('Proxy unavailable'); } })(cleanUrl, reqInit))
+        : proxy ? (await requestModelsViaProxy(cleanUrl, reqInit, ip, { ...pOpts, proxy, allowInsecureHttp: allowHttp, allowPrivateIp: false }) || await createProxyFetch({ env: {}, config: { proxyMode: 'custom', customProxyUrl: proxy.href || `${proxy.protocol}//${proxy.hostname}:${proxy.port}/` }, dnsLookup, tlsOptions: opts.tlsOptions, maxResponseBytes: maxBytes, allowInsecureHttp: allowHttp, directFetchFn: () => { throw new Error('Proxy unavailable'); } })(cleanUrl, reqInit))
         : opaque ? await this._proxyFetch(cleanUrl, reqInit)
         : await pinnedDirectReq(cleanUrl, reqInit, ip, fam, { timeoutMs, signal: ctl.signal, requestImpl: customReq, maxResponseBytes: maxBytes });
 

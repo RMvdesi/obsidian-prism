@@ -729,3 +729,91 @@ test('Ch23 P1-3 regression: domBus filter and onDomMutations short-circuit Lexic
   rt.destroy();
   realBus.dispose(doc, win);
 });
+
+test('PromptEnhancerService allows Fake-IP DNS under active proxy and thought save-config syncs network-proxy store', async (t) => {
+  const { ThoughtTranslatorService } = await import('../vendor/thought-translator/translator-service.mjs');
+  const { RpcDispatcher } = await import('../src/daemon/rpc-dispatcher.mjs');
+  const { THOUGHT_BINDING } = await import('../src/daemon/constants.mjs');
+  const { readProxySnapshotSync } = await import('../src/daemon/network-proxy-store.mjs');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pe-proxy-fakeip-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const proxiedPaths = [];
+  const proxyServer = http.createServer((req, res) => {
+    proxiedPaths.push(`${req.method} ${req.url}`);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { content: 'Enhanced prompt via proxy.' } }] }));
+  });
+  await new Promise((resolve) => proxyServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => proxyServer.close(resolve)));
+  const proxyPort = proxyServer.address().port;
+
+  // 1) Thought save-config syncs proxyMode + customProxyUrl to obsidian-prism-proxy.json
+  const thoughtFile = path.join(tmpDir, 'obsidian-prism-thought.json');
+  fs.writeFileSync(path.join(tmpDir, 'obsidian-prism-proxy.json'), JSON.stringify({
+    version: 1,
+    proxyMode: 'auto',
+    customProxyUrl: '',
+  }), 'utf8');
+  const thoughtSvc = new ThoughtTranslatorService({
+    configDir: tmpDir,
+    configFile: thoughtFile,
+    cacheFile: path.join(tmpDir, 'cache.json'),
+  });
+  t.after(() => thoughtSvc.dispose?.());
+
+  const entry = {
+    mainFrameId: 'MAIN-F1',
+    hasFrameTree: true,
+    sidebarHostVerified: true,
+    contextFrames: new Map([[11, { frameId: 'MAIN-F1', type: 'default', isDefault: true, docGen: 1 }]]),
+    session: { closed: false, async send() { return { result: { value: true } }; } },
+  };
+  const disp = new RpcDispatcher({
+    getCdp: () => ({ readConfig: () => ({ features: { ai: true } }) }),
+    sessionRegistry: { sessions: new Map([[1, entry]]) },
+    channelOrchestrator: { ensureThoughtService: async () => thoughtSvc },
+  });
+  await disp.handleBindingCall(entry, {
+    name: THOUGHT_BINDING,
+    payload: JSON.stringify({
+      id: 1,
+      action: 'save-config',
+      input: { proxyMode: 'custom', customProxyUrl: `http://127.0.0.1:${proxyPort}` },
+    }),
+    executionContextId: 11,
+  });
+  const proxySnap = readProxySnapshotSync({ thoughtConfigFile: thoughtFile });
+  assert.equal(proxySnap.proxyMode, 'custom');
+  assert.equal(proxySnap.customProxyUrl, `http://127.0.0.1:${proxyPort}`);
+
+  // 2) PromptEnhancerService allows 198.18.x.x Fake-IP when proxy is active without failing DNS pinning check
+  const peSvc = new PromptEnhancerService({
+    configDir: tmpDir,
+    legacyConfigDir: tmpDir,
+    getEnabled: () => true,
+    dnsLookup: async () => [{ address: '198.18.0.164', family: 4 }],
+    proxyResolver: async () => new URL(`http://127.0.0.1:${proxyPort}`),
+  });
+  t.after(() => peSvc.dispose?.());
+  peSvc._llmProfilesService.saveProfile({
+    id: 'relay',
+    name: 'Relay',
+    protocol: 'openai-compat',
+    baseUrl: 'http://203.0.113.20/v1',
+    apiKey: 'sk-test-proxy-fakeip-key-1234',
+    defaultModel: 'gpt-4o',
+    useProxy: true,
+    allowInsecureHttp: true,
+    enabled: true,
+  });
+  const enhRes = await peSvc.enhance({
+    prompt: 'Refine this prompt',
+    profileId: 'relay',
+    model: 'gpt-4o',
+  });
+  assert.equal(enhRes.ok, true, `Expected enhance via proxy+Fake-IP to succeed, got: ${JSON.stringify(enhRes)}`);
+  assert.equal(enhRes.enhanced, 'Enhanced prompt via proxy.');
+  assert.ok(proxiedPaths.some((p) => p.includes('/v1/chat/completions')));
+});
