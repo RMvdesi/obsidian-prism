@@ -5,7 +5,7 @@
   if (!G) return;
 
   const MAX_REQUEST_CHARS = 10000, UNDO_STORAGE_KEY = 'agPrism.promptEnhancer.undo.v1';
-  const UNDO_TTL_MS = 15 * 60 * 1000, MAX_UNDO_ENTRIES = 24, DEFAULT_RPC_TIMEOUT_MS = 30000, MSG_DURATION_MS = 4500;
+  const UNDO_TTL_MS = 15 * 60 * 1000, MAX_UNDO_ENTRIES = 24, DEFAULT_RPC_TIMEOUT_MS = 65000, MSG_DURATION_MS = 4500;
   const STYLE_ID = 'ag-prism-prompt-enhancer-css', HTML_ATTR = 'data-ag-prism-prompt-enhancer';
   const BINDING_NAME = '__agPrismPromptEnhancerCall', SVG_NS = 'http://www.w3.org/2000/svg', TID = 'prism-prompt-enhancer-';
 
@@ -27,6 +27,8 @@
     replaced: 'Replaced with enhanced prompt', emptyInput: 'Enter a prompt first.',
     tooLong: 'Input exceeds 10,000 characters; original draft preserved intact.',
     replaceConflict: 'Draft changed while waiting; new draft preserved.',
+    tokenWarning: 'Protected tokens may have changed. Review in preview before replacing.',
+    langWarning: 'Output language differs from original prompt. Review in preview before replacing.',
     bridgeOffline: 'Service offline.', failed: 'Enhancement failed.', cancelled: 'Cancelled.', charCount: 'chars',
   });
 
@@ -34,7 +36,7 @@
   const getEnhancerCss = () => loadPanelApi()?.ENHANCER_CSS || '';
 
   const T = (fn) => { try { return fn(); } catch {} }, isFn = (v) => typeof v === 'function', isStr = (v) => typeof v === 'string';
-  const normCmp = (v) => (isStr(v) ? v.replace(/\r\n?/g, '\n') : ''), sameEditorText = (a, b) => normCmp(a) === normCmp(b);
+  const normCmp = (v) => (isStr(v) ? v.replace(/\u00a0/g, ' ').replace(/\r\n?/g, '\n') : ''), sameEditorText = (a, b) => normCmp(a) === normCmp(b);
 
   function sanitizeEnhancedText(raw) {
     if (!isStr(raw)) return '';
@@ -123,7 +125,7 @@
   }
 
   const isExcluded = (el) => Boolean(el?.closest?.(EXCL_SEL));
-  const readEditor = (ed) => (!ed ? '' : isStr(ed.value) ? ed.value : isStr(ed.__lexicalTextContent) ? ed.__lexicalTextContent : String(ed.textContent || ''));
+  const readEditor = (ed) => (!ed ? '' : isStr(ed.value) ? ed.value : isStr(ed.__lexicalTextContent) ? ed.__lexicalTextContent : isStr(ed.innerText) ? ed.innerText.replace(/\u00a0/g, ' ') : String(ed.textContent || '').replace(/\u00a0/g, ''));
 
   function writeEditor(doc, win, ed, text) {
     if (!ed || !isStr(text)) return false;
@@ -134,12 +136,32 @@
       T(() => { const Ev = win?.Event || (typeof Event !== 'undefined' ? Event : null); isFn(Ev) && ed.dispatchEvent?.(new Ev('input', { bubbles: true })); });
       return true;
     }
-    if (T(() => {
-      if (!isFn(doc?.execCommand) || !isFn(doc?.createRange) || !isFn(doc?.getSelection)) return false;
-      const sel = doc.getSelection();
-      if (!isFn(sel?.removeAllRanges) || !isFn(sel?.addRange)) return false;
+    const selAll = () => T(() => {
+      const sel = isFn(doc?.getSelection) ? doc.getSelection() : isFn(win?.getSelection) ? win.getSelection() : null;
+      if (!isFn(doc?.createRange) || !isFn(sel?.removeAllRanges) || !isFn(sel?.addRange)) return false;
       const r = doc.createRange(); r.selectNodeContents(ed); sel.removeAllRanges(); sel.addRange(r);
-      return Boolean(doc.execCommand('insertText', false, text) && sameEditorText(readEditor(ed), text));
+      return true;
+    });
+    if (T(() => {
+      const lex = ed.__lexicalEditor;
+      if (!lex?._commands || !isFn(lex.dispatchCommand)) return false;
+      let sCmd, rCmd, iCmd;
+      for (const cmd of lex._commands.keys()) {
+        if (cmd?.type === 'SELECT_ALL_COMMAND') sCmd = cmd;
+        else if (cmd?.type === 'REMOVE_TEXT_COMMAND') rCmd = cmd;
+        else if (cmd?.type === 'CONTROLLED_TEXT_INSERTION_COMMAND') iCmd = cmd;
+      }
+      if (!iCmd) return false;
+      T(() => lex.focus?.());
+      selAll();
+      const run = () => { if (sCmd) lex.dispatchCommand(sCmd, undefined); if (rCmd) lex.dispatchCommand(rCmd, undefined); lex.dispatchCommand(iCmd, text); };
+      if (isFn(lex.update)) lex.update(run, { discrete: true }); else run();
+      return true;
+    })) return true;
+    if (T(() => {
+      if (!isFn(doc?.execCommand) || !selAll()) return false;
+      T(() => doc.execCommand('selectAll', false));
+      return Boolean(doc.execCommand('insertText', false, text));
     })) return true;
     return Boolean(T(() => {
       ed.textContent = text;
@@ -156,16 +178,36 @@
     return near(edEl) || near(rootEl) || pick(doc?.querySelector?.('[data-cascade-id]')) || 'default-main';
   }
 
+  const CTX_EXCL_SEL = '[data-message-type="reasoning"],[data-testid*="reasoning"],[data-testid*="tool"],[hidden],[inert]';
+  const CTX_STREAM_SEL = '[aria-busy="true"],[data-is-streaming="true"],[data-streaming="true"],[data-message-status="in_progress"],[data-status="streaming"]';
+  const compactCtx = (s, max = 1200) => (s.length <= max ? s : `${s.slice(0, 480).trimEnd()}\n...\n${s.slice(-(max - 485)).trimStart()}`);
+
   function extractContext(doc, rootEl, limit) {
     if (!doc || !limit || limit <= 0) return [];
     const view = rootEl?.closest?.(VIEW_SEL) || doc.querySelector?.(VIEW_SEL);
     if (!isFn(view?.querySelectorAll)) return [];
-    const nodes = Array.from(view.querySelectorAll(TURN_SEL)).filter((n) => !isExcluded(n)), turns = [];
-    for (let i = nodes.length - 1; i >= 0 && turns.length < limit; i--) {
-      const el = nodes[i], tid = String(el.getAttribute?.('data-testid') || ''), txt = String(el.textContent || '').replace(/\s+/g, ' ').trim();
-      if (txt) turns.push({ role: tid.startsWith('user-') ? 'user' : 'assistant', text: txt.slice(0, 1200) });
+    const nodes = Array.from(view.querySelectorAll(TURN_SEL)).filter(
+      (n) => !isExcluded(n) && !n.closest?.(CTX_EXCL_SEL) && !n.matches?.(CTX_STREAM_SEL) && !n.querySelector?.(CTX_STREAM_SEL)
+    );
+    const items = [];
+    for (const el of nodes.slice(-24)) {
+      const txt = String(el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!txt) continue;
+      const tid = String(el.getAttribute?.('data-testid') || '');
+      const isUser = tid.startsWith('user-') || Boolean(el.closest?.('[data-testid="user-message"],[data-message-role="user"],[data-role="user"]'));
+      items.push({ role: isUser ? 'user' : 'assistant', text: compactCtx(txt) });
     }
-    return turns.reverse();
+    const rounds = [];
+    let uBuf = [], aLast = '';
+    const flush = () => { if (uBuf.length && aLast) rounds.push({ u: uBuf.join('\n'), a: aLast }); uBuf = []; aLast = ''; };
+    for (const it of items) {
+      if (it.role === 'user') { if (aLast) flush(); uBuf.push(it.text); }
+      else if (uBuf.length) aLast = it.text;
+    }
+    flush();
+    return rounds.length
+      ? rounds.slice(-limit).flatMap((r) => [{ role: 'user', text: compactCtx(r.u) }, { role: 'assistant', text: compactCtx(r.a) }])
+      : items.slice(-limit);
   }
 
   function normalizeConfig(next, prev) {
@@ -371,18 +413,22 @@
     }
 
     function discoverPairs() {
-      const pairs = [], seen = new Set();
+      const pairs = [], seen = new Set(), seenEditors = new Set();
       if (!isFn(doc?.querySelectorAll)) return pairs;
       for (const r of doc.querySelectorAll(ROOT_SEL)) {
         if (!r || seen.has(r) || isExcluded(r) || !isVisibleNode(r)) continue;
         const ed = findEditorForRoot(r);
-        if (ed) { seen.add(r); pairs.push({ root: r, editor: ed }); }
+        if (ed && !seenEditors.has(ed)) {
+          seen.add(r);
+          seenEditors.add(ed);
+          pairs.push({ root: r, editor: ed });
+        }
       }
       if (!pairs.length) {
         for (const ed of doc.querySelectorAll(ED_SEL)) {
-          if (!ed || isExcluded(ed) || isOwnNode(ed) || !isVisibleNode(ed)) continue;
+          if (!ed || seenEditors.has(ed) || isExcluded(ed) || isOwnNode(ed) || !isVisibleNode(ed)) continue;
           const r = ed.parentElement || ed;
-          if (!seen.has(r)) { seen.add(r); pairs.push({ root: r, editor: ed }); }
+          if (!seen.has(r)) { seen.add(r); seenEditors.add(ed); pairs.push({ root: r, editor: ed }); }
         }
       }
       return pairs;
@@ -562,6 +608,12 @@
         openPreviewPanel(e, { original: reqState.editorSnapshot, enhanced, notice: l.replaceConflict, conflict: true });
         setStatus(e, l.replaceConflict, 'warn', 6500);
         return { ok: false, conflict: true, reason: 'draft-conflict', original: reqState.editorSnapshot, enhanced };
+      }
+      const warnNotice = res.warning === 'language-mismatch' ? l.langWarning : (res.tokensPreserved === false || res.warning === 'missing-tokens') ? l.tokenWarning : '';
+      if (warnNotice) {
+        openPreviewPanel(e, { original: reqState.editorSnapshot, enhanced, notice: warnNotice });
+        setStatus(e, warnNotice, 'warn', 6500);
+        return { ok: true, preview: true, warning: res.warning || 'missing-tokens', original: reqState.editorSnapshot, enhanced };
       }
       if (opts?.preview === true) { openPreviewPanel(e, { original: reqState.editorSnapshot, enhanced, notice: '' }); return { ok: true, preview: true, original: reqState.editorSnapshot, enhanced }; }
       return applyEnhanced(e, reqState.editorSnapshot, enhanced, { force: false });

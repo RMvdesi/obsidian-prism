@@ -32,7 +32,7 @@ export const VALID_PROTOCOLS = Object.freeze(['openai-compat', 'gemini', 'anthro
 export const VALID_THOUGHT_MODES = Object.freeze(['off', 'machine', 'llm']);
 export const BINDING_KEYS = Object.freeze(['thought', 'suggester', 'promptEnhancer']);
 
-const DEFAULT_TIMEOUT_MS = 15000;
+const DEFAULT_TIMEOUT_MS = 60000;
 const MIN_TIMEOUT_MS = 1000;
 const MAX_TIMEOUT_MS = 120000;
 const MAX_PROFILES = 32;
