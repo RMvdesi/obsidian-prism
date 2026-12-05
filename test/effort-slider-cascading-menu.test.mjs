@@ -571,6 +571,14 @@ test('2.38.0 cascading model selector: domBus auto-mounts slider on <div data-ba
   assert.ok(css.includes('.ces-ag-effort-head{display:flex;align-items:center;justify-content:space-between;gap:8px;'), 'Header must enforce gap:8px spacing');
   assert.ok(css.includes('.ces-ag-effort-value{position:relative;z-index:1;display:inline-block;flex-shrink:0;white-space:nowrap;text-align:right;'), 'Right effort value label must never shrink or wrap');
   assert.ok(css.includes('.can-hover\\\\:group-hover\\\\:hidden{display:flex!important}'), '2.38.0 selected row checkmark must remain visible on hover');
+  assert.ok(
+    css.includes(":is([role='menuitem'][data-ces-effort-group-item='1'],[data-testid='orchestrator-picker-row'][aria-haspopup='menu'])>span.shrink-0:last-child"),
+    'Orchestrator L2 submenu rows with aria-haspopup="menu" must hide trailing chevron from frame 0'
+  );
+  assert.ok(
+    css.includes(":is([role='menuitem'][data-ces-effort-group-item='1'],[data-ces-orch-row='1'],[data-testid='orchestrator-picker-row']) .can-hover\\\\:group-hover\\\\:hidden{display:flex!important}"),
+    'Orchestrator L2 submenu rows must also keep selected checkmarks visible on hover'
+  );
   assert.equal(/:has\(/.test(css), false, 'SLIDER_CSS must contain 0 :has()');
   assert.equal(/[^\x00-\x7F]/.test(css), false, 'SLIDER_CSS must stay pure ASCII');
 
