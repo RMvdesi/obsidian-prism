@@ -1482,3 +1482,38 @@ test('#1790 overview-panel floating geometry guard: zero position:relative clobb
   assert.ok(css.includes('.agy-sheet .rounded-xl.bg-card:not([data-ag-cs-overview-shell="1"]):not(.animate-overview-panel)'), 'style.css .rounded-xl.bg-card must exclude overview shell');
   assert.ok(vaSrc.includes('.agy-sheet .rounded-xl.bg-card:not([data-ag-cs-overview-shell="1"]):not(.animate-overview-panel)'), 'visual-accents.js .rounded-xl.bg-card must exclude overview shell');
 });
+
+test('voice recording button and voice-live-pill preserve red active surface and contrast against light themes', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const cssFlatten = require('../src/compiler/css-flatten.cjs');
+  const cssPack = require('../src/compiler/css-pack.cjs');
+  const flat = cssPack.minifyCss(cssFlatten.flattenNestedCss(cssPack.minifyCss(css)));
+
+  const flattenedRules = [];
+  for (const m of flat.matchAll(/([^{}@]+)\{([^{}]+)\}/g)) {
+    flattenedRules.push({ sel: m[1], body: m[2] });
+  }
+
+  // 1) Any rule clearing background to 0 0 / transparent or hover-wash on record-tooltip / voice-live-pill must exclude .bg-red-500 & .bg-red-600
+  const unsafeBgOverrides = flattenedRules.filter(
+    ({ sel, body }) =>
+      /(?:input-send-button-record-tooltip|voice-live-pill)/.test(sel) &&
+      /background(?:-color)?\s*:\s*(?:0\s+0|transparent|var\(--ag-cs-hover-wash\))/.test(body) &&
+      !(sel.includes(':not(.bg-red-500,.bg-red-600)') || (sel.includes(':not(.bg-red-500)') && sel.includes(':not(.bg-red-600)')))
+  );
+  assert.deepEqual(
+    unsafeBgOverrides,
+    [],
+    `Idle transparent/hover-wash rules on voice buttons must exclude .bg-red-500 and .bg-red-600: ${JSON.stringify(unsafeBgOverrides)}`
+  );
+
+  // 2) Active voice-live-pill unlocks width:auto and protects its 2nd child slot from forced 28px lock
+  assert.ok(
+    flat.includes('[data-testid="voice-live-pill"].bg-red-600{width:auto!important}'),
+    'Active voice-live-pill must unlock width:auto'
+  );
+  assert.ok(
+    flat.includes('[data-testid="voice-live-pill"]:not(.bg-red-600)>span:nth-child(2)'),
+    'voice-live-pill 28px child lock must apply only when idle (not .bg-red-600)'
+  );
+});
