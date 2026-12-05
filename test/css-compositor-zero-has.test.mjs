@@ -867,3 +867,33 @@ test('MRI Top 3 & PR #193 CSS decoupling: 0 universal * selectors in style.css &
     'INLINE_DIFF_CSS must contain 0 universal * selectors'
   );
 });
+
+test('sidebar overflow [data-ag-sb-more-item="1"] and nested .pl-5 project rows avoid double left-padding', () => {
+  const moreItemMatch = flatStyleCss.match(/html\[data-ag-cs-style\] \[data-ag-sb-more-item="1"\]\{([^}]+)\}/);
+  assert.ok(moreItemMatch, 'flattened style.css must contain [data-ag-sb-more-item="1"] rule');
+  assert.equal(
+    /padding-left\s*:/.test(moreItemMatch[1]),
+    false,
+    'expanded [data-ag-sb-more-item="1"] must not force padding-left on wrapper divs (buttons already carry host px-2.5)'
+  );
+  // Keep compact rail zero-padding rules intact for both collapsed buttons and overflow items
+  assert.ok(
+    flatStyleCss.includes('[data-testid="sidebar-navigation-items"] :is(button,a,.ag-cs-sb-more-btn)'),
+    'flattened style.css must preserve compact sidebar-navigation-items button sizing rule'
+  );
+  assert.ok(
+    flatStyleCss.includes('[data-ag-sb-more-item="1"]{margin-left:0!important;padding-left:0!important}'),
+    'flattened style.css must preserve compact [data-ag-sb-more-item="1"] zero-padding reset'
+  );
+
+  // Deduct the host's 20px .pl-5 outer indent on nested project rows so text aligns at 38px
+  const nestedProjectRule = '& .pl-5 [data-testid="conversation-row-sidebar"]{padding-left:10px!important}';
+  assert.ok(
+    styleCss.includes(nestedProjectRule),
+    'style.css must set padding-left:10px!important on nested .pl-5 project conversation rows'
+  );
+  assert.ok(
+    flatStyleCss.includes('html[data-ag-cs-style][data-ag-cs-sidebar="on"] .pl-5 [data-testid="conversation-row-sidebar"]{padding-left:10px!important}'),
+    'flattened style.css must preserve the nested .pl-5 project conversation row padding-left rule'
+  );
+});
