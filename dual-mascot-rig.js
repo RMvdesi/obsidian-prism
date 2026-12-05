@@ -3432,6 +3432,44 @@
 
     const dragReleaseHooks = [];
     const releaseAllDrags = () => { for (const fn of dragReleaseHooks) try { fn(); } catch {} };
+    // 指针位于「一键到底部(.agy-scroll-bottom)」按钮上方时，主动置虚让位并放行点击
+    let sbYield = false;
+    const setSbYield = (next) => {
+      const flag = !!next && !disposed;
+      if (sbYield === flag) return;
+      sbYield = flag;
+      setOptA(hostEl, 'data-ag-mascot-sb-yield', sbYield, '1');
+      if (sbYield) releaseAllDrags();
+    };
+    const isPtOverScrollBottom = (x, y) => {
+      if (disposed || !hostEl || !isFin(x) || !isFin(y)) return false;
+      if (!sbYield && isFn(hostEl.getBoundingClientRect)) {
+        try {
+          const hr = hostEl.getBoundingClientRect();
+          if (hr && hr.width > 0 && hr.height > 0) {
+            if (x < hr.left - 24 || x > hr.right + 24 || y < hr.top - 48 || y > hr.bottom + 24) return false;
+          }
+        } catch {}
+      }
+      const scope = hostEl.closest?.('[data-testid="conversation-view"],[data-tiling-pane],[data-side-panel-body]') || doc;
+      const btns = scope?.querySelectorAll?.('.agy-scroll-bottom');
+      if (!btns?.length) return false;
+      for (const b of btns) {
+        if (!b || b.hidden || b.getAttribute?.('aria-hidden') === 'true') continue;
+        try {
+          const cs = win?.getComputedStyle?.(b);
+          if (cs) {
+            if (cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none') continue;
+            const op = parseFloat(cs.opacity);
+            if (isFin(op) && op <= 0.05) continue;
+          }
+          const br = b.getBoundingClientRect?.();
+          if (!br || br.width <= 1 || br.height <= 1) continue;
+          if (x >= br.left - 4 && x <= br.right + 4 && y >= br.top - 4 && y <= br.bottom + 4) return true;
+        } catch {}
+      }
+      return false;
+    };
     let dragRafPending = false, dragRafId = 0, typeRaf = 0;
     const schedTypeRender = () => { if (!disposed && !typeRaf) typeRaf = rAF(() => { typeRaf = 0; if (!disposed) renderAllFrames(); }); };
     const cAF =
@@ -3478,7 +3516,8 @@
         if (id != null) try { ent.el?.releasePointerCapture?.(id); } catch {}
       };
       const onDown = (evt) => {
-        if (yieldMode === 'peek' || evt.button !== 0 || (mini && !miniPileEnabled)) return;
+        if (yieldMode === 'peek' || sbYield || evt.button !== 0 || (mini && !miniPileEnabled)) return;
+        if (isPtOverScrollBottom(evt.clientX, evt.clientY)) { setSbYield(true); return; }
         evt.preventDefault(); evt.stopPropagation();
         if (!mini && evt.altKey) { feedActor(ent, 'coffee'); return; }
         if (lastMoveT) onEnd();
@@ -4093,9 +4132,13 @@
       if (event === 'activity') { if (wasDozing) renderAllFrames(); return; }
       fn(pl); renderAllFrames();
     };
-    const onApproach = () => { if (yieldMode !== 'peek' && (dozing || nowMs() - lastActivityAt >= 1000)) markActivity(); };
+    const onApproach = () => { if (yieldMode !== 'peek' && !sbYield && (dozing || nowMs() - lastActivityAt >= 1000)) markActivity(); };
     regEvs(hostEl, [['pointerenter', onApproach, { passive: true }], ['pointermove', onApproach, { passive: true }]]);
-    const onVisibilityChange = () => { if (!disposed) { if (isDocHidden()) releaseAllDrags(); syncVis(); } };
+    const onSbPointer = (evt) => { if (!disposed) setSbYield(isPtOverScrollBottom(evt?.clientX, evt?.clientY)); };
+    const clearSbYield = () => { if (!disposed) setSbYield(false); };
+    regEvs(doc, [['pointermove', onSbPointer, { passive: true }], ['pointerdown', onSbPointer, { passive: true }], ['pointerleave', clearSbYield, { passive: true }]]);
+    regEvs(win, [['blur', clearSbYield, { passive: true }]]);
+    const onVisibilityChange = () => { if (!disposed) { if (isDocHidden()) { setSbYield(false); releaseAllDrags(); } syncVis(); } };
     regEvs(doc, [['visibilitychange', onVisibilityChange]]);
     const mountOntoStack = (riderId, holderId) => {
       const rider = getEnt(riderId), holder = getEnt(holderId);
@@ -4421,7 +4464,8 @@
       flushBond() { return gB()?.flush() || false; },
       destroy() { this.dispose(); },
       dispose() {
-        disposed = true; rim.on = false; rim.s = 0; rimSig = '0'; bnd?.dispose(); bnd = null;
+        disposed = true; sbYield = false; setOptA(hostEl, 'data-ag-mascot-sb-yield', false, '1');
+        rim.on = false; rim.s = 0; rimSig = '0'; bnd?.dispose(); bnd = null;
         try { getHopApi()?.cancelForStage?.(hostEl); } catch {}
         const liveMains = activeMainActors();
         for (const e of [...liveMains, ...miniCrabs]) if (e) { e.dragging = e.ballisticActive = false; e.rot = 0; }

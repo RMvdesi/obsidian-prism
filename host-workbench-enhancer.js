@@ -1249,11 +1249,15 @@ else cancelScrollGlide();
     }
 /* @host-compat host-selectors.cjs#autoscrollViewport (heal runaway AutoScroll min-height void) */
 function staleQ(vp, h = -1) {
-if (isDead() || !vp || vp.isConnected === false) return null;
+if (isDead() || !vp || vp.isConnected === false || scrollGlideRaf) return null;
 const q = vp.firstElementChild?.firstElementChild, n = q?.firstElementChild, r = q?.style?.minHeight;
 if (!n || n.isConnected === false || !r || !r.endsWith('px')) return null;
 const m = parseFloat(r), v = vp.clientHeight || 0, ih = h > 0 ? h : (n.offsetHeight || 0);
-return isFinite(m) && m > 0 && v > 0 && ih > 0 && m - ih >= Math.min(120, Math.round(v * 0.25)) ? q : null;
+if (!(isFinite(m) && m > 0 && v > 0 && ih > 0 && m - ih >= Math.min(120, Math.round(v * 0.25)))) return null;
+// 处于历史回看区时，若清空 minHeight 会直接把当前 scrollTop 截断回弹，暂缓清理等待回到近底端
+const st = vp.scrollTop || 0, sh = vp.scrollHeight || 0;
+if (sh - v - st > 120 && ih < st + v) return null;
+return q;
 }
 function healViewportScrollFloor(vp, h = -1) {
 const q = staleQ(vp, h);
