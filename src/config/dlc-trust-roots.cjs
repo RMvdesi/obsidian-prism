@@ -6,10 +6,10 @@ const PERIODIC_3D_MIN_VERSION = '1.1.0';
 const PERIODIC_3D_TRUSTED_FILES = Object.freeze({
   'pbr-grain-assets.js': Object.freeze(['42bb4854a3be43537f2c29a5218b5670bfd3a420028e3c6067fab994a3132a53']),
   'audio-fx.js': Object.freeze(['4a63607e6b214a3db938a930053e7054361412fcf14e62b22e169db826c42d09']),
-  'oled-cyber-screen.js': Object.freeze(['023ff73b8273d15f843503a3bb26076cbad37b506cba5e04a981884dbefb70c8']),
+  'oled-cyber-screen.js': Object.freeze(['2229ecf7ff586bc3be5bd7a1781351219882d7aa550a1b5be620c6abb7cfe274']),
   'keyboard-3d-gl.js': Object.freeze(['5e4c7d024256a85cf150746cc54ab72e9dbb3452fc44070b568a42ab1c4543f9']),
-  'bento-ui.js': Object.freeze(['5d1ae4ea3887bcfe1968a3f107782645ea9bc853052f07e7daecff763d30179b']),
-  'periodic-picker.js': Object.freeze(['c4d7b9908f5888c1b794f7d001184936caba4bcbec2091444824b10a9a96a9f3']),
+  'bento-ui.js': Object.freeze(['ce82f2901307f1a5828e3837dd7004db5739fa922ca99ceb8c651c4ac7a1f801']),
+  'periodic-picker.js': Object.freeze(['64130d5b2d463ba1706b745390567002bcb9538aee1fbd0478fc70188a293e81']),
 });
 
 const WGC_BRIDGE_REL = 'bin/obsidian-prism-wgc-bridge.exe';

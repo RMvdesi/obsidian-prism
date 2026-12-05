@@ -1,5 +1,6 @@
 // Obsidian Prism — Omni Streaming Workbench Frontend (workbench-page.mjs)
 import { WORKBENCH_I18N_TR } from './workbench-i18n-tr.mjs';
+import { WORKBENCH_I18N_VI } from './workbench-i18n-vi.mjs';
 
 const EXT_KIND_MAP = Object.freeze({
   mp4: 'video', webm: 'video', mov: 'video', m4v: 'video', mkv: 'video', ogv: 'video', avi: 'video',
@@ -229,6 +230,7 @@ export const WORKBENCH_I18N = {
   sandboxIsolated: ['沙盒隔离', '沙盒隔離', 'Sandbox Isolated', 'サンドボックス隔離', '샌드박스 격리', 'Aislado en sandbox', 'Isolé en sandbox', 'Sandbox-isoliert'],
 };
 for (const [k, v] of Object.entries(WORKBENCH_I18N_TR)) { if (WORKBENCH_I18N[k]) WORKBENCH_I18N[k].push(v); }
+for (const [k, v] of Object.entries(WORKBENCH_I18N_VI)) { if (WORKBENCH_I18N[k]) WORKBENCH_I18N[k].push(v); }
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -513,13 +515,14 @@ html, body {
 `;
 
 function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
-  const LANG_IDX = { 'zh-CN': 0, 'zh-TW': 1, en: 2, ja: 3, ko: 4, es: 5, fr: 6, de: 7, tr: 8 };
+  const LANG_IDX = { 'zh-CN': 0, 'zh-TW': 1, en: 2, ja: 3, ko: 4, es: 5, fr: 6, de: 7, tr: 8, vi: 9 };
   const normalizeLang = (raw) => {
     const s = String(raw || '').trim();
     const lo = s.toLowerCase();
     if (lo === 'yue' || lo.startsWith('yue-') || lo === 'zh-yue' || lo.includes('cantonese')) return 'zh-CN';
     if (lo === 'zh-hk' || lo === 'zh-mo' || lo === 'zh-tw' || lo.startsWith('zh-hant')) return 'zh-TW';
     if (lo === 'tr' || lo.startsWith('tr-') || lo === 'turkish' || lo === 'türkçe') return 'tr';
+    if (lo === 'vi' || lo.startsWith('vi-') || lo === 'vietnamese' || lo === 'tiếng việt' || lo === 'tieng viet') return 'vi';
     return Object.prototype.hasOwnProperty.call(LANG_IDX, s) ? s : 'zh-CN';
   };
   const urlQs = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
@@ -1994,66 +1997,66 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
       waveCanvas.addEventListener('pointercancel', stopScrub);
 
       let waveAborted = false;
-      const waveAbortCtl = typeof AbortController === 'function' ? new AbortController() : null;
-      const maxDecodeBytes = 8 * 1024 * 1024;
-      if (state.meta && state.meta.size > 0 && state.meta.size <= maxDecodeBytes && typeof AudioContext !== 'undefined') {
-        fetch(streamUrl, waveAbortCtl ? { signal: waveAbortCtl.signal } : undefined)
-          .then((r) => (r.ok ? r.arrayBuffer() : null))
-          .then(async (buf) => {
-            if (!buf || waveAborted) return;
-            const OfflineOrCtx = window.OfflineAudioContext || window.AudioContext;
-            const decodeCtx = OfflineOrCtx === window.AudioContext ? new AudioContext() : new OfflineOrCtx(1, 2, 44100);
-            const audioBuf = await decodeCtx.decodeAudioData(buf);
-            if (typeof decodeCtx.close === 'function') decodeCtx.close().catch(() => {});
-            if (waveAborted) return;
-            const ch0 = audioBuf.getChannelData(0);
-            const ch1 = audioBuf.numberOfChannels > 1 ? audioBuf.getChannelData(1) : null;
-            const buckets = 220;
-            const blockSize = Math.max(1, Math.floor(ch0.length / buckets));
-            const peaks = new Float32Array(buckets);
-            let maxPeak = 0.01;
-            for (let b = 0; b < buckets; b++) {
-              const start = b * blockSize;
-              const end = Math.min(ch0.length, start + blockSize);
-              let pk = 0;
-              for (let j = start; j < end; j += Math.max(1, Math.floor(blockSize / 64))) {
-                const v = ch1 ? (Math.abs(ch0[j]) + Math.abs(ch1[j])) * 0.5 : Math.abs(ch0[j]);
-                if (v > pk) pk = v;
-              }
-              peaks[b] = pk;
-              if (pk > maxPeak) maxPeak = pk;
+     const waveAbortCtl = typeof AbortController === 'function' ? new AbortController() : null;
+    const maxDecodeBytes = 8 * 1024 * 1024;
+    if (state.meta && state.meta.size > 0 && state.meta.size <= maxDecodeBytes && typeof AudioContext !== 'undefined') {
+      fetch(streamUrl, waveAbortCtl ? { signal: waveAbortCtl.signal } : undefined)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then(async (buf) => {
+          if (!buf || waveAborted) return;
+          const OfflineOrCtx = window.OfflineAudioContext || window.AudioContext;
+          const decodeCtx = OfflineOrCtx === window.AudioContext ? new AudioContext() : new OfflineOrCtx(1, 2, 44100);
+          const audioBuf = await decodeCtx.decodeAudioData(buf);
+          if (typeof decodeCtx.close === 'function') decodeCtx.close().catch(() => {});
+          if (waveAborted) return;
+          const ch0 = audioBuf.getChannelData(0);
+          const ch1 = audioBuf.numberOfChannels > 1 ? audioBuf.getChannelData(1) : null;
+          const buckets = 220;
+          const blockSize = Math.max(1, Math.floor(ch0.length / buckets));
+          const peaks = new Float32Array(buckets);
+          let maxPeak = 0.01;
+          for (let b = 0; b < buckets; b++) {
+            const start = b * blockSize;
+            const end = Math.min(ch0.length, start + blockSize);
+            let pk = 0;
+            for (let j = start; j < end; j += Math.max(1, Math.floor(blockSize / 64))) {
+              const v = ch1 ? (Math.abs(ch0[j]) + Math.abs(ch1[j])) * 0.5 : Math.abs(ch0[j]);
+              if (v > pk) pk = v;
             }
-            for (let b = 0; b < buckets; b++) peaks[b] /= maxPeak;
-            if (waveAborted) return;
-            wavePeaks = peaks;
-            drawWaveformOnce();
-          })
-          .catch(() => {});
-      }
-      requestAnimationFrame(drawWaveformOnce);
-      state._abortWaveDecode = () => {
-        waveAborted = true;
-        try { waveAbortCtl?.abort(); } catch {}
-      };
+            peaks[b] = pk;
+            if (pk > maxPeak) maxPeak = pk;
+          }
+          for (let b = 0; b < buckets; b++) peaks[b] /= maxPeak;
+          if (waveAborted) return;
+          wavePeaks = peaks;
+          drawWaveformOnce();
+        })
+        .catch(() => {});
+    }
+    requestAnimationFrame(drawWaveformOnce);
+    state._abortWaveDecode = () => {
+      waveAborted = true;
+      try { waveAbortCtl?.abort(); } catch {}
+    };
     }
 
     state.onThemeRefresh = isAudio ? drawWaveformOnce : null;
 
     return () => {
-      state.onThemeRefresh = null;
-      if (typeof state._abortWaveDecode === 'function') {
-        state._abortWaveDecode();
-        state._abortWaveDecode = null;
-      }
-      if (rafId) cancelAnimationFrame(rafId);
-      try {
-        mediaEl.pause();
-        mediaEl.removeAttribute('src');
-        mediaEl.load();
-      } catch {}
-      if (audioCtx && typeof audioCtx.close === 'function') {
-        audioCtx.close().catch(() => {});
-      }
+    state.onThemeRefresh = null;
+    if (typeof state._abortWaveDecode === 'function') {
+      state._abortWaveDecode();
+      state._abortWaveDecode = null;
+    }
+    if (rafId) cancelAnimationFrame(rafId);
+    try {
+      mediaEl.pause();
+      mediaEl.removeAttribute('src');
+      mediaEl.load();
+    } catch {}
+    if (audioCtx && typeof audioCtx.close === 'function') {
+      audioCtx.close().catch(() => {});
+    }
     };
   }
 
@@ -2072,12 +2075,12 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     const metaTag = '<meta http-equiv="Content-Security-Policy" content="connect-src \'none\'; form-action \'none\'">';
     const doctypeMatch = /^\s*<!doctype\b[^>]*>/i.exec(html);
     if (doctypeMatch) {
-      const idx = doctypeMatch.index + doctypeMatch[0].length;
+    const idx = doctypeMatch.index + doctypeMatch[0].length;
       return `${html.slice(0, idx)}${metaTag}${html.slice(idx)}`;
     }
     const htmlOpenMatch = /^\s*<html\b[^>]*>/i.exec(html);
     if (htmlOpenMatch) {
-      const idx = htmlOpenMatch.index + htmlOpenMatch[0].length;
+    const idx = htmlOpenMatch.index + htmlOpenMatch[0].length;
       return `${html.slice(0, idx)}${metaTag}${html.slice(idx)}`;
     }
     return `${metaTag}${html}`;
@@ -2088,17 +2091,17 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     stageEl.replaceChildren();
 
     if (isPdf && isVerifiedPdfResource()) {
-      const frame = el('iframe', 'wb-pdf-frame');
-      frame.src = buildApiUrl('/stream');
-      const btnReload = el('button', 'wb-btn', tr('reloadBtn'));
-      btnReload.type = 'button';
-      btnReload.onclick = () => {
-        frame.src = buildApiUrl('/stream', { _t: Date.now() });
-      };
-      toolsEl.appendChild(btnReload);
-      setMetaPills([state.meta?.size ? formatBytes(state.meta.size) : 'PDF']);
-      stageEl.appendChild(frame);
-      return () => {};
+    const frame = el('iframe', 'wb-pdf-frame');
+    frame.src = buildApiUrl('/stream');
+    const btnReload = el('button', 'wb-btn', tr('reloadBtn'));
+    btnReload.type = 'button';
+    btnReload.onclick = () => {
+      frame.src = buildApiUrl('/stream', { _t: Date.now() });
+    };
+    toolsEl.appendChild(btnReload);
+    setMetaPills([state.meta?.size ? formatBytes(state.meta.size) : 'PDF']);
+    stageEl.appendChild(frame);
+    return () => {};
     }
 
     let vpMode = 'desktop';
@@ -2127,81 +2130,81 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
 
     const vpSeg = el('div', 'wb-seg');
     for (const [id, k, wCss] of [['desktop', 'vpDesktop', '100%'], ['tablet', 'vpTablet', '768px'], ['mobile', 'vpMobile', '390px']]) {
-      const b = el('button', 'wb-seg-btn', tr(k));
-      b.type = 'button';
-      b.setAttribute('data-vp', id);
-      if (id === vpMode) b.setAttribute('data-active', '1');
-      b.onclick = () => {
-        vpMode = id;
-        frameWrap.style.width = wCss;
-        for (const ch of vpSeg.children) ch.setAttribute('data-active', ch === b ? '1' : '0');
-      };
-      vpSeg.appendChild(b);
+    const b = el('button', 'wb-seg-btn', tr(k));
+    b.type = 'button';
+    b.setAttribute('data-vp', id);
+    if (id === vpMode) b.setAttribute('data-active', '1');
+    b.onclick = () => {
+      vpMode = id;
+      frameWrap.style.width = wCss;
+      for (const ch of vpSeg.children) ch.setAttribute('data-active', ch === b ? '1' : '0');
+    };
+    vpSeg.appendChild(b);
     }
 
     const modeSeg = el('div', 'wb-seg');
     for (const [id, k] of [['preview', 'viewPreview'], ['split', 'viewSplit'], ['source', 'viewSource']]) {
-      const b = el('button', 'wb-seg-btn', tr(k));
-      b.type = 'button';
-      if (id === layoutMode) b.setAttribute('data-active', '1');
-      b.onclick = async () => {
-        layoutMode = id;
-        for (const ch of modeSeg.children) ch.setAttribute('data-active', ch === b ? '1' : '0');
-        previewPane.hidden = id === 'source';
-        srcPane.hidden = id === 'preview';
-        if (id !== 'preview' && !state.textBuffer && state.path) {
-          try {
-            const m = await fetch(buildApiUrl('/meta', { headBytes: 262144, offset: 0 })).then((r) => r.json());
-            if (m && typeof m.textSlice === 'string') {
-              state.textBuffer = m.textSlice;
-              srcPane.textContent = state.textBuffer;
-            }
-          } catch {}
-        }
-      };
-      modeSeg.appendChild(b);
+    const b = el('button', 'wb-seg-btn', tr(k));
+    b.type = 'button';
+    if (id === layoutMode) b.setAttribute('data-active', '1');
+    b.onclick = async () => {
+      layoutMode = id;
+      for (const ch of modeSeg.children) ch.setAttribute('data-active', ch === b ? '1' : '0');
+      previewPane.hidden = id === 'source';
+      srcPane.hidden = id === 'preview';
+      if (id !== 'preview' && !state.textBuffer && state.path) {
+        try {
+          const m = await fetch(buildApiUrl('/meta', { headBytes: 262144, offset: 0 })).then((r) => r.json());
+          if (m && typeof m.textSlice === 'string') {
+            state.textBuffer = m.textSlice;
+            srcPane.textContent = state.textBuffer;
+          }
+        } catch {}
+      }
+    };
+    modeSeg.appendChild(b);
     }
 
     const btnReload = el('button', 'wb-btn', tr('reloadBtn'));
     btnReload.type = 'button';
     btnReload.onclick = () => {
-      if (sandboxUrl) {
-        const sep = sandboxUrl.includes('?') ? '&' : '?';
+    if (sandboxUrl) {
+      const sep = sandboxUrl.includes('?') ? '&' : '?';
         frame.src = `${sandboxUrl}${sep}_t=${Date.now()}`;
-      } else if (state.rawContent && !state.path) {
-        frame.srcdoc = injectSrcdocCspMeta(state.rawContent);
-      }
+    } else if (state.rawContent && !state.path) {
+      frame.srcdoc = injectSrcdocCspMeta(state.rawContent);
+    }
     };
 
     toolsEl.append(sandboxBadge, vpSeg, modeSeg, btnReload);
 
     if (state.rawContent && !state.path) {
-      frame.srcdoc = injectSrcdocCspMeta(state.rawContent);
-      srcPane.textContent = state.rawContent;
+    frame.srcdoc = injectSrcdocCspMeta(state.rawContent);
+    srcPane.textContent = state.rawContent;
     } else if (state.sandboxUrl) {
-      sandboxUrl = state.sandboxUrl.startsWith('http')
-        ? state.sandboxUrl
+    sandboxUrl = state.sandboxUrl.startsWith('http')
+      ? state.sandboxUrl
         : `${state.baseUrl.replace(/\/$/, '')}${state.sandboxUrl}`;
-      frame.src = sandboxUrl;
+    frame.src = sandboxUrl;
     } else {
-      const showSandboxFail = () => {
-        frame.removeAttribute('src');
-        const errBox = el('div', 'wb-empty', tr('loadError'));
-        frameWrap.replaceChildren(errBox);
-      };
-      fetch(buildApiUrl('/sandbox-init'))
-        .then((r) => (r.ok ? r.json() : null))
-        .then((res) => {
-          if (res && res.ok && res.url) {
+    const showSandboxFail = () => {
+      frame.removeAttribute('src');
+      const errBox = el('div', 'wb-empty', tr('loadError'));
+      frameWrap.replaceChildren(errBox);
+    };
+    fetch(buildApiUrl('/sandbox-init'))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (res && res.ok && res.url) {
             sandboxUrl = res.url.startsWith('http') ? res.url : `${state.baseUrl.replace(/\/$/, '')}${res.url}`;
-            frame.src = sandboxUrl;
-          } else {
-            showSandboxFail();
-          }
-        })
-        .catch(() => {
+          frame.src = sandboxUrl;
+        } else {
           showSandboxFail();
-        });
+        }
+      })
+      .catch(() => {
+        showSandboxFail();
+      });
     }
     return () => {};
   }
@@ -2221,22 +2224,22 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     const cleanP = state.path.split(/[?#]/)[0];
     const ext = (cleanP.includes('.') ? cleanP.split('.').pop() || '' : '').toLowerCase();
     const isJsonl =
-      ext === 'jsonl' ||
-      ext === 'ndjson' ||
-      Boolean(state.meta?.mime && /jsonl|ndjson/i.test(state.meta.mime)) ||
-      (!ext && /^\s*\{/.test(state.textBuffer || state.rawContent || ''));
+    ext === 'jsonl' ||
+    ext === 'ndjson' ||
+    Boolean(state.meta?.mime && /jsonl|ndjson/i.test(state.meta.mime)) ||
+    (!ext && /^\s*\{/.test(state.textBuffer || state.rawContent || ''));
     if (!state.textBuffer && state.rawContent) {
-      state.textBuffer = state.rawContent;
+    state.textBuffer = state.rawContent;
     }
     const parseCurrentBuffer = () => {
-      let srcTxt = state.textBuffer || '';
-      if (state.truncated && srcTxt.length > 0) {
-        const lastNl = srcTxt.lastIndexOf('\n');
-        if (lastNl > 0) srcTxt = srcTxt.slice(0, lastNl + 1);
-      }
-      return isJsonl
-        ? parseJsonLinesTable(srcTxt)
-        : parseDelimitedTable(srcTxt, ext === 'tsv' || ext === 'tab' ? '\t' : '');
+    let srcTxt = state.textBuffer || '';
+    if (state.truncated && srcTxt.length > 0) {
+      const lastNl = srcTxt.lastIndexOf('\n');
+      if (lastNl > 0) srcTxt = srcTxt.slice(0, lastNl + 1);
+    }
+    return isJsonl
+      ? parseJsonLinesTable(srcTxt)
+      : parseDelimitedTable(srcTxt, ext === 'tsv' || ext === 'tab' ? '\t' : '');
     };
 
     let parsed = parseCurrentBuffer();
@@ -2273,30 +2276,30 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     stageEl.append(tableBar, scrollWrap, rawPane);
 
     function renderGrid() {
-      const q = filterQuery.trim().toLowerCase();
-      const indexed = [];
-      for (let i = 0; i < parsed.rows.length; i++) {
-        const r = parsed.rows[i];
-        if (!q || r.some((cell) => String(cell).toLowerCase().includes(q))) {
-          indexed.push({ origIdx: i + 1, cells: r });
+    const q = filterQuery.trim().toLowerCase();
+    const indexed = [];
+    for (let i = 0; i < parsed.rows.length; i++) {
+      const r = parsed.rows[i];
+      if (!q || r.some((cell) => String(cell).toLowerCase().includes(q))) {
+        indexed.push({ origIdx: i + 1, cells: r });
+      }
+    }
+    if (sortCol >= 0 && sortDir !== 0) {
+      indexed.sort((a, b) => {
+        const va = a.cells[sortCol] ?? '';
+        const vb = b.cells[sortCol] ?? '';
+        const na = Number(va);
+        const nb = Number(vb);
+        if (va !== '' && vb !== '' && Number.isFinite(na) && Number.isFinite(nb)) {
+          return (na - nb) * sortDir;
         }
-      }
-      if (sortCol >= 0 && sortDir !== 0) {
-        indexed.sort((a, b) => {
-          const va = a.cells[sortCol] ?? '';
-          const vb = b.cells[sortCol] ?? '';
-          const na = Number(va);
-          const nb = Number(vb);
-          if (va !== '' && vb !== '' && Number.isFinite(na) && Number.isFinite(nb)) {
-            return (na - nb) * sortDir;
-          }
-          return String(va).localeCompare(String(vb)) * sortDir;
-        });
-      }
+        return String(va).localeCompare(String(vb)) * sortDir;
+      });
+    }
 
-      const totalPages = Math.max(1, Math.ceil(indexed.length / PAGE_SIZE));
-      if (page >= totalPages) page = totalPages - 1;
-      if (page < 0) page = 0;
+    const totalPages = Math.max(1, Math.ceil(indexed.length / PAGE_SIZE));
+    if (page >= totalPages) page = totalPages - 1;
+    if (page < 0) page = 0;
 
       const rowLabel = q ? `${indexed.length} / ${parsed.rows.length} ${tr('rowsUnit')}` : `${parsed.rows.length} ${tr('rowsUnit')}`;
       const colLabel = `${parsed.headers.length} ${tr('colsUnit')}`;
@@ -2304,86 +2307,86 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
       setMetaPills([`${parsed.rows.length} ${tr('rowsUnit')}`, colLabel, state.meta?.size ? formatBytes(state.meta.size) : '']);
 
       pageInfo.textContent = `${page + 1} / ${totalPages}`;
-      btnPrev.disabled = page <= 0;
-      btnNext.disabled = page >= totalPages - 1;
-      btnMore.hidden = !(state.truncated && state.nextOffset > 0);
+    btnPrev.disabled = page <= 0;
+    btnNext.disabled = page >= totalPages - 1;
+    btnMore.hidden = !(state.truncated && state.nextOffset > 0);
 
-      tableEl.replaceChildren();
-      if (parsed.headers.length === 0) {
-        scrollWrap.replaceChildren(el('div', 'wb-empty', tr('emptyData')));
-        return;
-      }
-      if (!scrollWrap.contains(tableEl)) scrollWrap.replaceChildren(tableEl);
+    tableEl.replaceChildren();
+    if (parsed.headers.length === 0) {
+      scrollWrap.replaceChildren(el('div', 'wb-empty', tr('emptyData')));
+      return;
+    }
+    if (!scrollWrap.contains(tableEl)) scrollWrap.replaceChildren(tableEl);
 
-      const thead = document.createElement('thead');
-      const headTr = document.createElement('tr');
-      headTr.appendChild(el('th', 'wb-col-idx', '#'));
-      parsed.headers.forEach((h, colIdx) => {
-        const arrow = sortCol === colIdx ? (sortDir === 1 ? ' ↑' : sortDir === -1 ? ' ↓' : '') : '';
+    const thead = document.createElement('thead');
+    const headTr = document.createElement('tr');
+    headTr.appendChild(el('th', 'wb-col-idx', '#'));
+    parsed.headers.forEach((h, colIdx) => {
+      const arrow = sortCol === colIdx ? (sortDir === 1 ? ' ↑' : sortDir === -1 ? ' ↓' : '') : '';
         const th = el('th', '', `${h}${arrow}`);
-        th.onclick = () => {
-          if (sortCol !== colIdx) {
-            sortCol = colIdx;
-            sortDir = 1;
-          } else if (sortDir === 1) {
-            sortDir = -1;
-          } else {
-            sortCol = -1;
-            sortDir = 0;
-          }
-          renderGrid();
-        };
-        headTr.appendChild(th);
-      });
-      thead.appendChild(headTr);
-
-      const tbody = document.createElement('tbody');
-      const slice = indexed.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-      for (const item of slice) {
-        const trRow = document.createElement('tr');
-        trRow.appendChild(el('td', 'wb-col-idx', String(item.origIdx)));
-        for (let c = 0; c < parsed.headers.length; c++) {
-          const val = item.cells[c] ?? '';
-          const td = el('td', '', val);
-          if (val.length > 36) td.title = val;
-          trRow.appendChild(td);
+      th.onclick = () => {
+        if (sortCol !== colIdx) {
+          sortCol = colIdx;
+          sortDir = 1;
+        } else if (sortDir === 1) {
+          sortDir = -1;
+        } else {
+          sortCol = -1;
+          sortDir = 0;
         }
-        tbody.appendChild(trRow);
+        renderGrid();
+      };
+      headTr.appendChild(th);
+    });
+    thead.appendChild(headTr);
+
+    const tbody = document.createElement('tbody');
+    const slice = indexed.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+    for (const item of slice) {
+      const trRow = document.createElement('tr');
+      trRow.appendChild(el('td', 'wb-col-idx', String(item.origIdx)));
+      for (let c = 0; c < parsed.headers.length; c++) {
+        const val = item.cells[c] ?? '';
+        const td = el('td', '', val);
+        if (val.length > 36) td.title = val;
+        trRow.appendChild(td);
       }
-      tableEl.append(thead, tbody);
+      tbody.appendChild(trRow);
+    }
+    tableEl.append(thead, tbody);
     }
 
     searchInput.oninput = () => {
-      filterQuery = searchInput.value || '';
-      page = 0;
-      renderGrid();
+    filterQuery = searchInput.value || '';
+    page = 0;
+    renderGrid();
     };
     btnPrev.onclick = () => { if (page > 0) { page -= 1; renderGrid(); } };
     btnNext.onclick = () => { page += 1; renderGrid(); };
     btnMore.onclick = async () => {
-      if (!state.truncated || !state.nextOffset) return;
-      btnMore.disabled = true;
-      try {
-        const nextMeta = await fetch(buildApiUrl('/meta', { headBytes: 262144, offset: state.nextOffset })).then((r) => r.json());
-        if (nextMeta && typeof nextMeta.textSlice === 'string') {
-          state.textBuffer += nextMeta.textSlice;
-          state.truncated = Boolean(nextMeta.truncated);
-          state.nextOffset = Number(nextMeta.nextOffset || 0);
-          parsed = parseCurrentBuffer();
-          rawPane.textContent = state.textBuffer;
-          renderGrid();
-        }
-      } catch {}
-      btnMore.disabled = false;
+    if (!state.truncated || !state.nextOffset) return;
+    btnMore.disabled = true;
+    try {
+      const nextMeta = await fetch(buildApiUrl('/meta', { headBytes: 262144, offset: state.nextOffset })).then((r) => r.json());
+      if (nextMeta && typeof nextMeta.textSlice === 'string') {
+        state.textBuffer += nextMeta.textSlice;
+        state.truncated = Boolean(nextMeta.truncated);
+        state.nextOffset = Number(nextMeta.nextOffset || 0);
+        parsed = parseCurrentBuffer();
+        rawPane.textContent = state.textBuffer;
+        renderGrid();
+      }
+    } catch {}
+    btnMore.disabled = false;
     };
 
     const syncMode = () => {
-      btnTbl.setAttribute('data-active', viewMode === 'table' ? '1' : '0');
-      btnRaw.setAttribute('data-active', viewMode === 'raw' ? '1' : '0');
-      tableBar.hidden = viewMode !== 'table';
-      scrollWrap.hidden = viewMode !== 'table';
-      rawPane.hidden = viewMode !== 'raw';
-      if (viewMode === 'raw') rawPane.textContent = state.textBuffer;
+    btnTbl.setAttribute('data-active', viewMode === 'table' ? '1' : '0');
+    btnRaw.setAttribute('data-active', viewMode === 'raw' ? '1' : '0');
+    tableBar.hidden = viewMode !== 'table';
+    scrollWrap.hidden = viewMode !== 'table';
+    rawPane.hidden = viewMode !== 'raw';
+    if (viewMode === 'raw') rawPane.textContent = state.textBuffer;
     };
     btnTbl.onclick = () => { viewMode = 'table'; syncMode(); };
     btnRaw.onclick = () => { viewMode = 'raw'; syncMode(); };
@@ -2402,7 +2405,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
 
     const familyName = `PrismPreviewFont_${Date.now()}`;
     const defaultSpecimen =
-      '天地玄黄 宇宙洪荒 · The quick brown fox jumps over the lazy dog · 0123456789 != === => <= ->';
+    '天地玄黄 宇宙洪荒 · The quick brown fox jumps over the lazy dog · 0123456789 != === => <= ->';
     let ligaOn = true;
 
     const input = el('input', 'wb-input');
@@ -2420,14 +2423,14 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     const scroll = el('div', 'wb-font-scroll');
     const sampleNodes = [];
     for (const sz of [12, 16, 24, 36, 56]) {
-      const card = el('div', 'wb-font-row');
+    const card = el('div', 'wb-font-row');
       card.appendChild(el('span', 'wb-font-size-tag', `${sz}px`));
-      const sp = el('div', 'wb-font-sample', defaultSpecimen);
+    const sp = el('div', 'wb-font-sample', defaultSpecimen);
       sp.style.fontSize = `${sz}px`;
       sp.style.fontFamily = `"${familyName}", var(--wb-font-sans)`;
-      card.appendChild(sp);
-      sampleNodes.push(sp);
-      scroll.appendChild(card);
+    card.appendChild(sp);
+    sampleNodes.push(sp);
+    scroll.appendChild(card);
     }
 
     const glyphCard = el('div', 'wb-font-row');
@@ -2786,7 +2789,9 @@ export function renderWorkbenchHtml(ctx = {}) {
       ? 'zh-TW'
       : rawLangLow === 'tr' || rawLangLow.startsWith('tr-') || rawLangLow === 'turkish' || rawLangLow === 'türkçe'
       ? 'tr'
-      : ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'].includes(rawLang)
+      : rawLangLow === 'vi' || rawLangLow.startsWith('vi-') || rawLangLow === 'vietnamese' || rawLangLow === 'tiếng việt' || rawLangLow === 'tieng viet'
+      ? 'vi'
+      : ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi'].includes(rawLang)
       ? rawLang
       : 'zh-CN';
   const fileName = String(ctx.name ?? ctx.fileName ?? (extractFileName(filePath) || (resolvedKind === 'mermaid' ? 'Mermaid Diagram' : 'Workbench')));
@@ -2839,9 +2844,9 @@ export function renderWorkbenchHtml(ctx = {}) {
 <div id="wb-app">
   <header id="wb-topbar">
     <div class="wb-top-left">
-      <span id="wb-kind-badge" class="wb-badge">${escapeHtml(resolvedKind.toUpperCase())}</span>
-      <span id="wb-title" class="wb-filename" title="${escapeHtml(filePath || fileName)}">${escapeHtml(fileName)}</span>
-      <div id="wb-meta-pills" class="wb-top-left"></div>
+    <span id="wb-kind-badge" class="wb-badge">${escapeHtml(resolvedKind.toUpperCase())}</span>
+    <span id="wb-title" class="wb-filename" title="${escapeHtml(filePath || fileName)}">${escapeHtml(fileName)}</span>
+    <div id="wb-meta-pills" class="wb-top-left"></div>
     </div>
     <div id="wb-mode-tools" class="wb-top-right"></div>
   </header>

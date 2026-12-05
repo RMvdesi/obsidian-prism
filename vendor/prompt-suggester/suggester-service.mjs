@@ -89,6 +89,7 @@ function normalizeSuggesterLang(raw, defaultLang = 'en') {
   if (/^fr(?:\b|-)/.test(s) || s === 'french') return 'fr';
   if (/^de(?:\b|-)/.test(s) || s === 'german') return 'de';
   if (/^tr(?:\b|-)/.test(s) || s === 'turkish' || s === 'türkçe') return 'tr';
+  if (/^vi(?:\b|-)/.test(s) || s === 'vietnamese' || s === 'tiếng việt' || s === 'tieng viet') return 'vi';
   if (/^en(?:\b|-)/.test(s) || s === 'english') return 'en';
   return defaultLang;
 }
@@ -385,6 +386,7 @@ function buildSamplingInstruction(lang = 'en') {
     fr: 'French (Français)',
     de: 'German (Deutsch)',
     tr: 'Turkish (Türkçe)',
+    vi: 'Vietnamese (Tiếng Việt)',
   };
   const normLang = normalizeSuggesterLang(lang, 'en');
   const langLabel = langLabelMap[normLang] || langLabelMap.en;

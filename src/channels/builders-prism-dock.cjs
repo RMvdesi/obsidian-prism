@@ -172,6 +172,7 @@ const PRISM_DOCK_JS_FILES = Object.freeze([
   'vendor/prism-dock/dock-i18n-latin.js',
   'vendor/prism-dock/dock-i18n-v2-cjk.js',
   'vendor/prism-dock/dock-i18n-v2-latin.js',
+  'vendor/prism-dock/dock-i18n-v2-vi.js',
   'vendor/prism-dock/dock-bridges.js',
   'vendor/prism-dock/dock-store.js',
   'vendor/prism-dock/dock-ui-kit.js',
@@ -195,6 +196,7 @@ const I18N_REL_SET = new Set([
   'vendor/prism-dock/dock-i18n-latin.js',
   'vendor/prism-dock/dock-i18n-v2-cjk.js',
   'vendor/prism-dock/dock-i18n-v2-latin.js',
+  'vendor/prism-dock/dock-i18n-v2-vi.js',
 ]);
 
 function packI18nTextExpr(text) {

@@ -855,15 +855,15 @@ export function extractCatalogIndexFromSummaries(rawSummaries, extraSignals = nu
           ? rawDisc.map((x) => (typeof x === 'string' ? [x, {}] : [x?.id || x?.cascadeId || '', x || {}]))
           : typeof rawDisc === 'object'
             ? Object.entries(rawDisc)
-            : [];
+          : [];
     for (const [rawId, info] of pairs) {
-      const id = String(rawId || '').trim().toLowerCase();
-      if (!GUID_RE.test(id)) continue;
-      const pid = String(info?.parentId || info?.parentConversationId || '').trim().toLowerCase();
-      discoveredSubs.set(id, {
-        ...(GUID_RE.test(pid) && pid !== id ? { parentId: pid } : {}),
-        ...(Number(info?.lastModifiedMs) > 0 ? { lastModifiedMs: Number(info.lastModifiedMs) } : {}),
-      });
+    const id = String(rawId || '').trim().toLowerCase();
+    if (!GUID_RE.test(id)) continue;
+    const pid = String(info?.parentId || info?.parentConversationId || '').trim().toLowerCase();
+    discoveredSubs.set(id, {
+      ...(GUID_RE.test(pid) && pid !== id ? { parentId: pid } : {}),
+      ...(Number(info?.lastModifiedMs) > 0 ? { lastModifiedMs: Number(info.lastModifiedMs) } : {}),
+    });
     }
   }
 
@@ -875,61 +875,61 @@ export function extractCatalogIndexFromSummaries(rawSummaries, extraSignals = nu
     if (!GUID_RE.test(id) || !s || typeof s !== 'object') continue;
     const meta = s.trajectoryMetadata && typeof s.trajectoryMetadata === 'object' ? s.trajectoryMetadata : {};
     const rawParentId = String(
-      s.parentConversationId ||
-        meta.parentConversationId ||
-        s.parentId ||
-        s.parentCascadeId ||
-        meta.parentCascadeId ||
-        s.parentTrajectoryId ||
-        meta.parentTrajectoryId ||
-        ''
+    s.parentConversationId ||
+      meta.parentConversationId ||
+      s.parentId ||
+      s.parentCascadeId ||
+      meta.parentCascadeId ||
+      s.parentTrajectoryId ||
+      meta.parentTrajectoryId ||
+      ''
     ).trim().toLowerCase();
     const parentId = rawParentId && rawParentId !== id ? rawParentId : '';
     const rawRootId = String(
-      s.rootConversationId ||
-        meta.rootConversationId ||
-        s.rootId ||
-        s.rootCascadeId ||
-        meta.rootCascadeId ||
-        ''
+    s.rootConversationId ||
+      meta.rootConversationId ||
+      s.rootId ||
+      s.rootCascadeId ||
+      meta.rootCascadeId ||
+      ''
     ).trim().toLowerCase();
     const rootId = rawRootId && rawRootId !== id ? rawRootId : '';
     const swarmId = String(s.swarmId || meta.swarmId || '').trim();
     const subagentName = String(s.subagentName || meta.subagentName || '').trim();
     const selfPoison = Boolean((rawParentId && rawParentId === id) || (!parentId && rawRootId && rawRootId === id));
     const explicitSubagent = Boolean(
-      (s.subagent === true && !selfPoison) ||
-        Boolean(parentId) ||
-        Boolean(rootId) ||
-        Number(meta.nestingDepth || s.nestingDepth || 0) > 0 ||
-        s.isSubagent === true ||
-        meta.isSubagent === true ||
-        Boolean(subagentName) ||
-        Boolean(swarmId)
+    (s.subagent === true && !selfPoison) ||
+      Boolean(parentId) ||
+      Boolean(rootId) ||
+      Number(meta.nestingDepth || s.nestingDepth || 0) > 0 ||
+      s.isSubagent === true ||
+      meta.isSubagent === true ||
+      Boolean(subagentName) ||
+      Boolean(swarmId)
     );
     const discInfo = discoveredSubs.get(id) || null;
     const isProtectedMain = protectedMainIds.has(id) && !explicitSubagent;
     const subagent = !isProtectedMain && (explicitSubagent || Boolean(discInfo && !chapterTitleIds.has(id)));
     const discParent =
-      discInfo?.parentId && String(discInfo.parentId).trim().toLowerCase() !== id
-        ? String(discInfo.parentId).trim().toLowerCase()
-        : '';
+    discInfo?.parentId && String(discInfo.parentId).trim().toLowerCase() !== id
+      ? String(discInfo.parentId).trim().toLowerCase()
+      : '';
     const resolvedParentId = parentId || discParent || '';
     const lastModifiedMs =
-      parseSummaryTimeMs(s.lastModifiedTime) ||
-      parseSummaryTimeMs(s.modifiedAt) ||
-      parseSummaryTimeMs(s.updatedAt) ||
-      parseSummaryTimeMs(s.createdTime) ||
-      (discInfo?.lastModifiedMs || 0);
+    parseSummaryTimeMs(s.lastModifiedTime) ||
+    parseSummaryTimeMs(s.modifiedAt) ||
+    parseSummaryTimeMs(s.updatedAt) ||
+    parseSummaryTimeMs(s.createdTime) ||
+    (discInfo?.lastModifiedMs || 0);
     map[id] = {
-      subagent,
-      ...(isProtectedMain ? { protectedMain: true } : {}),
-      ...(resolvedParentId ? { parentId: resolvedParentId } : {}),
-      ...(rootId ? { rootId } : {}),
-      status: String(s.status ?? ''),
-      stepCount: Math.max(0, Number(s.stepCount ?? s.numTotalSteps ?? 0) || 0),
-      title: String(s.summary || s.title || '').slice(0, 120),
-      ...(lastModifiedMs > 0 ? { lastModifiedMs } : {}),
+    subagent,
+    ...(isProtectedMain ? { protectedMain: true } : {}),
+    ...(resolvedParentId ? { parentId: resolvedParentId } : {}),
+    ...(rootId ? { rootId } : {}),
+    status: String(s.status ?? ''),
+    stepCount: Math.max(0, Number(s.stepCount ?? s.numTotalSteps ?? 0) || 0),
+    title: String(s.summary || s.title || '').slice(0, 120),
+    ...(lastModifiedMs > 0 ? { lastModifiedMs } : {}),
     };
   }
 
@@ -938,26 +938,26 @@ export function extractCatalogIndexFromSummaries(rawSummaries, extraSignals = nu
     if (map[id]) continue;
     if (protectedMainIds.has(id) || chapterTitleIds.has(id)) continue;
     map[id] = {
-      subagent: true,
-      ...(discInfo.parentId ? { parentId: discInfo.parentId } : {}),
-      status: '',
-      stepCount: 0,
-      title: '',
-      source: 'discovered',
-      ...(discInfo.lastModifiedMs > 0 ? { lastModifiedMs: discInfo.lastModifiedMs } : {}),
+    subagent: true,
+    ...(discInfo.parentId ? { parentId: discInfo.parentId } : {}),
+    status: '',
+    stepCount: 0,
+    title: '',
+    source: 'discovered',
+    ...(discInfo.lastModifiedMs > 0 ? { lastModifiedMs: discInfo.lastModifiedMs } : {}),
     };
   }
 
   // 将显式可见主对话白名单固化为 main，死守主对话
   for (const mainId of protectedMainIds) {
     if (!map[mainId]) {
-      map[mainId] = {
-        subagent: false,
-        protectedMain: true,
-        status: '',
-        stepCount: 0,
-        title: '',
-      };
+    map[mainId] = {
+      subagent: false,
+      protectedMain: true,
+      status: '',
+      stepCount: 0,
+      title: '',
+    };
     }
   }
   return map;
@@ -973,41 +973,41 @@ export function saveCatalogIndex(archiveDir, rawSummaries, opts = {}) {
   if (mergeExisting) {
     const existing = loadCatalogIndex(safeArchive);
     if (existing && existing.entries && typeof existing.entries === 'object') {
-      merged = Object.create(null);
-      for (const [rawId, prev] of Object.entries(existing.entries)) {
-        const id = String(rawId || '').trim().toLowerCase();
-        if (!GUID_RE.test(id) || !prev || typeof prev !== 'object') continue;
-        merged[id] = prev;
+    merged = Object.create(null);
+    for (const [rawId, prev] of Object.entries(existing.entries)) {
+      const id = String(rawId || '').trim().toLowerCase();
+      if (!GUID_RE.test(id) || !prev || typeof prev !== 'object') continue;
+      merged[id] = prev;
+    }
+    for (const [id, next] of Object.entries(fresh)) {
+      const prev = merged[id];
+      if (prev && prev.subagent === true && !next.subagent && !next.protectedMain) {
+        // 防止 v2.34+ 剥离了父字段的 Redux / searchConversations 条目冲掉已权威确认的子代理分类
+        merged[id] = {
+          ...prev,
+          ...(next.title && !prev.title ? { title: next.title } : {}),
+          ...(next.status ? { status: next.status } : {}),
+          ...(Number(next.stepCount) > Number(prev.stepCount || 0) ? { stepCount: next.stepCount } : {}),
+          ...(Number(next.lastModifiedMs) > Number(prev.lastModifiedMs || 0) ? { lastModifiedMs: next.lastModifiedMs } : {}),
+        };
+      } else if (prev && prev.protectedMain === true && (!next.subagent || next.source === 'discovered')) {
+        // 保留先前确认的侧栏可见主对话白名单标记，防后续无 DOM 摘要刷新或启发式 DOM 发现覆盖主对话保护
+        merged[id] = next.subagent
+          ? { ...prev, subagent: false, protectedMain: true }
+          : { ...next, subagent: false, protectedMain: true };
+      } else {
+        merged[id] = next;
       }
-      for (const [id, next] of Object.entries(fresh)) {
-        const prev = merged[id];
-        if (prev && prev.subagent === true && !next.subagent && !next.protectedMain) {
-          // 防止 v2.34+ 剥离了父字段的 Redux / searchConversations 条目冲掉已权威确认的子代理分类
-          merged[id] = {
-            ...prev,
-            ...(next.title && !prev.title ? { title: next.title } : {}),
-            ...(next.status ? { status: next.status } : {}),
-            ...(Number(next.stepCount) > Number(prev.stepCount || 0) ? { stepCount: next.stepCount } : {}),
-            ...(Number(next.lastModifiedMs) > Number(prev.lastModifiedMs || 0) ? { lastModifiedMs: next.lastModifiedMs } : {}),
-          };
-        } else if (prev && prev.protectedMain === true && (!next.subagent || next.source === 'discovered')) {
-          // 保留先前确认的侧栏可见主对话白名单标记，防后续无 DOM 摘要刷新或启发式 DOM 发现覆盖主对话保护
-          merged[id] = next.subagent
-            ? { ...prev, subagent: false, protectedMain: true }
-            : { ...next, subagent: false, protectedMain: true };
-        } else {
-          merged[id] = next;
-        }
+    }
+    const keys = Object.keys(merged);
+    if (keys.length > maxEntries) {
+      keys.sort((a, b) => (Number(merged[b]?.lastModifiedMs) || 0) - (Number(merged[a]?.lastModifiedMs) || 0));
+      const trimmed = Object.create(null);
+      for (let i = 0; i < maxEntries; i += 1) {
+        trimmed[keys[i]] = merged[keys[i]];
       }
-      const keys = Object.keys(merged);
-      if (keys.length > maxEntries) {
-        keys.sort((a, b) => (Number(merged[b]?.lastModifiedMs) || 0) - (Number(merged[a]?.lastModifiedMs) || 0));
-        const trimmed = Object.create(null);
-        for (let i = 0; i < maxEntries; i += 1) {
-          trimmed[keys[i]] = merged[keys[i]];
-        }
-        merged = trimmed;
-      }
+      merged = trimmed;
+    }
     }
   }
 
@@ -1031,7 +1031,7 @@ export function loadCatalogIndex(archiveDir) {
     if (!st || !st.isFile()) return null;
     const parsed = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
     if (!parsed || parsed.schema !== 1 || !parsed.entries || typeof parsed.entries !== 'object') {
-      return null;
+    return null;
     }
     return parsed;
   } catch {
@@ -1046,7 +1046,7 @@ export async function loadCatalogIndexAsync(archiveDir) {
     if (!st || !st.isFile()) return null;
     const parsed = JSON.parse(await fs.promises.readFile(indexPath, 'utf8'));
     if (!parsed || parsed.schema !== 1 || !parsed.entries || typeof parsed.entries !== 'object') {
-      return null;
+    return null;
     }
     return parsed;
   } catch {
@@ -1111,21 +1111,21 @@ function buildStorageScanReport({
     const activityMs = rpcMs > 0 ? rpcMs : fileMtimeMs;
     const ageMs = Math.max(0, now - activityMs);
     items.push({
-      id: g.id,
-      kind,
-      subagent: kind === 'subagent',
-      bytes: g.bytes,
-      mb: Number((g.bytes / 1048576).toFixed(2)),
-      mtimeMs: activityMs,
-      ageHours: Number((ageMs / 3600000).toFixed(2)),
-      ageDays: Number((ageMs / 86400000).toFixed(2)),
-      status: info?.status || '',
-      running: isRunningTrajectoryStatus(info?.status),
-      stepCount: info?.stepCount || 0,
-      title: info?.title || '',
-      parentId: info?.parentId || '',
-      files: g.files,
-      excluded: excluded.has(g.id),
+    id: g.id,
+    kind,
+    subagent: kind === 'subagent',
+    bytes: g.bytes,
+    mb: Number((g.bytes / 1048576).toFixed(2)),
+    mtimeMs: activityMs,
+    ageHours: Number((ageMs / 3600000).toFixed(2)),
+    ageDays: Number((ageMs / 86400000).toFixed(2)),
+    status: info?.status || '',
+    running: isRunningTrajectoryStatus(info?.status),
+    stepCount: info?.stepCount || 0,
+    title: info?.title || '',
+    parentId: info?.parentId || '',
+    files: g.files,
+    excluded: excluded.has(g.id),
     });
   }
 
@@ -1150,20 +1150,20 @@ function buildStorageScanReport({
 
   for (const it of items) {
     if (it.kind === 'subagent') {
-      subagentCount++;
-      subagentBytes += it.bytes;
-      if (!it.excluded && !it.running && now - it.mtimeMs >= subagentMinAgeMs) {
-        archivableSubagents.push(it);
-      }
+    subagentCount++;
+    subagentBytes += it.bytes;
+    if (!it.excluded && !it.running && now - it.mtimeMs >= subagentMinAgeMs) {
+      archivableSubagents.push(it);
+    }
     } else if (it.kind === 'main') {
-      mainCount++;
-      mainBytes += it.bytes;
-      if (!it.excluded && !it.running && !protectedMainIds.has(it.id) && now - it.mtimeMs >= mainMinAgeMs) {
-        archivableOldMain.push(it);
-      }
+    mainCount++;
+    mainBytes += it.bytes;
+    if (!it.excluded && !it.running && !protectedMainIds.has(it.id) && now - it.mtimeMs >= mainMinAgeMs) {
+      archivableOldMain.push(it);
+    }
     } else {
-      unknownCount++;
-      unknownBytes += it.bytes;
+    unknownCount++;
+    unknownBytes += it.bytes;
     }
   }
 
@@ -1174,12 +1174,12 @@ function buildStorageScanReport({
     .sort((a, b) => b.bytes - a.bytes)
     .slice(0, TOP_CONSUMERS_LIMIT)
     .map((it) => ({
-      id: it.id,
-      kind: it.kind,
-      mb: it.mb,
-      ageDays: it.ageDays,
-      running: it.running,
-      title: sanitizeTitleForReport(it.title),
+    id: it.id,
+    kind: it.kind,
+    mb: it.mb,
+    ageDays: it.ageDays,
+    running: it.running,
+    title: sanitizeTitleForReport(it.title),
     }));
 
   const totalMb = Number((totalBytes / 1048576).toFixed(1));
@@ -1267,8 +1267,8 @@ export function scanConversationStorage({
   } else {
     const loaded = loadCatalogIndex(safeArchiveDir);
     if (loaded) {
-      catalogEntries = loaded.entries;
-      catalogUpdatedAt = loaded.updatedAt || null;
+    catalogEntries = loaded.entries;
+    catalogUpdatedAt = loaded.updatedAt || null;
     }
   }
   const groups = new Map();
@@ -1277,22 +1277,22 @@ export function scanConversationStorage({
   let fileCount = 0;
   if (convStat && convStat.isDirectory()) {
     for (const dirent of fs.readdirSync(safeConvDir, { withFileTypes: true })) {
-      if (dirent.isSymbolicLink() || !dirent.isFile()) continue;
-      const m = DB_FILE_RE.exec(dirent.name);
-      if (!m) continue;
-      const id = m[1].toLowerCase();
-      const suffix = m[2] ? m[2].toLowerCase() : 'db';
-      let st;
-      try {
-        st = fs.lstatSync(path.join(safeConvDir, dirent.name));
-        if (st.isSymbolicLink() || !st.isFile()) continue;
-      } catch {
-        continue;
-      }
-      fileCount++;
-      totalBytes += st.size;
-      if (suffix === 'wal' || suffix === 'shm') walBytes += st.size;
-      recordScannedDbFile(groups, dirent.name, id, suffix, st);
+    if (dirent.isSymbolicLink() || !dirent.isFile()) continue;
+    const m = DB_FILE_RE.exec(dirent.name);
+    if (!m) continue;
+    const id = m[1].toLowerCase();
+    const suffix = m[2] ? m[2].toLowerCase() : 'db';
+    let st;
+    try {
+      st = fs.lstatSync(path.join(safeConvDir, dirent.name));
+      if (st.isSymbolicLink() || !st.isFile()) continue;
+    } catch {
+      continue;
+    }
+    fileCount++;
+    totalBytes += st.size;
+    if (suffix === 'wal' || suffix === 'shm') walBytes += st.size;
+    recordScannedDbFile(groups, dirent.name, id, suffix, st);
     }
   }
   return buildStorageScanReport({
@@ -1326,8 +1326,8 @@ export async function scanConversationStorageAsync({
   } else {
     const loaded = await loadCatalogIndexAsync(safeArchiveDir);
     if (loaded) {
-      catalogEntries = loaded.entries;
-      catalogUpdatedAt = loaded.updatedAt || null;
+    catalogEntries = loaded.entries;
+    catalogUpdatedAt = loaded.updatedAt || null;
     }
   }
   const groups = new Map();
@@ -1338,38 +1338,38 @@ export async function scanConversationStorageAsync({
     const dirents = await fs.promises.readdir(safeConvDir, { withFileTypes: true });
     const candidates = [];
     for (const dirent of dirents) {
-      if (dirent.isSymbolicLink() || !dirent.isFile()) continue;
-      const m = DB_FILE_RE.exec(dirent.name);
-      if (!m) continue;
-      candidates.push({
-        name: dirent.name,
-        id: m[1].toLowerCase(),
-        suffix: m[2] ? m[2].toLowerCase() : 'db',
-        fullPath: path.join(safeConvDir, dirent.name),
-      });
+    if (dirent.isSymbolicLink() || !dirent.isFile()) continue;
+    const m = DB_FILE_RE.exec(dirent.name);
+    if (!m) continue;
+    candidates.push({
+      name: dirent.name,
+      id: m[1].toLowerCase(),
+      suffix: m[2] ? m[2].toLowerCase() : 'db',
+      fullPath: path.join(safeConvDir, dirent.name),
+    });
     }
     const stats = new Array(candidates.length).fill(null);
     const maxWorkers = Math.max(1, Math.min(Number(concurrency) || ASYNC_SCAN_LSTAT_CONCURRENCY, candidates.length));
     let cursor = 0;
     const worker = async () => {
-      while (true) {
-        const idx = cursor++;
-        if (idx >= candidates.length) return;
-        try {
-          const st = await fs.promises.lstat(candidates[idx].fullPath);
-          if (!st.isSymbolicLink() && st.isFile()) stats[idx] = st;
-        } catch {}
-      }
+    while (true) {
+      const idx = cursor++;
+      if (idx >= candidates.length) return;
+      try {
+        const st = await fs.promises.lstat(candidates[idx].fullPath);
+        if (!st.isSymbolicLink() && st.isFile()) stats[idx] = st;
+      } catch {}
+    }
     };
     if (candidates.length > 0) await Promise.all(Array.from({ length: maxWorkers }, () => worker()));
     for (let i = 0; i < candidates.length; i++) {
-      const st = stats[i];
-      if (!st) continue;
-      const { name, id, suffix } = candidates[i];
-      fileCount++;
-      totalBytes += st.size;
-      if (suffix === 'wal' || suffix === 'shm') walBytes += st.size;
-      recordScannedDbFile(groups, name, id, suffix, st);
+    const st = stats[i];
+    if (!st) continue;
+    const { name, id, suffix } = candidates[i];
+    fileCount++;
+    totalBytes += st.size;
+    if (suffix === 'wal' || suffix === 'shm') walBytes += st.size;
+    recordScannedDbFile(groups, name, id, suffix, st);
     }
   }
   return buildStorageScanReport({
@@ -1386,7 +1386,7 @@ function collectLiveCompanionFiles(convDir, id) {
     const full = path.join(convDir, name);
     const st = assertPathChainNoSymlinks(full, 'conversation file');
     if (st && st.isFile()) {
-      found.push({ name, bytes: st.size });
+    found.push({ name, bytes: st.size });
     }
   }
   return found;
@@ -1421,59 +1421,59 @@ export function archiveConversations({
 
   if (!scan.hasCatalogIndex) {
     return {
-      ok: false,
-      code: 'NO_CATALOG_INDEX',
-      error: sMsg('noCatalogIndex', msgLang),
-      scan,
+    ok: false,
+    code: 'NO_CATALOG_INDEX',
+    error: sMsg('noCatalogIndex', msgLang),
+    scan,
     };
   }
 
   const targets =
     mode === 'subagents+old-main'
-      ? [...scan.archivableSubagents, ...scan.archivableOldMain]
-      : [...scan.archivableSubagents];
+    ? [...scan.archivableSubagents, ...scan.archivableOldMain]
+    : [...scan.archivableSubagents];
 
   const targetBytes = targets.reduce((s, x) => s + x.bytes, 0);
   if (dryRun) {
     return {
-      ok: true,
-      dryRun: true,
-      mode,
-      candidateCount: targets.length,
-      candidateMb: Number((targetBytes / 1048576).toFixed(1)),
-      remainingEstimatedMb: Number(Math.max(0, (scan.totalBytes - targetBytes) / 1048576).toFixed(1)),
-      targets: targets.map((t) => ({ id: t.id, kind: t.kind, mb: t.mb, ageHours: t.ageHours, title: t.title })),
-      scan,
+    ok: true,
+    dryRun: true,
+    mode,
+    candidateCount: targets.length,
+    candidateMb: Number((targetBytes / 1048576).toFixed(1)),
+    remainingEstimatedMb: Number(Math.max(0, (scan.totalBytes - targetBytes) / 1048576).toFixed(1)),
+    targets: targets.map((t) => ({ id: t.id, kind: t.kind, mb: t.mb, ageHours: t.ageHours, title: t.title })),
+    scan,
     };
   }
 
   const isRunning = () => {
     try {
-      return typeof checkRunning === 'function' ? Boolean(checkRunning()) : isLanguageServerRunning();
+    return typeof checkRunning === 'function' ? Boolean(checkRunning()) : isLanguageServerRunning();
     } catch {
-      return true; // fail-closed
+    return true; // fail-closed
     }
   };
 
   if (isRunning()) {
     return {
-      ok: false,
-      code: 'LANGUAGE_SERVER_RUNNING',
-      error: sMsg('lsRunningArchive', msgLang),
-      candidateCount: targets.length,
-      candidateMb: Number((targetBytes / 1048576).toFixed(1)),
+    ok: false,
+    code: 'LANGUAGE_SERVER_RUNNING',
+    error: sMsg('lsRunningArchive', msgLang),
+    candidateCount: targets.length,
+    candidateMb: Number((targetBytes / 1048576).toFixed(1)),
     };
   }
 
   if (targets.length === 0) {
     return {
-      ok: true,
-      dryRun: false,
-      mode,
-      movedCount: 0,
-      movedMb: 0,
-      batchDir: null,
-      message: sMsg('noArchivableItems', msgLang),
+    ok: true,
+    dryRun: false,
+    mode,
+    movedCount: 0,
+    movedMb: 0,
+    batchDir: null,
+    message: sMsg('noArchivableItems', msgLang),
     };
   }
 
@@ -1487,25 +1487,25 @@ export function archiveConversations({
     let abortedByHostRestart = false;
 
     const persistManifest = (status) => {
-      const m = {
-        schema: 1,
-        status,
-        batchName,
-        createdAt: new Date(now).toISOString(),
-        updatedAt: new Date().toISOString(),
-        mode,
-        sourceConvDir: scan.convDir,
-        movedCount: movedItems.length,
-        movedBytes,
-        movedMb: Number((movedBytes / 1048576).toFixed(1)),
-        failedCount: failedItems.length,
-        rollbackFailed: partialSplits.length > 0,
-        abortedByHostRestart,
-        partialSplits,
-        items: movedItems,
-      };
-      atomicWriteJsonSync(manifestPath, m);
-      return m;
+    const m = {
+      schema: 1,
+      status,
+      batchName,
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date().toISOString(),
+      mode,
+      sourceConvDir: scan.convDir,
+      movedCount: movedItems.length,
+      movedBytes,
+      movedMb: Number((movedBytes / 1048576).toFixed(1)),
+      failedCount: failedItems.length,
+      rollbackFailed: partialSplits.length > 0,
+      abortedByHostRestart,
+      partialSplits,
+      items: movedItems,
+    };
+    atomicWriteJsonSync(manifestPath, m);
+    return m;
     };
 
     // Verify both parent directories once up front so per-file moves avoid O(depth) redundant parent lstat walks
@@ -1518,91 +1518,91 @@ export function archiveConversations({
     const isRunningInLoop = createLoopRunningChecker(isRunning, checkRunning);
 
     for (const item of targets) {
-      if (isRunningInLoop()) {
-        abortedByHostRestart = true;
-        failedItems.push({ id: item.id, error: 'LANGUAGE_SERVER_STARTED_MID_ARCHIVE' });
+    if (isRunningInLoop()) {
+      abortedByHostRestart = true;
+      failedItems.push({ id: item.id, error: 'LANGUAGE_SERVER_STARTED_MID_ARCHIVE' });
+      break;
+    }
+    let liveFiles;
+    try {
+      liveFiles = collectLiveCompanionFiles(scan.convDir, item.id);
+    } catch (err) {
+      failedItems.push({ id: item.id, error: err?.message || String(err) });
+      continue;
+    }
+    if (liveFiles.length === 0) continue;
+
+    const movedFiles = [];
+    let itemFailed = null;
+    for (const f of liveFiles) {
+      const src = path.join(scan.convDir, f.name);
+      const dst = path.join(batchDir, f.name);
+      try {
+        safeMoveFileSync(src, dst, { trustedParentDirs: true });
+        movedFiles.push(f.name);
+      } catch (err) {
+        itemFailed = err?.message || String(err);
+        const rollbackErrors = [];
+        for (const backName of [...movedFiles].reverse()) {
+          try {
+            safeMoveFileSync(path.join(batchDir, backName), path.join(scan.convDir, backName), {
+              trustedParentDirs: true,
+            });
+          } catch (rbErr) {
+            rollbackErrors.push({
+              file: backName,
+              stuckAt: path.join(batchDir, backName),
+              expectedAt: path.join(scan.convDir, backName),
+              error: rbErr?.message || String(rbErr),
+            });
+          }
+        }
+        if (rollbackErrors.length > 0) {
+          partialSplits.push({ id: item.id, originalError: itemFailed, rollbackErrors });
+        }
         break;
       }
-      let liveFiles;
-      try {
-        liveFiles = collectLiveCompanionFiles(scan.convDir, item.id);
-      } catch (err) {
-        failedItems.push({ id: item.id, error: err?.message || String(err) });
-        continue;
+    }
+    if (itemFailed) {
+      failedItems.push({ id: item.id, error: itemFailed });
+      if (partialSplits.length > 0) {
+        persistManifest('in-progress');
       }
-      if (liveFiles.length === 0) continue;
-
-      const movedFiles = [];
-      let itemFailed = null;
-      for (const f of liveFiles) {
-        const src = path.join(scan.convDir, f.name);
-        const dst = path.join(batchDir, f.name);
-        try {
-          safeMoveFileSync(src, dst, { trustedParentDirs: true });
-          movedFiles.push(f.name);
-        } catch (err) {
-          itemFailed = err?.message || String(err);
-          const rollbackErrors = [];
-          for (const backName of [...movedFiles].reverse()) {
-            try {
-              safeMoveFileSync(path.join(batchDir, backName), path.join(scan.convDir, backName), {
-                trustedParentDirs: true,
-              });
-            } catch (rbErr) {
-              rollbackErrors.push({
-                file: backName,
-                stuckAt: path.join(batchDir, backName),
-                expectedAt: path.join(scan.convDir, backName),
-                error: rbErr?.message || String(rbErr),
-              });
-            }
-          }
-          if (rollbackErrors.length > 0) {
-            partialSplits.push({ id: item.id, originalError: itemFailed, rollbackErrors });
-          }
-          break;
-        }
+    } else {
+      const bundleBytes = liveFiles.reduce((s, f) => s + f.bytes, 0);
+      movedBytes += bundleBytes;
+      movedItems.push({
+        id: item.id,
+        kind: item.kind,
+        bytes: bundleBytes,
+        mb: Number((bundleBytes / 1048576).toFixed(2)),
+        title: item.title,
+        parentId: item.parentId,
+        files: movedFiles,
+      });
+      // Checkpoint manifest periodically without triggering N hardware fsyncs on Windows Defender/NTFS;
+      // crash recovery already scans batchDir directly for any in-progress manifest.
+      if (movedItems.length % 25 === 0) {
+        persistManifest('in-progress');
       }
-      if (itemFailed) {
-        failedItems.push({ id: item.id, error: itemFailed });
-        if (partialSplits.length > 0) {
-          persistManifest('in-progress');
-        }
-      } else {
-        const bundleBytes = liveFiles.reduce((s, f) => s + f.bytes, 0);
-        movedBytes += bundleBytes;
-        movedItems.push({
-          id: item.id,
-          kind: item.kind,
-          bytes: bundleBytes,
-          mb: Number((bundleBytes / 1048576).toFixed(2)),
-          title: item.title,
-          parentId: item.parentId,
-          files: movedFiles,
-        });
-        // Checkpoint manifest periodically without triggering N hardware fsyncs on Windows Defender/NTFS;
-        // crash recovery already scans batchDir directly for any in-progress manifest.
-        if (movedItems.length % 25 === 0) {
-          persistManifest('in-progress');
-        }
-      }
+    }
     }
 
     const finalManifest = persistManifest(abortedByHostRestart ? 'aborted' : 'completed');
 
     return {
-      ok: failedItems.length === 0 && partialSplits.length === 0 && !abortedByHostRestart,
-      ...(partialSplits.length > 0 ? { code: 'ROLLBACK_FAILED', error: sMsg('rollbackFailed', msgLang) } : {}),
-      ...(abortedByHostRestart ? { code: 'LANGUAGE_SERVER_RUNNING', error: sMsg('abortedHostRestart', msgLang) } : {}),
-      dryRun: false,
-      mode,
-      batchName,
-      batchDir,
-      movedCount: movedItems.length,
-      movedMb: finalManifest.movedMb,
-      failedItems,
-      partialSplits,
-      remainingEstimatedMb: Number(Math.max(0, (scan.totalBytes - movedBytes) / 1048576).toFixed(1)),
+    ok: failedItems.length === 0 && partialSplits.length === 0 && !abortedByHostRestart,
+    ...(partialSplits.length > 0 ? { code: 'ROLLBACK_FAILED', error: sMsg('rollbackFailed', msgLang) } : {}),
+    ...(abortedByHostRestart ? { code: 'LANGUAGE_SERVER_RUNNING', error: sMsg('abortedHostRestart', msgLang) } : {}),
+    dryRun: false,
+    mode,
+    batchName,
+    batchDir,
+    movedCount: movedItems.length,
+    movedMb: finalManifest.movedMb,
+    failedItems,
+    partialSplits,
+    remainingEstimatedMb: Number(Math.max(0, (scan.totalBytes - movedBytes) / 1048576).toFixed(1)),
     };
   }, msgLang, lockOpts);
 }
@@ -1620,8 +1620,8 @@ function scanBatchDirForFallbackItems(batchDir) {
     totalBytes += st.size;
     let rec = byId.get(id);
     if (!rec) {
-      rec = { id, files: [], bytes: 0 };
-      byId.set(id, rec);
+    rec = { id, files: [], bytes: 0 };
+    byId.set(id, rec);
     }
     rec.files.push(dirent.name);
     rec.bytes += st.size;
@@ -1640,40 +1640,40 @@ export function listArchiveBatches(archiveDir = getDefaultArchiveDir()) {
     const manifestPath = path.join(batchDir, 'manifest.json');
     let parsed = null;
     try {
-      const mStat = assertPathChainNoSymlinks(manifestPath, 'batch manifest');
-      if (mStat && mStat.isFile()) {
-        const raw = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-        if (raw && raw.schema === 1) parsed = raw;
-      }
+    const mStat = assertPathChainNoSymlinks(manifestPath, 'batch manifest');
+    if (mStat && mStat.isFile()) {
+      const raw = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      if (raw && raw.schema === 1) parsed = raw;
+    }
     } catch {}
     if (parsed) {
-      batches.push({
-        batchName: dirent.name,
-        batchDir,
-        status: parsed.status || 'completed',
-        createdAt: parsed.createdAt || '',
-        mode: parsed.mode || 'subagents',
-        movedCount: Number(parsed.movedCount || 0),
-        movedMb: Number(parsed.movedMb || 0),
-        rollbackFailed: Boolean(parsed.rollbackFailed),
-      });
+    batches.push({
+      batchName: dirent.name,
+      batchDir,
+      status: parsed.status || 'completed',
+      createdAt: parsed.createdAt || '',
+      mode: parsed.mode || 'subagents',
+      movedCount: Number(parsed.movedCount || 0),
+      movedMb: Number(parsed.movedMb || 0),
+      rollbackFailed: Boolean(parsed.rollbackFailed),
+    });
     } else {
-      // Crash-recovery discovery: surface batches containing orphaned DB files even if manifest is absent/corrupt
-      try {
-        const fb = scanBatchDirForFallbackItems(batchDir);
-        if (fb.items.length > 0) {
-          batches.push({
-            batchName: dirent.name,
-            batchDir,
-            status: 'recovered-no-manifest',
-            createdAt: '',
-            mode: 'unknown',
-            movedCount: fb.items.length,
-            movedMb: Number((fb.totalBytes / 1048576).toFixed(1)),
-            rollbackFailed: false,
-          });
-        }
-      } catch {}
+    // Crash-recovery discovery: surface batches containing orphaned DB files even if manifest is absent/corrupt
+    try {
+      const fb = scanBatchDirForFallbackItems(batchDir);
+      if (fb.items.length > 0) {
+        batches.push({
+          batchName: dirent.name,
+          batchDir,
+          status: 'recovered-no-manifest',
+          createdAt: '',
+          mode: 'unknown',
+          movedCount: fb.items.length,
+          movedMb: Number((fb.totalBytes / 1048576).toFixed(1)),
+          rollbackFailed: false,
+        });
+      }
+    } catch {}
     }
   }
   batches.sort((a, b) => String(b.batchName).localeCompare(String(a.batchName)));
@@ -1691,16 +1691,16 @@ export function restoreArchiveBatch({
   const msgLang = resolveServiceLocale(lang, 'en');
   const isRunning = () => {
     try {
-      return typeof checkRunning === 'function' ? Boolean(checkRunning()) : isLanguageServerRunning();
+    return typeof checkRunning === 'function' ? Boolean(checkRunning()) : isLanguageServerRunning();
     } catch {
-      return true; // fail-closed
+    return true; // fail-closed
     }
   };
   if (isRunning()) {
     return {
-      ok: false,
-      code: 'LANGUAGE_SERVER_RUNNING',
-      error: sMsg('lsRunningRestore', msgLang),
+    ok: false,
+    code: 'LANGUAGE_SERVER_RUNNING',
+    error: sMsg('lsRunningRestore', msgLang),
     };
   }
   const safeConvDir = ensureSafeDir(convDir);
@@ -1708,31 +1708,31 @@ export function restoreArchiveBatch({
   return withArchiveLock(safeArchiveRoot, () => {
     const batches = listArchiveBatches(safeArchiveRoot);
     if (batches.length === 0) {
-      return { ok: false, code: 'NO_BATCH', error: sMsg('noArchiveBatch', msgLang) };
+    return { ok: false, code: 'NO_BATCH', error: sMsg('noArchiveBatch', msgLang) };
     }
     const chosen =
-      batchName === 'latest'
-        ? batches[0]
-        : BATCH_NAME_RE.test(String(batchName || ''))
-        ? batches.find((b) => b.batchName === batchName)
-        : null;
+    batchName === 'latest'
+      ? batches[0]
+      : BATCH_NAME_RE.test(String(batchName || ''))
+      ? batches.find((b) => b.batchName === batchName)
+      : null;
     if (!chosen) {
-      return { ok: false, code: 'BATCH_NOT_FOUND', error: sMsg('batchNotFound', msgLang, { batchName }) };
+    return { ok: false, code: 'BATCH_NOT_FOUND', error: sMsg('batchNotFound', msgLang, { batchName }) };
     }
     const manifestPath = path.join(chosen.batchDir, 'manifest.json');
     let restoreItems = [];
     try {
-      const mStat = assertPathChainNoSymlinks(manifestPath, 'batch manifest');
-      if (mStat && mStat.isFile()) {
-        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-        if (manifest && Array.isArray(manifest.items) && manifest.items.length > 0 && manifest.status === 'completed') {
-          restoreItems = manifest.items;
-        }
+    const mStat = assertPathChainNoSymlinks(manifestPath, 'batch manifest');
+    if (mStat && mStat.isFile()) {
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      if (manifest && Array.isArray(manifest.items) && manifest.items.length > 0 && manifest.status === 'completed') {
+        restoreItems = manifest.items;
       }
+    }
     } catch {}
     // For missing/corrupt/in-progress manifests, synthesize directly from live files inside batchDir
     if (restoreItems.length === 0) {
-      restoreItems = scanBatchDirForFallbackItems(chosen.batchDir).items;
+    restoreItems = scanBatchDirForFallbackItems(chosen.batchDir).items;
     }
 
     const restored = [];
@@ -1745,60 +1745,60 @@ export function restoreArchiveBatch({
     const isRunningInLoop = createLoopRunningChecker(isRunning, checkRunning);
 
     for (const item of restoreItems) {
-      if (isRunningInLoop()) {
-        failed.push({ id: item.id, error: 'LANGUAGE_SERVER_STARTED_MID_RESTORE' });
+    if (isRunningInLoop()) {
+      failed.push({ id: item.id, error: 'LANGUAGE_SERVER_STARTED_MID_RESTORE' });
+      break;
+    }
+    const files = (Array.isArray(item.files) ? item.files : []).filter((fn) => typeof fn === 'string' && DB_FILE_RE.test(fn));
+    if (files.length === 0) continue;
+    const anyConflict = files.some((fn) => fs.existsSync(path.join(safeConvDir, fn)));
+    if (anyConflict) {
+      skipped.push({ id: item.id, reason: 'destination-exists' });
+      continue;
+    }
+    const doneFiles = [];
+    let errMsg = null;
+    for (const fn of files) {
+      const src = path.join(chosen.batchDir, fn);
+      const dst = path.join(safeConvDir, fn);
+      if (!fs.existsSync(src)) continue;
+      try {
+        safeMoveFileSync(src, dst, { trustedParentDirs: true });
+        doneFiles.push(fn);
+      } catch (err) {
+        errMsg = err?.message || String(err);
+        const rollbackErrors = [];
+        for (const bfn of [...doneFiles].reverse()) {
+          try {
+            safeMoveFileSync(path.join(safeConvDir, bfn), path.join(chosen.batchDir, bfn), {
+              trustedParentDirs: true,
+            });
+          } catch (rbErr) {
+            rollbackErrors.push({
+              file: bfn,
+              stuckAt: path.join(safeConvDir, bfn),
+              expectedAt: path.join(chosen.batchDir, bfn),
+              error: rbErr?.message || String(rbErr),
+            });
+          }
+        }
+        if (rollbackErrors.length > 0) {
+          partialSplits.push({ id: item.id, originalError: errMsg, rollbackErrors });
+        }
         break;
       }
-      const files = (Array.isArray(item.files) ? item.files : []).filter((fn) => typeof fn === 'string' && DB_FILE_RE.test(fn));
-      if (files.length === 0) continue;
-      const anyConflict = files.some((fn) => fs.existsSync(path.join(safeConvDir, fn)));
-      if (anyConflict) {
-        skipped.push({ id: item.id, reason: 'destination-exists' });
-        continue;
-      }
-      const doneFiles = [];
-      let errMsg = null;
-      for (const fn of files) {
-        const src = path.join(chosen.batchDir, fn);
-        const dst = path.join(safeConvDir, fn);
-        if (!fs.existsSync(src)) continue;
-        try {
-          safeMoveFileSync(src, dst, { trustedParentDirs: true });
-          doneFiles.push(fn);
-        } catch (err) {
-          errMsg = err?.message || String(err);
-          const rollbackErrors = [];
-          for (const bfn of [...doneFiles].reverse()) {
-            try {
-              safeMoveFileSync(path.join(safeConvDir, bfn), path.join(chosen.batchDir, bfn), {
-                trustedParentDirs: true,
-              });
-            } catch (rbErr) {
-              rollbackErrors.push({
-                file: bfn,
-                stuckAt: path.join(safeConvDir, bfn),
-                expectedAt: path.join(chosen.batchDir, bfn),
-                error: rbErr?.message || String(rbErr),
-              });
-            }
-          }
-          if (rollbackErrors.length > 0) {
-            partialSplits.push({ id: item.id, originalError: errMsg, rollbackErrors });
-          }
-          break;
-        }
-      }
-      if (errMsg) failed.push({ id: item.id, error: errMsg });
-      else if (doneFiles.length > 0) restored.push(item.id);
+    }
+    if (errMsg) failed.push({ id: item.id, error: errMsg });
+    else if (doneFiles.length > 0) restored.push(item.id);
     }
 
     return {
-      ok: failed.length === 0 && partialSplits.length === 0,
-      batchName: chosen.batchName,
-      restoredCount: restored.length,
-      skippedCount: skipped.length,
-      failed,
-      partialSplits,
+    ok: failed.length === 0 && partialSplits.length === 0,
+    batchName: chosen.batchName,
+    restoredCount: restored.length,
+    skippedCount: skipped.length,
+    failed,
+    partialSplits,
     };
   }, msgLang, lockOpts);
 }
@@ -1928,9 +1928,10 @@ const STORAGE_WB_I18N = {
   fr: { summary: 'Détails de stockage et archivage sans perte', archiveOldMain: 'Inclure chats >14 j', restoreBtn: 'Script de restauration', refreshBtn: 'Actualiser', restoreReadyTpl: 'Script de restauration prêt ({0}) : {1} (fermez Antigravity d’abord)', oldMainReadyTpl: 'Script chats >14 j prêt ({0} élém. / {1}) : {2} (fermez Antigravity d’abord)', breakdown: 'Répartition', main: 'Principales', subagent: 'Sous-agents', wal: 'WAL', unknown: 'Non indexés', lsMem: 'RAM arrière-plan', archivable: 'Archivable', archSub: 'Sous-agents terminés', archOld: 'Chats principaux >14 j (garde les 20 derniers)', topTitle: 'Top 5 des conversations les plus volumineuses (lecture seule)', batchTitle: 'Lots d’archivage sans perte', none: 'Aucun', hint: 'Politique sans perte : déplacement seul avec manifest.json et restauration par lot ; fermez Antigravity avant d’exécuter les scripts.', },
   de: { summary: 'Speicherdetails & verlustfreie Archiv-Werkbank', archiveOldMain: 'Hauptchats >14 T. einschließen', restoreBtn: 'Offline-Wiederherstellungsskript', refreshBtn: 'Aktualisieren', restoreReadyTpl: 'Wiederherstellungsskript bereit ({0}): {1} (Antigravity vorher beenden)', oldMainReadyTpl: 'Archivskript >14 T. bereit ({0} Einträge / {1}): {2} (Antigravity vorher beenden)', breakdown: 'Aufschlüsselung', main: 'Hauptchats', subagent: 'Subagenten', wal: 'WAL', unknown: 'Nicht indiziert', lsMem: 'Hintergrund-RAM', archivable: 'Archivierbar', archSub: 'Beendete Subagenten', archOld: 'Alte Hauptchats >14 T. (behält letzte 20)', topTitle: 'Top 5 größte Unterhaltungen (nur Lesen)', batchTitle: 'Verlustfreie Archivstapel', none: 'Keine', hint: 'Verlustfrei-Richtlinie: nur Verschieben mit manifest.json und stapelweiser Wiederherstellung; Antigravity vor Skriptstart schließen.', },
   tr: { summary: 'Depolama ayrıntıları ve kayıpsız arşiv çalışma alanı', archiveOldMain: '14 günden eski ana sohbetleri dahil et', restoreBtn: 'Çevrimdışı geri yükleme betiği', refreshBtn: 'Yenile', restoreReadyTpl: 'Geri yükleme betiği hazır ({0}): {1} (önce Antigravity’yi kapatın)', oldMainReadyTpl: 'Arşiv betiği hazır ({0} öğe / {1}): {2} (önce Antigravity’yi kapatın)', breakdown: 'Dağılım', main: 'Ana sohbetler', subagent: 'Alt ajanlar', wal: 'WAL', unknown: 'Dizine eklenmemiş', lsMem: 'Arka plan belleği', archivable: 'Arşivlenebilir', archSub: 'Tamamlanan alt ajanlar', archOld: '14 günden eski ana sohbetler (son 20 sohbet korunur)', topTitle: 'En büyük 5 sohbet (salt okunur)', batchTitle: 'Kayıpsız arşiv grupları', none: 'Yok', hint: 'Kayıpsız ilke: yalnızca manifest.json ile taşıma ve toplu geri yükleme; betikleri çalıştırmadan önce Antigravity’yi kapatın.', },
+  vi: { summary: 'Chi tiết lưu trữ & Storage Workbench không mất dữ liệu', archiveOldMain: 'Gồm hội thoại chính >14 ngày', restoreBtn: 'Script khôi phục ngoại tuyến', refreshBtn: 'Làm mới', restoreReadyTpl: 'Script khôi phục sẵn sàng ({0}): {1} (thoát Antigravity trước)', oldMainReadyTpl: 'Script lưu trữ hội thoại cũ sẵn sàng ({0} mục / {1}): {2} (thoát Antigravity trước)', breakdown: 'Phân bổ', main: 'Hội thoại chính', subagent: 'Subagent', wal: 'WAL', unknown: 'Chưa lập chỉ mục', lsMem: 'RAM nền', archivable: 'Có thể lưu trữ', archSub: 'Subagent đã xong', archOld: 'Hội thoại chính >14 ngày (giữ 20 gần nhất)', topTitle: 'Top 5 hội thoại lớn nhất (chỉ đọc)', batchTitle: 'Các batch lưu trữ không mất dữ liệu', none: 'Không có', hint: 'Nguyên tắc không mất dữ liệu: chỉ di chuyển kèm manifest.json để khôi phục từng lô; hãy thoát Antigravity trước khi chạy script.', },
 };
 
-export const WORKBENCH_SUPPORTED_LANGS = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']);
+export const WORKBENCH_SUPPORTED_LANGS = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi']);
 
 export function normalizeWorkbenchLang(lang = 'en') {
   const s = String(lang || '').trim().toLowerCase().replace(/_/g, '-');
@@ -1943,6 +1944,7 @@ export function normalizeWorkbenchLang(lang = 'en') {
   if (s === 'fr' || s.startsWith('fr-')) return 'fr';
   if (s === 'de' || s.startsWith('de-')) return 'de';
   if (s === 'tr' || s.startsWith('tr-') || s === 'turkish' || s === 'türkçe') return 'tr';
+  if (s === 'vi' || s.startsWith('vi-') || s === 'vietnamese' || s === 'tiếng việt' || s === 'tieng viet') return 'vi';
   return 'en';
 }
 

@@ -27,37 +27,33 @@
   }
 
   var I18N_PACKS = {
-    'zh-CN': mkPack(
-      ['标准元素周期表模型选择器', '元素周期表', '关闭模型选择器 (Esc)', '512K 上下文', '思考深度', '#0 ORCH · 激活', '双核编排模式（主规划核 + 1H 执行核）', '当前已开启 #0 编排器，仅规划核可用（点 #0 关闭）', '当前已开启 #0 编排器，1H 任后台执行核（点 #0 关闭）', '自适应推理 · 无多档思考切换', '第 ', ' 族', '当前宿主未返回可用模型'],
-      mkEff('关闭|极低|低|中|高|超高|极高'),
-      ['活泼非金属', '稀有气体', '碱金属', '碱土金属', '类金属', '卤素', '后过渡金属', '过渡金属', '镧系元素', '锕系元素'],
-      ['轻量高速推理 · 高吞吐日常任务', '深度推理与复杂工程主力', '低延迟多模态与交互构建', '均衡推理与视觉校验'],
-      ['深度代码审计、架构设计与写作', '日常编码与快速迭代', '轻量低延迟日常响应', '极速轻量响应', '通用推理与开放任务', '专注代码生成与重构']
-    ),
-    'zh-TW': mkPack(
-      ['標準元素週期表模型選擇器', '元素週期表', '關閉模型選擇器 (Esc)', '512K 上下文', '思考深度', '#0 ORCH · 啟用', '雙核編排模式（主規劃核 + 1H 執行核）', '目前已開啟 #0 編排器，僅規劃核可用（點 #0 關閉）', '目前已開啟 #0 編排器，1H 任背景執行核（點 #0 關閉）', '自適應推理 · 無多檔思考切換', '第 ', ' 族', '目前宿主未回傳可用模型'],
-      mkEff('關閉|極低|低|中|高|超高|極高'),
-      ['活潑非金屬', '稀有氣體', '鹼金屬', '鹼土金屬', '類金屬', '鹵素', '後過渡金屬', '過渡金屬', '鑭系元素', '錒系元素'],
-      ['輕量高速推理 · 高吞吐日常任務', '深度推理與複雜工程主力', '低延遲多模態與互動建置', '均衡推理與視覺校驗'],
-      ['深度程式碼審計、架構設計與寫作', '日常編碼與快速迭代', '輕量低延遲日常回應', '極速輕量回應', '通用推理與開放任務', '專注程式碼生成與重構']
-    ),
-    en: mkPack(
-      ['Periodic Table Model Picker', 'Periodic Table', 'Close model picker (Esc)', '512K context', 'Thinking Level', '#0 ORCH · ACTIVE', 'Dual-core planning & 1H background execution', '#0 Orchestrator active · Planners only (click #0 to turn off)', '#0 Orchestrator active · 1H runs background steps (click #0 to turn off)', 'Adaptive reasoning · No thinking tiers', 'Group ', '', 'No live models detected'],
-      mkEff('Off|Min|Low|Medium|High|Extra|Max'),
-      ['Reactive Nonmetal', 'Noble Gas', 'Alkali Metal', 'Alkaline Earth', 'Metalloid', 'Halogen', 'Post-Transition', 'Transition Metal', 'Lanthanoid', 'Actinoid'],
-      ['Fast lightweight reasoning & high throughput', 'Deep reasoning & complex engineering', 'Low-latency multimodal & UI building', 'Balanced reasoning & visual verification'],
-      ['Deep code audit, architecture & writing', 'Everyday coding & fast iteration', 'Lightweight low-latency assistant', 'Fast lightweight responses', 'General reasoning & open tasks', 'Focused code generation & refactoring']
-    ),
-    ja: mkPack(
-      ['標準周期表モデルピッカー', '周期表', 'モデル選択を閉じる (Esc)', '512K コンテキスト', '推論レベル', '#0 ORCH · 有効', 'デュアルコア計画と 1H 実行モード', '#0 ORCH 有効中 · 計画コアのみ選択可（#0 で解除）', '#0 ORCH 有効中 · 1H は高速実行コア担当（#0 で解除）', 'アダプティブ推論 · 推論レベル切替なし', '第 ', ' 族', '利用可能なモデルが見つかりません'],
-      mkEff('オフ|極低|低|中|高|超高|最大'),
-      ['非金属元素', '希ガス', 'アルカリ金属', 'アルカリ土類', '半金属', 'ハロゲン', '貧金属', '遷移金属', 'ランタノイド', 'アクチノイド'],
-      ['軽量・高スループット推論', '深層推論と複雑な開発タスク', '低遅延マルチモーダルと UI 制作', 'バランスの取れた推論と視覚検証'],
-      ['深いコード監査・設計・執筆', '日常的なコーディングと高速反復', '軽量・低遅延アシスタント', '高速・軽量レスポンス', '汎用推論とオープンタスク', 'コード生成とリファクタリング特化']
-    ),
-    ko: mkPack(
-      ['표준 주기율표 모델 선택기', '주기율표', '모델 선택기 닫기 (Esc)', '512K 컨텍스트', '사고 수준', '#0 ORCH · 활성', '듀얼 코어 계획 및 1H 실행 모드', '#0 오케스트레이터 활성 · 플래너만 선택 가능 (#0 클릭해 해제)', '#0 오케스트레이터 활성 · 1H는 실행기 담당 (#0 클릭해 해제)', '적응형 추론 · 사고 단계 조절 없음', '', '족', '사용 가능한 모델이 없습니다'],
-      mkEff('끔|최소|낮음|보통|높음|초고|최대'),
+  'zh-CN': mkPack(
+  ['标准元素周期表模型选择器', '元素周期表', '关闭模型选择器 (Esc)', '512K 上下文', '思考深度', '#0 ORCH · 激活', '双核编排模式（主规划核 + 1H 执行核）', '当前已开启 #0 编排器，仅规划核可用（点 #0 关闭）', '当前已开启 #0 编排器，1H 任后台执行核（点 #0 关闭）', '自适应推理 · 无多档思考切换', '第 ', ' 族', '当前宿主未返回可用模型'],
+  mkEff('关闭|极低|低|中|高|超高|极高'),
+  ['活泼非金属', '稀有气体', '碱金属', '碱土金属', '类金属', '卤素', '后过渡金属', '过渡金属', '镧系元素', '锕系元素'],
+  ['轻量高速推理 · 高吞吐日常任务', '深度推理与复杂工程主力', '低延迟多模态与交互构建', '均衡推理与视觉校验'],
+  ['深度代码审计、架构设计与写作', '日常编码与快速迭代', '轻量低延迟日常响应', '极速轻量响应', '通用推理与开放任务', '专注代码生成与重构']),
+  'zh-TW': mkPack(
+  ['標準元素週期表模型選擇器', '元素週期表', '關閉模型選擇器 (Esc)', '512K 上下文', '思考深度', '#0 ORCH · 啟用', '雙核編排模式（主規劃核 + 1H 執行核）', '目前已開啟 #0 編排器，僅規劃核可用（點 #0 關閉）', '目前已開啟 #0 編排器，1H 任背景執行核（點 #0 關閉）', '自適應推理 · 無多檔思考切換', '第 ', ' 族', '目前宿主未回傳可用模型'],
+  mkEff('關閉|極低|低|中|高|超高|極高'),
+  ['活潑非金屬', '稀有氣體', '鹼金屬', '鹼土金屬', '類金屬', '鹵素', '後過渡金屬', '過渡金屬', '鑭系元素', '錒系元素'],
+  ['輕量高速推理 · 高吞吐日常任務', '深度推理與複雜工程主力', '低延遲多模態與互動建置', '均衡推理與視覺校驗'],
+  ['深度程式碼審計、架構設計與寫作', '日常編碼與快速迭代', '輕量低延遲日常回應', '極速輕量回應', '通用推理與開放任務', '專注程式碼生成與重構']),
+  en: mkPack(
+  ['Periodic Table Model Picker', 'Periodic Table', 'Close model picker (Esc)', '512K context', 'Thinking Level', '#0 ORCH · ACTIVE', 'Dual-core planning & 1H background execution', '#0 Orchestrator active · Planners only (click #0 to turn off)', '#0 Orchestrator active · 1H runs background steps (click #0 to turn off)', 'Adaptive reasoning · No thinking tiers', 'Group ', '', 'No live models detected'],
+  mkEff('Off|Min|Low|Medium|High|Extra|Max'),
+  ['Reactive Nonmetal', 'Noble Gas', 'Alkali Metal', 'Alkaline Earth', 'Metalloid', 'Halogen', 'Post-Transition', 'Transition Metal', 'Lanthanoid', 'Actinoid'],
+  ['Fast lightweight reasoning & high throughput', 'Deep reasoning & complex engineering', 'Low-latency multimodal & UI building', 'Balanced reasoning & visual verification'],
+  ['Deep code audit, architecture & writing', 'Everyday coding & fast iteration', 'Lightweight low-latency assistant', 'Fast lightweight responses', 'General reasoning & open tasks', 'Focused code generation & refactoring']),
+  ja: mkPack(
+  ['標準周期表モデルピッカー', '周期表', 'モデル選択を閉じる (Esc)', '512K コンテキスト', '推論レベル', '#0 ORCH · 有効', 'デュアルコア計画と 1H 実行モード', '#0 ORCH 有効中 · 計画コアのみ選択可（#0 で解除）', '#0 ORCH 有効中 · 1H は高速実行コア担当（#0 で解除）', 'アダプティブ推論 · 推論レベル切替なし', '第 ', ' 族', '利用可能なモデルが見つかりません'],
+  mkEff('オフ|極低|低|中|高|超高|最大'),
+  ['非金属元素', '希ガス', 'アルカリ金属', 'アルカリ土類', '半金属', 'ハロゲン', '貧金属', '遷移金属', 'ランタノイド', 'アクチノイド'],
+  ['軽量・高スループット推論', '深層推論と複雑な開発タスク', '低遅延マルチモーダルと UI 制作', 'バランスの取れた推論と視覚検証'],
+  ['深いコード監査・設計・執筆', '日常的なコーディングと高速反復', '軽量・低遅延アシスタント', '高速・軽量レスポンス', '汎用推論とオープンタスク', 'コード生成とリファクタリング特化']),
+  ko: mkPack(
+  ['표준 주기율표 모델 선택기', '주기율표', '모델 선택기 닫기 (Esc)', '512K 컨텍스트', '사고 수준', '#0 ORCH · 활성', '듀얼 코어 계획 및 1H 실행 모드', '#0 오케스트레이터 활성 · 플래너만 선택 가능 (#0 클릭해 해제)', '#0 오케스트레이터 활성 · 1H는 실행기 담당 (#0 클릭해 해제)', '적응형 추론 · 사고 단계 조절 없음', '', '족', '사용 가능한 모델이 없습니다'],
+  mkEff('끔|최소|낮음|보통|높음|초고|최대'),
       ['비금속', '비활성 기체', '알칼리 금속', '알칼리 토금속', '준금속', '할로젠', '전이후 금속', '전이 금속', '란타넘족', '악티늄족'],
       ['경량 고속 추론 및 높은 처리량', '심층 추론과 복잡한 엔지니어링', '저지연 멀티모달 및 UI 구현', '균형 잡힌 추론과 시각 검증'],
       ['심층 코드 감사, 아키텍처 설계 및 작문', '일상 코딩과 빠른 반복 작업', '경량 저지연 응답', '빠른 경량 응답', '범용 추론 및 개방형 작업', '코드 생성 및 리팩터링 특화']
@@ -90,6 +86,13 @@
       ['Hızlı hafif akıl yürütme ve yüksek verim', 'Derin akıl yürütme ve karmaşık mühendislik', 'Düşük gecikmeli çok modlu arayüz', 'Dengeli akıl yürütme ve görsel kontrol'],
       ['Derin kod denetimi, mimari ve yazım', 'Günlük kodlama ve hızlı yineleme', 'Hafif düşük gecikmeli asistan', 'Hızlı ve hafif yanıtlar', 'Genel akıl yürütme ve açık görevler', 'Kod üretimi ve yeniden düzenleme']
     ),
+    vi: mkPack(
+      ['Bộ chọn mô hình Bảng tuần hoàn', 'Bảng tuần hoàn', 'Đóng bộ chọn mô hình (Esc)', 'Ngữ cảnh 512K', 'Mức suy luận', '#0 ORCH · BẬT', 'Lập kế hoạch lõi kép & thực thi nền 1H', '#0 Orch đang bật · Chỉ dùng bộ lập kế hoạch (nhấp #0 để tắt)', '#0 Orch đang bật · 1H chạy bước nền (nhấp #0 để tắt)', 'Suy luận thích ứng · Không chia mức', 'Nhóm ', '', 'Không phát hiện mô hình khả dụng'],
+      mkEff('Tắt|Tối thiểu|Thấp|Vừa|Cao|Rất cao|Tối đa'),
+      ['Phi kim hoạt động', 'Khí hiếm', 'Kim loại kiềm', 'Kiềm thổ', 'Á kim', 'Halogen', 'Hậu chuyển tiếp', 'Kim loại chuyển tiếp', 'Họ Lantan', 'Họ Actini'],
+      ['Suy luận nhẹ, tốc độ & thông lượng cao', 'Suy luận sâu & kỹ thuật phức tạp', 'Đa phương thức độ trễ thấp & xây dựng UI', 'Suy luận cân bằng & kiểm tra thị giác'],
+      ['Kiểm định mã sâu, kiến trúc & viết lách', 'Lập trình hằng ngày & lặp nhanh', 'Trợ lý nhẹ độ trễ thấp', 'Phản hồi nhẹ và siêu nhanh', 'Suy luận tổng quát & tác vụ mở', 'Chuyên sinh mã & tái cấu trúc']
+    ),
   };
 
   function normalizePeriodicLang(raw) {
@@ -104,6 +107,7 @@
     if (/^fr(?:$|-)/.test(s) || s === 'french') return 'fr';
     if (/^de(?:$|-)/.test(s) || s === 'german') return 'de';
     if (/^tr(?:$|-)/.test(s) || s === 'turkish') return 'tr';
+    if (/^vi(?:$|-)/.test(s) || s === 'vietnamese' || s === 'tiếng việt' || s === 'tieng viet') return 'vi';
     if (/^en(?:$|-)/.test(s) || s === 'english') return 'en';
     return '';
   }
@@ -435,77 +439,77 @@
 
       var targetEl = kind === 'cell' ? cellByZ.get(targetId) : kind === 'aux' ? auxBtnByIdx.get(targetId) : null;
       if (targetEl) {
-        targetEl.classList.remove('is-press'); targetEl.classList.add('is-press');
-        trackTimer(function () { targetEl.classList.remove('is-press'); }, 240);
-        if (curMotion === 'ultra') {
-          var rip = mkEl(doc, 'span', 'ag-pp2d-ripple'); sa(rip, 'aria-hidden', 'true');
-          targetEl.appendChild(rip); trackTimer(function () { sty.safeRemove(rip); }, 330);
-          if (kind === 'cell') {
-            targetEl.classList.remove('is-sheen'); targetEl.classList.add('is-sheen');
-            trackTimer(function () { targetEl.classList.remove('is-sheen'); }, 300);
-          }
+      targetEl.classList.remove('is-press'); targetEl.classList.add('is-press');
+      trackTimer(function () { targetEl.classList.remove('is-press'); }, 240);
+      if (curMotion === 'ultra') {
+        var rip = mkEl(doc, 'span', 'ag-pp2d-ripple'); sa(rip, 'aria-hidden', 'true');
+        targetEl.appendChild(rip); trackTimer(function () { sty.safeRemove(rip); }, 330);
+        if (kind === 'cell') {
+          targetEl.classList.remove('is-sheen'); targetEl.classList.add('is-sheen');
+          trackTimer(function () { targetEl.classList.remove('is-sheen'); }, 300);
         }
       }
     }
-
-    function stopFx() {
-      hideSpot(true); clearNear(); cancelCursorRaf();
-      fxTimers.forEach(function (id) { clrT(id); });
-      fxTimers.clear(); rootEl.removeAttribute('data-enter'); rootEl.removeAttribute('data-spot');
-    }
-
-    function sync(st) {
-      var pk = getI18nPack(st.lang), pf = st.profile || { id: 'obsidian-dark', theme: 'dark', accent: 'follow', corners: 'balanced', isMono: false };
-      var nextM = st.motionTier || 'standard';
-      if (nextM !== curMotion) { curMotion = nextM; if (curMotion !== 'ultra') { hideSpot(true); clearNear(); rootEl.removeAttribute('data-enter'); } }
-      sa(rootEl, 'aria-label', pk.pickerAria); sa(rootEl, 'data-motion', curMotion);
-      sa(rootEl, 'data-kit', pf.id); sa(rootEl, 'data-theme', pf.theme);
-      sa(rootEl, 'data-accent', pf.accent || 'follow'); sa(rootEl, 'data-corners', pf.corners || 'balanced');
-      sa(rootEl, 'data-mono', pf.isMono ? '1' : '0'); sa(rootEl, 'data-orch-latched', st.orchLatched ? '1' : '0');
-      sa(rootEl, 'data-compact', st.compactTier || 'wide'); sa(rootEl, 'data-short-viewport', st.shortViewport ? '1' : '0');
-      var actZ = st.hoveredZ !== null && st.availableByZ && st.availableByZ.has(st.hoveredZ) ? st.hoveredZ : (st.selectedAuxIndex === null && st.selectedZ !== null && st.availableByZ && st.availableByZ.has(st.selectedZ) ? st.selectedZ : null);
-      var actAux = Boolean((st.hoveredAuxIndex !== null && st.effectiveAuxAll && st.effectiveAuxAll[st.hoveredAuxIndex] && st.effectiveAuxAll[st.hoveredAuxIndex].id !== 'orchestrator') || (st.hoveredZ === null && st.hoveredAuxIndex === null && st.selectedAuxIndex !== null));
-      if (actZ !== null) sa(rootEl, 'data-active-z', actZ); else rootEl.removeAttribute('data-active-z');
-      if (actAux) sa(rootEl, 'data-active-kind', 'aux'); else rootEl.removeAttribute('data-active-kind');
-      sa(closeBtn, 'aria-label', pk.closeAria); closeBtn.title = pk.closeAria;
-      syncCells(st); syncAux(st, pk); syncWell(st, pk);
-    }
-
-    return {
-      rootEl: rootEl, drawerEl: drawerEl, shellEl: shellEl, gridEl: gridEl, wellEl: wellEl, spotEl: spotEl, cellByZ: cellByZ,
-      sync: sync, setPrismReflect: setPrismReflect, triggerEnterFx: triggerEnterFx, triggerSelectFx: triggerSelectFx, stopFx: stopFx,
-      refreshCursor: function (syncNow) { shellRect = null; lastCurKey = ''; posCursor(actEffBtn, Boolean(syncNow)); },
-      destroy: function () { setPrismReflect(false); stopFx(); sty.safeRemove(rootEl); cellByZ.clear(); cellByRC.clear(); rcByZ.clear(); auxBtnByIdx.clear(); effBtns.clear(); actEffBtn = null; lastCellsSig = ''; lastAuxSig = ''; lastEffSig = ''; lastCurKey = ''; },
-    };
   }
 
-  function classifyDirectAuxBadge(rawLbl, mid, oFn) {
-    var h = (String(rawLbl || '') + ' ' + String(mid || '')).toLowerCase();
-    if (!h.trim()) return null;
-    if (/orchestrator|编排|调度器/.test(h)) return { kind: 'aux', auxId: 'orchestrator', shortLabel: oFn ? oFn() : '0·6C', miniKey: 'orchestrator' };
-    if (/\bopus\b/.test(h)) return { kind: 'aux', auxId: 'claude-opus', shortLabel: 'OP', miniKey: 'claude' };
-    if (/\bsonnet\b/.test(h)) return { kind: 'aux', auxId: 'claude-sonnet', shortLabel: 'SN', miniKey: 'claude' };
-    if (/\bhaiku\b/.test(h)) return { kind: 'aux', auxId: 'claude-haiku', shortLabel: 'HK', miniKey: 'claude' };
-    if (/\b(?:claude|anthropic)\b/.test(h)) return { kind: 'aux', auxId: 'claude-sonnet', shortLabel: 'CL', miniKey: 'claude' };
-    if (/\bflash\b/.test(h)) return { kind: 'aux', auxId: 'flash', shortLabel: 'FL', miniKey: 'flash' };
-    if (/\bcodex\b/.test(h)) return { kind: 'aux', auxId: 'codex', shortLabel: 'CX', miniKey: 'gpt' };
-    if (/\b(?:gpt|openai)\b|\bo[134](?:-[a-z0-9]+)?\b/.test(h)) return { kind: 'aux', auxId: 'gpt-oss', shortLabel: 'GP', miniKey: 'gpt' };
-    return null;
+  function stopFx() {
+    hideSpot(true); clearNear(); cancelCursorRaf();
+    fxTimers.forEach(function (id) { clrT(id); });
+    fxTimers.clear(); rootEl.removeAttribute('data-enter'); rootEl.removeAttribute('data-spot');
   }
 
-  function placeMiniBadge(btn, badge) {
-    var g = typeof btn.querySelector === 'function' ? btn.querySelector('[data-testid="model-selector-icon"]') : null;
-    if (g && g.parentNode === btn && typeof btn.insertBefore === 'function') {
-      if (badge.parentNode !== btn || g.nextSibling !== badge) { if (g.nextSibling) btn.insertBefore(badge, g.nextSibling); else btn.appendChild(badge); }
-      return;
-    }
-    if (typeof btn.insertBefore === 'function' && btn.firstChild) { if (btn.firstChild !== badge) btn.insertBefore(badge, btn.firstChild); return; }
-    if (badge.parentNode !== btn && typeof btn.appendChild === 'function') btn.appendChild(badge);
+  function sync(st) {
+    var pk = getI18nPack(st.lang), pf = st.profile || { id: 'obsidian-dark', theme: 'dark', accent: 'follow', corners: 'balanced', isMono: false };
+    var nextM = st.motionTier || 'standard';
+    if (nextM !== curMotion) { curMotion = nextM; if (curMotion !== 'ultra') { hideSpot(true); clearNear(); rootEl.removeAttribute('data-enter'); } }
+    sa(rootEl, 'aria-label', pk.pickerAria); sa(rootEl, 'data-motion', curMotion);
+    sa(rootEl, 'data-kit', pf.id); sa(rootEl, 'data-theme', pf.theme);
+    sa(rootEl, 'data-accent', pf.accent || 'follow'); sa(rootEl, 'data-corners', pf.corners || 'balanced');
+    sa(rootEl, 'data-mono', pf.isMono ? '1' : '0'); sa(rootEl, 'data-orch-latched', st.orchLatched ? '1' : '0');
+    sa(rootEl, 'data-compact', st.compactTier || 'wide'); sa(rootEl, 'data-short-viewport', st.shortViewport ? '1' : '0');
+    var actZ = st.hoveredZ !== null && st.availableByZ && st.availableByZ.has(st.hoveredZ) ? st.hoveredZ : (st.selectedAuxIndex === null && st.selectedZ !== null && st.availableByZ && st.availableByZ.has(st.selectedZ) ? st.selectedZ : null);
+    var actAux = Boolean((st.hoveredAuxIndex !== null && st.effectiveAuxAll && st.effectiveAuxAll[st.hoveredAuxIndex] && st.effectiveAuxAll[st.hoveredAuxIndex].id !== 'orchestrator') || (st.hoveredZ === null && st.hoveredAuxIndex === null && st.selectedAuxIndex !== null));
+    if (actZ !== null) sa(rootEl, 'data-active-z', actZ); else rootEl.removeAttribute('data-active-z');
+    if (actAux) sa(rootEl, 'data-active-kind', 'aux'); else rootEl.removeAttribute('data-active-kind');
+    sa(closeBtn, 'aria-label', pk.closeAria); closeBtn.title = pk.closeAria;
+    syncCells(st); syncAux(st, pk); syncWell(st, pk);
   }
 
   return {
-    I18N_PACKS: I18N_PACKS, normalizePeriodicLang: normalizePeriodicLang, resolveLocale: resolveLocale,
-    getI18nPack: getI18nPack, createPeriodic2dView: createPeriodic2dView,
-    classifyDirectAuxBadge: classifyDirectAuxBadge, placeMiniBadge: placeMiniBadge,
+    rootEl: rootEl, drawerEl: drawerEl, shellEl: shellEl, gridEl: gridEl, wellEl: wellEl, spotEl: spotEl, cellByZ: cellByZ,
+    sync: sync, setPrismReflect: setPrismReflect, triggerEnterFx: triggerEnterFx, triggerSelectFx: triggerSelectFx, stopFx: stopFx,
+    refreshCursor: function (syncNow) { shellRect = null; lastCurKey = ''; posCursor(actEffBtn, Boolean(syncNow)); },
+    destroy: function () { setPrismReflect(false); stopFx(); sty.safeRemove(rootEl); cellByZ.clear(); cellByRC.clear(); rcByZ.clear(); auxBtnByIdx.clear(); effBtns.clear(); actEffBtn = null; lastCellsSig = ''; lastAuxSig = ''; lastEffSig = ''; lastCurKey = ''; },
+  };
+  }
+
+  function classifyDirectAuxBadge(rawLbl, mid, oFn) {
+  var h = (String(rawLbl || '') + ' ' + String(mid || '')).toLowerCase();
+  if (!h.trim()) return null;
+  if (/orchestrator|编排|调度器/.test(h)) return { kind: 'aux', auxId: 'orchestrator', shortLabel: oFn ? oFn() : '0·6C', miniKey: 'orchestrator' };
+  if (/\bopus\b/.test(h)) return { kind: 'aux', auxId: 'claude-opus', shortLabel: 'OP', miniKey: 'claude' };
+  if (/\bsonnet\b/.test(h)) return { kind: 'aux', auxId: 'claude-sonnet', shortLabel: 'SN', miniKey: 'claude' };
+  if (/\bhaiku\b/.test(h)) return { kind: 'aux', auxId: 'claude-haiku', shortLabel: 'HK', miniKey: 'claude' };
+  if (/\b(?:claude|anthropic)\b/.test(h)) return { kind: 'aux', auxId: 'claude-sonnet', shortLabel: 'CL', miniKey: 'claude' };
+  if (/\bflash\b/.test(h)) return { kind: 'aux', auxId: 'flash', shortLabel: 'FL', miniKey: 'flash' };
+  if (/\bcodex\b/.test(h)) return { kind: 'aux', auxId: 'codex', shortLabel: 'CX', miniKey: 'gpt' };
+  if (/\b(?:gpt|openai)\b|\bo[134](?:-[a-z0-9]+)?\b/.test(h)) return { kind: 'aux', auxId: 'gpt-oss', shortLabel: 'GP', miniKey: 'gpt' };
+  return null;
+  }
+
+  function placeMiniBadge(btn, badge) {
+  var g = typeof btn.querySelector === 'function' ? btn.querySelector('[data-testid="model-selector-icon"]') : null;
+  if (g && g.parentNode === btn && typeof btn.insertBefore === 'function') {
+    if (badge.parentNode !== btn || g.nextSibling !== badge) { if (g.nextSibling) btn.insertBefore(badge, g.nextSibling); else btn.appendChild(badge); }
+    return;
+  }
+  if (typeof btn.insertBefore === 'function' && btn.firstChild) { if (btn.firstChild !== badge) btn.insertBefore(badge, btn.firstChild); return; }
+  if (badge.parentNode !== btn && typeof btn.appendChild === 'function') btn.appendChild(badge);
+  }
+
+  return {
+  I18N_PACKS: I18N_PACKS, normalizePeriodicLang: normalizePeriodicLang, resolveLocale: resolveLocale,
+  getI18nPack: getI18nPack, createPeriodic2dView: createPeriodic2dView,
+  classifyDirectAuxBadge: classifyDirectAuxBadge, placeMiniBadge: placeMiniBadge,
   };
 });

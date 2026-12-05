@@ -161,7 +161,7 @@
     homeGlow: S_T,
     convRipple: mkSp(['off', 'subtle', 'medium', 'full'], 'off', { on: 'medium', true: 'medium', false: 'off' }),
     logoInk: mkSp(['accent', 'foreground']),
-    language: mkSp(['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'], 'auto', { yue: 'zh-CN', 'zh-HK': 'zh-TW', 'zh-MO': 'zh-TW' }),
+    language: mkSp(['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi'], 'auto', { yue: 'zh-CN', 'zh-HK': 'zh-TW', 'zh-MO': 'zh-TW' }),
     hostLocalization: S_AUTO,
     composerRestyle: S_T,
     placeholderStyle: mkSp(['studio', 'host']),
@@ -1488,7 +1488,7 @@
       const normFn = G.__agCsI18nCore?.normalizeLanguage || G.__agCsI18n?.normalizeLanguage;
       if (isFn(normFn) && nav) val = normFn(nav, 'en');
       else {
-        const low = String(nav).toLowerCase().replace(/_/g, '-'), m = /^(ja|ko|es|fr|de)\b/.exec(low);
+        const low = String(nav).toLowerCase().replace(/_/g, '-'), m = /^(ja|ko|es|fr|de|tr|vi)\b/.exec(low);
         val = m ? m[1] : /^zh-(?:tw|hk|mo|hant)\b/.test(low) ? 'zh-TW' : /^zh\b/.test(low) ? 'zh-CN' : 'en';
       }
     }
@@ -1749,6 +1749,20 @@
       restoreScriptBtn: 'Çevrimdışı Geri Yükleme Betiği',
       restoreScriptReadyTpl: 'Geri yükleme betiği hazır ({0}). Antigravity’yi kapatıp çalıştırın: {1}',
     }),
+    vi: O.freeze({
+      summary: 'Chi tiết lưu trữ & Storage Workbench không mất dữ liệu',
+      oldMainBtn: 'Gồm hội thoại chính cũ (>14 ngày)',
+      oldMainConfirmDesc:
+        'Tạo script ngoại tuyến riêng (archive-old-main, không ghi đè script subagent mặc định) để di chuyển subagent đã xong cùng hội thoại chính cũ hơn 14 ngày ngoài 20 phiên gần nhất mà không xóa tệp (khôi phục nguyên vẹn theo đợt). Hãy đóng Antigravity trước khi chạy.',
+      oldMainConfirmBtn: 'Tạo script (>14 ngày)',
+      oldMainReadyTpl: 'Script lưu trữ >14 ngày đã sẵn sàng ({0} mục / {1}). Đóng Antigravity và chạy: {2}',
+      refreshBtn: 'Làm mới',
+      loading: 'Đang quét chi tiết lưu trữ…',
+      batchSelectLabel: 'Đợt lưu trữ:',
+      restoreSelectedDescTpl: 'Đóng Antigravity an toàn, khôi phục nguyên vẹn đợt đã chọn ({0}) và tự mở lại.',
+      restoreScriptBtn: 'Script khôi phục ngoại tuyến',
+      restoreScriptReadyTpl: 'Script khôi phục đã sẵn sàng ({0}). Đóng Antigravity và chạy: {1}',
+    }),
   });
 
   const getStorageWbUi = (lang) => {
@@ -1761,6 +1775,7 @@
     if (s === 'fr' || s.startsWith('fr-')) return STORAGE_WB_UI.fr;
     if (s === 'de' || s.startsWith('de-')) return STORAGE_WB_UI.de;
     if (s === 'tr' || s.startsWith('tr-') || s === 'turkish' || s === 'türkçe' || s === 'turkce') return STORAGE_WB_UI.tr;
+    if (s === 'vi' || s.startsWith('vi-') || s === 'vietnamese' || s === 'tiếng việt' || s === 'tieng viet') return STORAGE_WB_UI.vi;
     return STORAGE_WB_UI.en;
   };
 
@@ -2445,6 +2460,7 @@
               { id: 'fr', label: 'Français' },
               { id: 'de', label: 'Deutsch' },
               { id: 'tr', label: 'Türkçe' },
+              { id: 'vi', label: 'Tiếng Việt' },
             ]
           ).map((o) => [o.id, o.label]);
 
@@ -2598,7 +2614,7 @@ ap(rosterBox,leftMeta,openStageBtn);ap(row,rosterBox);
 return row;
 };
 
-const d={'zh-CN':'旧控制中心将于{v}迁至棱镜侧边栏|打开|暂未就绪','zh-TW':'舊控制中心將於{v}遷至稜鏡側邊欄|開啟|尚未就緒',en:'Moves to {d} in {v}|Open|not ready',ja:'{v}で{d}へ移行|開く|未準備',ko:'{v}에 {d} 이전|열기|준비 안 됨',es:'Pasa a {d} en {v}|Abrir|no listo',fr:'Migre vers {d} ({v})|Ouvrir|indisponible',de:'Ab {v} im {d}|Öffnen|nicht bereit',tr:'{v} ile {d}|Aç|hazır değil'},[t,b,r]=(d[getLang()]||d.en).split('|'),D0='Prism Dock',P0='Alt+Shift+P',nr=`${D0} ${r} (${P0})`,n=mkEl('div','ag-cs-beta-notice'),lbl=mkEl('span','',`${t.replace('{d}',D0).replace('{v}','v1.1.0')} (${P0})`),x=mkB('ag-cs-cfg-btn',b,'data-ag-cs-open-dock'),e='ag-prism-open-dock';sa(n,'data-ag-cs-migrate','1');if(n.style)n.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px';onClk(x,()=>{const W=getWin(),C=W?.CustomEvent||G.CustomEvent;let ok=0;try{W?.dispatchEvent?.(C?new C(e):{type:e});}catch{}try{const dk=W?.__agPrismDock||G.__agPrismDock;ok=!!(dk&&isFn(dk.open)&&dk.open({tab:'appearance'}));}catch{}if(ok)closeDlg(x);else{sa(n,'data-ag-dock-not-ready','1');lbl.textContent=nr;}});ap(foldBody,ap(n,lbl,x));
+const d={'zh-CN':'旧控制中心将于{v}迁至棱镜侧边栏|打开|暂未就绪','zh-TW':'舊控制中心將於{v}遷至稜鏡側邊欄|開啟|尚未就緒',en:'Moves to {d} in {v}|Open|not ready',ja:'{v}で{d}へ移行|開く|未準備',ko:'{v}에 {d} 이전|열기|준비 안 됨',es:'Pasa a {d} en {v}|Abrir|no listo',fr:'Migre vers {d} ({v})|Ouvrir|indisponible',de:'Ab {v} im {d}|Öffnen|nicht bereit',tr:'{v} ile {d}|Aç|hazır değil',vi:'Chuyển sang {d} từ {v}|Mở|chưa sẵn sàng'},[t,b,r]=(d[getLang()]||d.en).split('|'),D0='Prism Dock',P0='Alt+Shift+P',nr=`${D0} ${r} (${P0})`,n=mkEl('div','ag-cs-beta-notice'),lbl=mkEl('span','',`${t.replace('{d}',D0).replace('{v}','v1.1.0')} (${P0})`),x=mkB('ag-cs-cfg-btn',b,'data-ag-cs-open-dock'),e='ag-prism-open-dock';sa(n,'data-ag-cs-migrate','1');if(n.style)n.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px';onClk(x,()=>{const W=getWin(),C=W?.CustomEvent||G.CustomEvent;let ok=0;try{W?.dispatchEvent?.(C?new C(e):{type:e});}catch{}try{const dk=W?.__agPrismDock||G.__agPrismDock;ok=!!(dk&&isFn(dk.open)&&dk.open({tab:'appearance'}));}catch{}if(ok)closeDlg(x);else{sa(n,'data-ag-dock-not-ready','1');lbl.textContent=nr;}});ap(foldBody,ap(n,lbl,x));
 const topDeck=mkEl('div','ag-cs-settings-topdeck');sa(topDeck,'data-ag-cs-topdeck','1');
 const presetPills=mkEl('div','ag-cs-preset-pills');
 for(const[pid,plbl]of[['ultra',U('presetUltra','Full Optical')],['focus',U('presetFocus','Deep Focus')],['eco',U('presetEco','Silent Eco')]]){
@@ -2887,130 +2903,130 @@ ap(groupsWrap,grpEl);
           syncAutoExitButtons(resolveSettingRowActiveValue('autoArchiveOnExit') === true);
 
           const applyStorageView = (st, prepared) => {
-            if (!storageChip[K_IC] || !st || st.offline || st.timeout) return;
-            const u = uiText(getLang()) || ui;
-            const wl = getStorageWbUi(getLang());
-            runGuardedMut(() => {
-              if (typeof st.detailText === 'string') {
-                stPre[K_TC] = st.detailText;
-                detailLoaded = true;
+          if (!storageChip[K_IC] || !st || st.offline || st.timeout) return;
+          const u = uiText(getLang()) || ui;
+          const wl = getStorageWbUi(getLang());
+          runGuardedMut(() => {
+            if (typeof st.detailText === 'string') {
+              stPre[K_TC] = st.detailText;
+              detailLoaded = true;
+            }
+            if (isArr(st.batches) || st.latestBatch) {
+              syncRestoreBatches(st.batches, st.latestBatch);
+            }
+            if (st.ok === false && st.error) {
+              setChip(storageChip, 'error', st.error);
+              return;
+            }
+            if (typeof st.autoArchiveOnExit === 'boolean') syncAutoExitButtons(st.autoArchiveOnExit);
+            const clipPath = st.clipPath || st.archiveScriptPath || st.restoreScriptPath;
+            if (prepared && (st.chipText || clipPath)) {
+              let chipMsg = st.chipText;
+              if (!chipMsg && st.mode === 'subagents+old-main' && st.archiveScriptPath) {
+                const totalCnt = (st.archivableSubagentCount || 0) + (st.archivableOldMainCount || 0);
+                const totalMb = (Number(st.archivableSubagentMb) || 0) + (Number(st.archivableOldMainMb) || 0);
+                chipMsg = fmtTpl(wl.oldMainReadyTpl || '{0}/{1}:{2}', [totalCnt, fmtMbShort(totalMb), st.archiveScriptPath]);
+              } else if (!chipMsg && st.action === 'prepare-restore' && st.restoreScriptPath) {
+                chipMsg = fmtTpl(wl.restoreScriptReadyTpl || '{0}:{1}', [st.batchName || selectedBatchName || 'latest', st.restoreScriptPath]);
+              } else if (!chipMsg && st.archiveScriptPath) {
+                chipMsg = fmtTpl(u.storageReadyTpl || '{0}/{1}:{2}', [st.archivableSubagentCount || 0, fmtMbShort(st.archivableSubagentMb), st.archiveScriptPath]);
               }
-              if (isArr(st.batches) || st.latestBatch) {
-                syncRestoreBatches(st.batches, st.latestBatch);
-              }
-              if (st.ok === false && st.error) {
-                setChip(storageChip, 'error', st.error);
-                return;
-              }
-              if (typeof st.autoArchiveOnExit === 'boolean') syncAutoExitButtons(st.autoArchiveOnExit);
-              const clipPath = st.clipPath || st.archiveScriptPath || st.restoreScriptPath;
-              if (prepared && (st.chipText || clipPath)) {
-                let chipMsg = st.chipText;
-                if (!chipMsg && st.mode === 'subagents+old-main' && st.archiveScriptPath) {
-                  const totalCnt = (st.archivableSubagentCount || 0) + (st.archivableOldMainCount || 0);
-                  const totalMb = (Number(st.archivableSubagentMb) || 0) + (Number(st.archivableOldMainMb) || 0);
-                  chipMsg = fmtTpl(wl.oldMainReadyTpl || '{0}/{1}:{2}', [totalCnt, fmtMbShort(totalMb), st.archiveScriptPath]);
-                } else if (!chipMsg && st.action === 'prepare-restore' && st.restoreScriptPath) {
-                  chipMsg = fmtTpl(wl.restoreScriptReadyTpl || '{0}:{1}', [st.batchName || selectedBatchName || 'latest', st.restoreScriptPath]);
-                } else if (!chipMsg && st.archiveScriptPath) {
-                  chipMsg = fmtTpl(u.storageReadyTpl || '{0}/{1}:{2}', [st.archivableSubagentCount || 0, fmtMbShort(st.archivableSubagentMb), st.archiveScriptPath]);
-                }
-                setChip(storageChip, 'updated', chipMsg || clipPath);
-                if (clipPath) navigator?.clipboard?.writeText?.(clipPath)?.catch?.(() => {});
-              } else if (st.action !== 'storage-detail') {
+              setChip(storageChip, 'updated', chipMsg || clipPath);
+              if (clipPath) navigator?.clipboard?.writeText?.(clipPath)?.catch?.(() => {});
+            } else if (st.action !== 'storage-detail') {
                 const memSuffix = Number(st.lsMemoryMb) > 0 ? ` · ${fmtTpl(u.storageLsMemTpl || 'LS {0}', [fmtMbShort(st.lsMemoryMb)])}` : '';
-                setChip(
-                  storageChip,
-                  st.warn ? 'warn' : 'ok',
-                  fmtTpl(u.storageSummaryTpl || '{0}({1}/{2}/{3}){4}', [
-                    fmtMbShort(st.totalMb),
-                    st.mainCount || 0,
-                    st.subagentCount || 0,
-                    fmtMbShort(st.subagentMb),
-                    st.warn ? u.storageWarn || '!' : u.storageOk || 'OK',
-                  ]) + memSuffix
-                );
-              }
-            });
-          };
-          const applyGoMemView = (st) => {
-            if (!goMemChip[K_IC] || !st || st.offline || st.timeout) return;
-            const u = uiText(getLang()) || ui;
-            runGuardedMut(() => {
-              if (st.ok === false && st.error) {
-                setChip(goMemChip, 'error', st.error);
-                return;
-              }
-              if (st.appliedValue) {
-                setChip(goMemChip, 'updated', fmtTpl(u.goMemLimitAppliedTpl || 'GOMEMLIMIT={0}', [st.appliedValue]));
-                goMemSel.value = st.appliedValue;
-              } else if (st.cleared) {
-                setChip(goMemChip, 'ok', u.goMemLimitCleared || 'Cleared');
-              } else if (st.configured && st.currentValue) {
+              setChip(
+                storageChip,
+                st.warn ? 'warn' : 'ok',
+                fmtTpl(u.storageSummaryTpl || '{0}({1}/{2}/{3}){4}', [
+                  fmtMbShort(st.totalMb),
+                  st.mainCount || 0,
+                  st.subagentCount || 0,
+                  fmtMbShort(st.subagentMb),
+                  st.warn ? u.storageWarn || '!' : u.storageOk || 'OK',
+                ]) + memSuffix
+              );
+            }
+          });
+        };
+        const applyGoMemView = (st) => {
+          if (!goMemChip[K_IC] || !st || st.offline || st.timeout) return;
+          const u = uiText(getLang()) || ui;
+          runGuardedMut(() => {
+            if (st.ok === false && st.error) {
+              setChip(goMemChip, 'error', st.error);
+              return;
+            }
+            if (st.appliedValue) {
+              setChip(goMemChip, 'updated', fmtTpl(u.goMemLimitAppliedTpl || 'GOMEMLIMIT={0}', [st.appliedValue]));
+              goMemSel.value = st.appliedValue;
+            } else if (st.cleared) {
+              setChip(goMemChip, 'ok', u.goMemLimitCleared || 'Cleared');
+            } else if (st.configured && st.currentValue) {
                 const note = st.restartRequired ? ` ${u.goMemLimitRestartNote || ''}` : '';
-                setChip(goMemChip, 'ok', fmtTpl(u.goMemLimitActiveTpl || '{0}', [st.currentValue]) + note);
-                if (['2GiB', '2500MiB', '3GiB', '4GiB'].includes(st.currentValue)) goMemSel.value = st.currentValue;
-              } else {
-                setChip(goMemChip, 'idle', u.goMemLimitUnset || 'Not set');
-              }
-            });
-          };
-          const probeStorageSilently = () => {
-            if (storageBusy) return;
-            void invokePrismRepoAction('storage-health', version, { lang: getLang() })
-              .then((st) => st && applyStorageView(st, false))
-              .catch((err) => applyStorageView({ ok: false, error: String(err?.message || err) }, false));
-            void invokePrismRepoAction('gomemlimit-status', version)
-              .then((st) => st && applyGoMemView(st))
-              .catch(() => {});
-          };
-          const runStorage = (btn, action, payload, onOk, keepDis) => {
-            if (storageBusy) return;
-            storageBusy = true;
-            runGuardedMut(() => { btn.disabled = true; });
-            void invokePrismRepoAction(action, version, payload)
-              .then(onOk)
-              .catch((err) => applyStorageView({ ok: false, error: String(err?.message || err) }, false))
-              .finally(() => {
-                storageBusy = false;
-                runGuardedMut(() => { if (btn[K_IC]) btn.disabled = Boolean(keepDis?.()); });
-              });
-          };
-          const handleConfirmRes = (r, okKey, box) => {
-            if (!archActionChip[K_IC]) return;
-            const uNow = uiText(getLang()) || ui;
-            runGuardedMut(() => {
-              setVis(archActionChip, true);
-              if (r && r.ok) {
-                setChip(archActionChip, 'updated', uNow[okKey] || 'OK');
-                setVis(box, false);
-              } else {
-                setChip(archActionChip, 'error', r?.code === 'HOST_BUSY' ? (uNow.storageGuardBusyMsg || r.error) : (r?.error || 'Err'));
-              }
-            });
-          };
-          const loadStorageDetail = (force) => {
-            if (storageBusy) return;
-            const wl = getStorageWbUi(getLang());
-            if (!detailLoaded) runGuardedMut(() => { stPre[K_TC] = wl.loading; });
-            runStorage(stRefBtn, 'storage-detail', { lang: getLang(), ...(force ? { force: true } : null) }, (st) => st && applyStorageView(st, false));
-          };
-          on(stWb, 'toggle', () => { if (stWb.open && !detailLoaded) loadStorageDetail(false); });
-          onClk(stRefBtn, () => loadStorageDetail(true));
-          onClk(stOldBtn, () => toggleConfirmBox(oldMainConfirmBox));
-          onClk(oldMainConfirmCancel, () => runGuardedMut(() => setVis(oldMainConfirmBox, false)));
-          onClk(oldMainConfirmOk, () => {
-            runStorage(oldMainConfirmOk, 'prepare-archive', { mode: 'subagents+old-main', oldMain: true, confirm: true, lang: getLang() }, (st) => {
-              if (!st) return;
-              applyStorageView(st, true);
-              if (st.ok !== false) runGuardedMut(() => setVis(oldMainConfirmBox, false));
-            });
+              setChip(goMemChip, 'ok', fmtTpl(u.goMemLimitActiveTpl || '{0}', [st.currentValue]) + note);
+              if (['2GiB', '2500MiB', '3GiB', '4GiB'].includes(st.currentValue)) goMemSel.value = st.currentValue;
+            } else {
+              setChip(goMemChip, 'idle', u.goMemLimitUnset || 'Not set');
+            }
           });
-          on(restoreBatchSelect, 'change', () => {
-            selectedBatchName = restoreBatchSelect.value || '';
-            runGuardedMut(() => syncRestoreDesc());
+        };
+        const probeStorageSilently = () => {
+          if (storageBusy) return;
+          void invokePrismRepoAction('storage-health', version, { lang: getLang() })
+            .then((st) => st && applyStorageView(st, false))
+            .catch((err) => applyStorageView({ ok: false, error: String(err?.message || err) }, false));
+          void invokePrismRepoAction('gomemlimit-status', version)
+            .then((st) => st && applyGoMemView(st))
+            .catch(() => {});
+        };
+        const runStorage = (btn, action, payload, onOk, keepDis) => {
+          if (storageBusy) return;
+          storageBusy = true;
+          runGuardedMut(() => { btn.disabled = true; });
+          void invokePrismRepoAction(action, version, payload)
+            .then(onOk)
+            .catch((err) => applyStorageView({ ok: false, error: String(err?.message || err) }, false))
+            .finally(() => {
+              storageBusy = false;
+              runGuardedMut(() => { if (btn[K_IC]) btn.disabled = Boolean(keepDis?.()); });
+            });
+        };
+        const handleConfirmRes = (r, okKey, box) => {
+          if (!archActionChip[K_IC]) return;
+          const uNow = uiText(getLang()) || ui;
+          runGuardedMut(() => {
+            setVis(archActionChip, true);
+            if (r && r.ok) {
+              setChip(archActionChip, 'updated', uNow[okKey] || 'OK');
+              setVis(box, false);
+            } else {
+              setChip(archActionChip, 'error', r?.code === 'HOST_BUSY' ? (uNow.storageGuardBusyMsg || r.error) : (r?.error || 'Err'));
+            }
           });
-          onClk(archiveBtn, () => runStorage(archiveBtn, 'prepare-archive', { lang: getLang() }, (st) => st && applyStorageView(st, true)));
+        };
+        const loadStorageDetail = (force) => {
+          if (storageBusy) return;
+          const wl = getStorageWbUi(getLang());
+          if (!detailLoaded) runGuardedMut(() => { stPre[K_TC] = wl.loading; });
+          runStorage(stRefBtn, 'storage-detail', { lang: getLang(), ...(force ? { force: true } : null) }, (st) => st && applyStorageView(st, false));
+        };
+        on(stWb, 'toggle', () => { if (stWb.open && !detailLoaded) loadStorageDetail(false); });
+        onClk(stRefBtn, () => loadStorageDetail(true));
+        onClk(stOldBtn, () => toggleConfirmBox(oldMainConfirmBox));
+        onClk(oldMainConfirmCancel, () => runGuardedMut(() => setVis(oldMainConfirmBox, false)));
+        onClk(oldMainConfirmOk, () => {
+          runStorage(oldMainConfirmOk, 'prepare-archive', { mode: 'subagents+old-main', oldMain: true, confirm: true, lang: getLang() }, (st) => {
+            if (!st) return;
+            applyStorageView(st, true);
+            if (st.ok !== false) runGuardedMut(() => setVis(oldMainConfirmBox, false));
+          });
+        });
+        on(restoreBatchSelect, 'change', () => {
+          selectedBatchName = restoreBatchSelect.value || '';
+          runGuardedMut(() => syncRestoreDesc());
+        });
+        onClk(archiveBtn, () => runStorage(archiveBtn, 'prepare-archive', { lang: getLang() }, (st) => st && applyStorageView(st, true)));
   const toggleAutoExit = (enabled) => {
     syncAutoExitButtons(enabled);
     const win = getWin();
@@ -3018,276 +3034,276 @@ ap(groupsWrap,grpEl);
     const hasRepoBridge = isFn(repoBridge) || isFn(repoBridge?.['storage-auto-exit']) || isFn(repoBridge?.call);
     const hasSettingBinding = isFn(win?.__agPrismSetting) || isFn(win?.__agClaudeStyleSetting);
     if (!hasRepoBridge) {
-      try { saveSetting('autoArchiveOnExit', enabled); } catch {}
-      syncDock({ autoArchiveOnExit: enabled });
-      return;
+    try { saveSetting('autoArchiveOnExit', enabled); } catch {}
+    syncDock({ autoArchiveOnExit: enabled });
+    return;
     }
     if (!hasSettingBinding) {
-      try { saveSetting('autoArchiveOnExit', enabled); } catch {}
+    try { saveSetting('autoArchiveOnExit', enabled); } catch {}
     }
     syncDock({ autoArchiveOnExit: enabled });
     void invokePrismRepoAction('storage-auto-exit', version, { autoArchiveOnExit: enabled }).then((r) => {
-      if (r?.offline && hasSettingBinding) {
-        try { saveSetting('autoArchiveOnExit', enabled); } catch {}
-        return;
-      }
-      if (r && r.ok !== false && !r.offline && archActionChip[K_IC]) {
-        const u = uiText(getLang()) || ui;
-        runGuardedMut(() => {
-          setVis(archActionChip, true);
-          setChip(archActionChip, 'ok', enabled ? u.storageAutoExitEnabledMsg || 'On' : u.storageAutoExitOff || 'Off');
-        });
-      }
+    if (r?.offline && hasSettingBinding) {
+      try { saveSetting('autoArchiveOnExit', enabled); } catch {}
+      return;
+    }
+    if (r && r.ok !== false && !r.offline && archActionChip[K_IC]) {
+      const u = uiText(getLang()) || ui;
+      runGuardedMut(() => {
+        setVis(archActionChip, true);
+        setChip(archActionChip, 'ok', enabled ? u.storageAutoExitEnabledMsg || 'On' : u.storageAutoExitOff || 'Off');
+      });
+    }
     });
   };
-          onClk(autoExitOffBtn, () => toggleAutoExit(false));
-          onClk(autoExitOnBtn, () => toggleAutoExit(true));
-          onClk(archRestartBtn, () => toggleConfirmBox(archConfirmBox));
-          onClk(archConfirmCancel, () => runGuardedMut(() => setVis(archConfirmBox, false)));
-          onClk(archConfirmOk, () => {
-            if (storageBusy) return;
-            const u = uiText(getLang()) || ui;
-            runGuardedMut(() => { setVis(archActionChip, true); setChip(archActionChip, 'idle', u.storageArchiveRestartRunning || '...'); });
-            runStorage(archConfirmOk, 'archive-and-restart', { confirm: true }, (r) => handleConfirmRes(r, 'storageArchiveRestartScheduled', archConfirmBox));
-          });
-          onClk(restoreBtn, () => {
-            if (toggleConfirmBox(restoreConfirmBox)) {
-              void invokePrismRepoAction('restore-archive', version, { listOnly: true }).then((r) => {
-                if (r?.ok && Array.isArray(r.batches) && restoreDescEl[K_IC]) runGuardedMut(() => syncRestoreBatches(r.batches, r.batches[0] || null));
-              });
-            }
-          });
-          onClk(restoreCancel, () => runGuardedMut(() => setVis(restoreConfirmBox, false)));
-          onClk(restoreScriptBtn, () => {
-            if (!selectedBatchName) return;
-            runStorage(restoreScriptBtn, 'prepare-restore', { batchName: selectedBatchName, lang: getLang() }, (st) => st && applyStorageView(st, true), () => !selectedBatchName);
-          });
-          onClk(restoreConfirmOk, () => {
-            if (!selectedBatchName) return;
-            runStorage(restoreConfirmOk, 'restore-archive', { confirm: true, batchName: selectedBatchName }, (r) => handleConfirmRes(r, 'storageRestoreScheduled', restoreConfirmBox), () => !selectedBatchName);
-          });
-          const runGoMem = (action, payload) => {
-            if (goMemBusy) return;
-            goMemBusy = true;
-            runGuardedMut(() => { goMemApplyBtn.disabled = true; goMemClearBtn.disabled = true; });
-            void invokePrismRepoAction(action, version, payload)
-              .then((st) => st && applyGoMemView(st))
-              .finally(() => {
-                goMemBusy = false;
-                runGuardedMut(() => {
-                  if (goMemApplyBtn[K_IC]) goMemApplyBtn.disabled = false;
-                  if (goMemClearBtn[K_IC]) goMemClearBtn.disabled = false;
-                });
-              });
-          };
-          onClk(goMemApplyBtn, () => runGoMem('gomemlimit-set', { value: goMemSel.value }));
-          onClk(goMemClearBtn, () => runGoMem('gomemlimit-clear'));
-
-          const goMemBox = mkEl('div', 'ag-cs-thought-cfg-box');
-          sa(goMemBox, 'data-ag-cs-gomemlimit-box', '1');
-          ap(
-            goMemBox,
-            ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', U('goMemLimitTitle', 'GOMEMLIMIT')), goMemChip), ap(mkEl('div', 'ag-cs-thought-btn-group'), goMemSel, goMemApplyBtn, goMemClearBtn)),
-            mkEl('p', 'ag-cs-thought-hint', U('goMemLimitDesc'))
-          );
-
-          ap(
-            aboutBox,
-            ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', U('storageHealthTitle', 'DB')), storageChip)),
-            ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-thought-btn-group'), archRestartBtn, restoreBtn, archiveBtn), ap(mkEl('div', 'ag-cs-about-repo-info'), archActionChip)),
-            archConfirmBox,
-            restoreConfirmBox,
-            ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', U('storageAutoExitTitle', 'Auto-Archive')), mkEl('span', 'ag-cs-thought-hint', U('storageAutoExitDesc'))), ap(mkEl('div', 'ag-cs-thought-btn-group'), autoExitOffBtn, autoExitOnBtn)),
-            stWb,
-            goMemBox
-          );
-
-          const creditsGrid = mkEl('div', 'ag-cs-about-credits');
-          for (const item of UPSTREAM_CREDITS) {
-            const a = mkEl('a');
-            sa(a, 'href', item.url);
-            sa(a, 'target', '_blank');
-            sa(a, 'rel', 'noopener noreferrer');
-            sa(a, 'data-ag-cs-credit', item.repo);
-            sa(a, 'title', `${item.repo} — ${item.meta}`);
-            ap(
-              creditsGrid,
-              ap(
-                a,
-                ap(mkEl('span', 'ag-cs-credit-top'), mkEl('span', 'ag-cs-credit-repo', item.repo), mkEl('span', 'ag-cs-credit-ext', '↗')),
-                mkEl('span', 'ag-cs-credit-meta', item.meta)
-              )
-            );
-          }
-          ap(
-            aboutBox,
-            mkEl('div', 'ag-cs-about-credits-title', U('aboutCreditsTitle', 'Credits')),
-            creditsGrid,
-            ap(mkEl('details', 'ag-cs-about-license'), mkEl('summary', '', U('aboutLicenseTitle', 'GPL-3.0')), mkEl('pre', 'ag-cs-license-pre', LICENSE_SUMMARY_TEXT))
-          );
-
-          const mkTB = (txt, attr, danger) => {
-            const b = mkB('ag-cs-thought-btn', txt, attr);
-            if (danger) sa(b, 'data-danger', '1');
-            return b;
-          };
-          const uChip = mkEl('span', 'ag-cs-repo-chip', '');
-          setVis(uChip, false);
-          sa(uChip, 'data-ag-cs-uninstall-status');
-          const uBtn = mkTB(U('uninstallBtn', 'Uninstall'), 'data-ag-cs-uninstall', 1);
-          ap(aboutBox, ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-about-repo-info'), uChip), uBtn));
-
-          const uBox = mkEl('div', 'ag-cs-thought-cfg-box');
-          setVis(uBox, false);
-          sa(uBox, 'data-ag-cs-uninstall-box', '1');
-          const uCb = mkEl('input');
-          uCb.type = 'checkbox';
-          uCb.checked = false;
-          sa(uCb, 'data-ag-cs-uninstall-purge', '1');
-          const uCancel = mkTB(U('uninstallCancelBtn', 'Cancel'), 'data-ag-cs-uninstall-cancel');
-          const uConfirm = mkTB(U('uninstallConfirmBtn', 'Confirm'), 'data-ag-cs-uninstall-confirm', 1);
-          ap(
-            aboutBox,
-            ap(
-              uBox,
-              ap(mkEl('label', 'ag-cs-about-repo-info'), uCb, mkEl('span', '', U('uninstallPurge', 'Purge'))),
-              mkEl('p', 'ag-cs-thought-hint', U('uninstallKeepNote')),
-              ap(mkEl('div', 'ag-cs-thought-actions'), ap(mkEl('div', 'ag-cs-thought-btn-group'), uCancel, uConfirm))
-            ),
-            mkEl('p', 'ag-cs-about-disclaimer', U('aboutDisclaimer', 'Obsidian Prism is an independent open-source project and is not affiliated with or endorsed by Google LLC.'))
-          );
-          ap(groupsWrap, ap(aboutGrp, mkEl('div', 'ag-cs-settings-subhead', U('aboutGroupTitle', 'About')), aboutBox));
-          ap(foldBody, groupsWrap);
-          mountThoughtUiIfReady();
-          try { sec.__prismMountSg?.(lang); } catch {}
-
-          let uBusy = false;
-          onClk(uBtn, () => runGuardedMut(() => setVis(uBox, !!(uBox.hidden))));
-          onClk(uCancel, () => runGuardedMut(() => setVis(uBox, false)));
-          onClk(uConfirm, () => {
-            if (uBusy) return;
-            uBusy = true;
-            const purgeData = !!(uCb.checked);
-            if (purgeData) clearPrismLocalStorage();
-            runGuardedMut(() => { uConfirm.disabled = true; });
-            void invokePrismRepoAction('uninstall', version, { confirm: true, purgeData })
-              .then((r) => {
-                if (!uChip[K_IC]) return;
-                const u = uiText(getLang()) || ui;
-                runGuardedMut(() => {
-                  setVis(uChip, true);
-                  if (r && r.ok !== false && !r.offline) {
-                    setChip(uChip, 'ok', u.uninstallDone || 'OK');
-                    setVis(uBox, false);
-                  } else {
-                    setChip(uChip, 'error', r?.error || 'Err');
-                  }
-                });
-              })
-              .finally(() => {
-                uBusy = false;
-                runGuardedMut(() => { if (uConfirm[K_IC]) uConfirm.disabled = false; });
-              });
-          });
-
-          const cfgFooter = mkEl('div', 'ag-cs-cfg-footer');
-          sa(cfgFooter, 'data-ag-cs-cfg-footer', '1');
-          const cfgHint = mkEl('span', 'ag-cs-cfg-hint', U('cfgToolbarHint'));
-          sa(cfgHint, 'data-ag-cs-cfg-status');
-          const setCfgStatus = (msg, tone = '') =>
-            runGuardedMut(() => {
-              cfgHint[K_TC] = msg;
-              if (tone) sa(cfgHint, 'data-tone', tone);
-              else ra(cfgHint, 'data-tone');
+        onClk(autoExitOffBtn, () => toggleAutoExit(false));
+        onClk(autoExitOnBtn, () => toggleAutoExit(true));
+        onClk(archRestartBtn, () => toggleConfirmBox(archConfirmBox));
+        onClk(archConfirmCancel, () => runGuardedMut(() => setVis(archConfirmBox, false)));
+        onClk(archConfirmOk, () => {
+          if (storageBusy) return;
+          const u = uiText(getLang()) || ui;
+          runGuardedMut(() => { setVis(archActionChip, true); setChip(archActionChip, 'idle', u.storageArchiveRestartRunning || '...'); });
+          runStorage(archConfirmOk, 'archive-and-restart', { confirm: true }, (r) => handleConfirmRes(r, 'storageArchiveRestartScheduled', archConfirmBox));
+        });
+        onClk(restoreBtn, () => {
+          if (toggleConfirmBox(restoreConfirmBox)) {
+            void invokePrismRepoAction('restore-archive', version, { listOnly: true }).then((r) => {
+              if (r?.ok && Array.isArray(r.batches) && restoreDescEl[K_IC]) runGuardedMut(() => syncRestoreBatches(r.batches, r.batches[0] || null));
             });
-          if (pendingCfgToast && pendingCfgToast.exp > Date.now()) {
-            const toastMsg = (pendingCfgToast.key && ui[pendingCfgToast.key]) || pendingCfgToast.fallback || '';
-            const toastTone = pendingCfgToast.tone || 'ok';
-            pendingCfgToast = null;
-            if (toastMsg) setCfgStatus(toastMsg, toastTone);
-          } else {
-            pendingCfgToast = null;
           }
+        });
+        onClk(restoreCancel, () => runGuardedMut(() => setVis(restoreConfirmBox, false)));
+        onClk(restoreScriptBtn, () => {
+          if (!selectedBatchName) return;
+          runStorage(restoreScriptBtn, 'prepare-restore', { batchName: selectedBatchName, lang: getLang() }, (st) => st && applyStorageView(st, true), () => !selectedBatchName);
+        });
+        onClk(restoreConfirmOk, () => {
+          if (!selectedBatchName) return;
+          runStorage(restoreConfirmOk, 'restore-archive', { confirm: true, batchName: selectedBatchName }, (r) => handleConfirmRes(r, 'storageRestoreScheduled', restoreConfirmBox), () => !selectedBatchName);
+        });
+        const runGoMem = (action, payload) => {
+          if (goMemBusy) return;
+          goMemBusy = true;
+          runGuardedMut(() => { goMemApplyBtn.disabled = true; goMemClearBtn.disabled = true; });
+          void invokePrismRepoAction(action, version, payload)
+            .then((st) => st && applyGoMemView(st))
+            .finally(() => {
+              goMemBusy = false;
+              runGuardedMut(() => {
+                if (goMemApplyBtn[K_IC]) goMemApplyBtn.disabled = false;
+                if (goMemClearBtn[K_IC]) goMemClearBtn.disabled = false;
+              });
+            });
+        };
+        onClk(goMemApplyBtn, () => runGoMem('gomemlimit-set', { value: goMemSel.value }));
+        onClk(goMemClearBtn, () => runGoMem('gomemlimit-clear'));
 
-          const isPersistedAutoLang = () => {
-            const liveCfg = isFn(ctx.getConfig) ? ctx.getConfig() : null;
-            if (isObj(liveCfg)) {
-              const raw = String(liveCfg.language ?? liveCfg.lang ?? '').trim().toLowerCase();
-              if (raw) return raw === 'auto';
-            }
-            for (const sk of ['ag-prism:config', 'ag-prism:lastFileConfig']) {
-              try {
-                const rawStr = readStore(sk);
-                if (!rawStr) continue;
-                const obj = JSON.parse(rawStr);
-                const raw = String(obj?.language ?? obj?.lang ?? '').trim().toLowerCase();
-                if (raw) return raw === 'auto';
-              } catch {}
-            }
-            return false;
-          };
-          const exportBtn = mkB('ag-cs-cfg-btn', U('cfgExportBtn', 'Export JSON'), 'data-ag-cs-cfg-action', 'export');
-          onClk(exportBtn, async () => {
-            const lNow = getLang(), uNow = uiText(lNow), cur = {};
-            for (const k of SCHEMA_KEYS) cur[k] = effVal(k, lNow);
-            if (isPersistedAutoLang()) cur.language = 'auto';
-            const win = getWin();
-            const rawThought = await Promise.resolve(
-              win?.__agPrismThought?.getConfig ? win.__agPrismThought.getConfig() : win?.__agPrismThoughtBridge?.call?.({ action: 'get-config' })
-            ).catch(() => null);
-            const jsonStr = JSON.stringify(buildSanitizedConfigExport(cur, rawThought || null, version), null, 2);
-            try {
-              if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && isFn(URL.createObjectURL)) {
-                const url = URL.createObjectURL(new Blob([jsonStr], { type: 'application/json;charset=utf-8' }));
-                const dl = mkEl('a');
-                dl.href = url;
-                dl.download = `obsidian-prism-settings-v${version}.json`;
-                dl.click?.();
-                setTimeout(() => URL.revokeObjectURL(url), 1500);
-              } else win?.navigator?.clipboard?.writeText?.(jsonStr)?.catch?.(() => {});
-            } catch {
-              win?.navigator?.clipboard?.writeText?.(jsonStr)?.catch?.(() => {});
-            }
-            setCfgStatus(uNow.cfgExportOk || 'OK', 'ok');
+        const goMemBox = mkEl('div', 'ag-cs-thought-cfg-box');
+        sa(goMemBox, 'data-ag-cs-gomemlimit-box', '1');
+        ap(
+          goMemBox,
+          ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', U('goMemLimitTitle', 'GOMEMLIMIT')), goMemChip), ap(mkEl('div', 'ag-cs-thought-btn-group'), goMemSel, goMemApplyBtn, goMemClearBtn)),
+          mkEl('p', 'ag-cs-thought-hint', U('goMemLimitDesc'))
+        );
+
+        ap(
+          aboutBox,
+          ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', U('storageHealthTitle', 'DB')), storageChip)),
+          ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-thought-btn-group'), archRestartBtn, restoreBtn, archiveBtn), ap(mkEl('div', 'ag-cs-about-repo-info'), archActionChip)),
+          archConfirmBox,
+          restoreConfirmBox,
+          ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', U('storageAutoExitTitle', 'Auto-Archive')), mkEl('span', 'ag-cs-thought-hint', U('storageAutoExitDesc'))), ap(mkEl('div', 'ag-cs-thought-btn-group'), autoExitOffBtn, autoExitOnBtn)),
+          stWb,
+          goMemBox
+        );
+
+        const creditsGrid = mkEl('div', 'ag-cs-about-credits');
+        for (const item of UPSTREAM_CREDITS) {
+          const a = mkEl('a');
+          sa(a, 'href', item.url);
+          sa(a, 'target', '_blank');
+          sa(a, 'rel', 'noopener noreferrer');
+          sa(a, 'data-ag-cs-credit', item.repo);
+            sa(a, 'title', `${item.repo} — ${item.meta}`);
+          ap(
+            creditsGrid,
+            ap(
+              a,
+              ap(mkEl('span', 'ag-cs-credit-top'), mkEl('span', 'ag-cs-credit-repo', item.repo), mkEl('span', 'ag-cs-credit-ext', '↗')),
+              mkEl('span', 'ag-cs-credit-meta', item.meta)
+            )
+          );
+        }
+        ap(
+          aboutBox,
+          mkEl('div', 'ag-cs-about-credits-title', U('aboutCreditsTitle', 'Credits')),
+          creditsGrid,
+          ap(mkEl('details', 'ag-cs-about-license'), mkEl('summary', '', U('aboutLicenseTitle', 'GPL-3.0')), mkEl('pre', 'ag-cs-license-pre', LICENSE_SUMMARY_TEXT))
+        );
+
+        const mkTB = (txt, attr, danger) => {
+          const b = mkB('ag-cs-thought-btn', txt, attr);
+          if (danger) sa(b, 'data-danger', '1');
+          return b;
+        };
+        const uChip = mkEl('span', 'ag-cs-repo-chip', '');
+        setVis(uChip, false);
+        sa(uChip, 'data-ag-cs-uninstall-status');
+        const uBtn = mkTB(U('uninstallBtn', 'Uninstall'), 'data-ag-cs-uninstall', 1);
+        ap(aboutBox, ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-about-repo-info'), uChip), uBtn));
+
+        const uBox = mkEl('div', 'ag-cs-thought-cfg-box');
+        setVis(uBox, false);
+        sa(uBox, 'data-ag-cs-uninstall-box', '1');
+        const uCb = mkEl('input');
+        uCb.type = 'checkbox';
+        uCb.checked = false;
+        sa(uCb, 'data-ag-cs-uninstall-purge', '1');
+        const uCancel = mkTB(U('uninstallCancelBtn', 'Cancel'), 'data-ag-cs-uninstall-cancel');
+        const uConfirm = mkTB(U('uninstallConfirmBtn', 'Confirm'), 'data-ag-cs-uninstall-confirm', 1);
+        ap(
+          aboutBox,
+          ap(
+            uBox,
+            ap(mkEl('label', 'ag-cs-about-repo-info'), uCb, mkEl('span', '', U('uninstallPurge', 'Purge'))),
+            mkEl('p', 'ag-cs-thought-hint', U('uninstallKeepNote')),
+            ap(mkEl('div', 'ag-cs-thought-actions'), ap(mkEl('div', 'ag-cs-thought-btn-group'), uCancel, uConfirm))
+          ),
+          mkEl('p', 'ag-cs-about-disclaimer', U('aboutDisclaimer', 'Obsidian Prism is an independent open-source project and is not affiliated with or endorsed by Google LLC.'))
+        );
+        ap(groupsWrap, ap(aboutGrp, mkEl('div', 'ag-cs-settings-subhead', U('aboutGroupTitle', 'About')), aboutBox));
+        ap(foldBody, groupsWrap);
+        mountThoughtUiIfReady();
+        try { sec.__prismMountSg?.(lang); } catch {}
+
+        let uBusy = false;
+        onClk(uBtn, () => runGuardedMut(() => setVis(uBox, !!(uBox.hidden))));
+        onClk(uCancel, () => runGuardedMut(() => setVis(uBox, false)));
+        onClk(uConfirm, () => {
+          if (uBusy) return;
+          uBusy = true;
+          const purgeData = !!(uCb.checked);
+          if (purgeData) clearPrismLocalStorage();
+          runGuardedMut(() => { uConfirm.disabled = true; });
+          void invokePrismRepoAction('uninstall', version, { confirm: true, purgeData })
+            .then((r) => {
+              if (!uChip[K_IC]) return;
+              const u = uiText(getLang()) || ui;
+              runGuardedMut(() => {
+                setVis(uChip, true);
+                if (r && r.ok !== false && !r.offline) {
+                  setChip(uChip, 'ok', u.uninstallDone || 'OK');
+                  setVis(uBox, false);
+                } else {
+                  setChip(uChip, 'error', r?.error || 'Err');
+                }
+              });
+            })
+            .finally(() => {
+              uBusy = false;
+              runGuardedMut(() => { if (uConfirm[K_IC]) uConfirm.disabled = false; });
+            });
+        });
+
+        const cfgFooter = mkEl('div', 'ag-cs-cfg-footer');
+        sa(cfgFooter, 'data-ag-cs-cfg-footer', '1');
+        const cfgHint = mkEl('span', 'ag-cs-cfg-hint', U('cfgToolbarHint'));
+        sa(cfgHint, 'data-ag-cs-cfg-status');
+        const setCfgStatus = (msg, tone = '') =>
+          runGuardedMut(() => {
+            cfgHint[K_TC] = msg;
+            if (tone) sa(cfgHint, 'data-tone', tone);
+            else ra(cfgHint, 'data-tone');
           });
+        if (pendingCfgToast && pendingCfgToast.exp > Date.now()) {
+          const toastMsg = (pendingCfgToast.key && ui[pendingCfgToast.key]) || pendingCfgToast.fallback || '';
+          const toastTone = pendingCfgToast.tone || 'ok';
+          pendingCfgToast = null;
+          if (toastMsg) setCfgStatus(toastMsg, toastTone);
+        } else {
+          pendingCfgToast = null;
+        }
+
+        const isPersistedAutoLang = () => {
+          const liveCfg = isFn(ctx.getConfig) ? ctx.getConfig() : null;
+          if (isObj(liveCfg)) {
+            const raw = String(liveCfg.language ?? liveCfg.lang ?? '').trim().toLowerCase();
+            if (raw) return raw === 'auto';
+          }
+          for (const sk of ['ag-prism:config', 'ag-prism:lastFileConfig']) {
+            try {
+              const rawStr = readStore(sk);
+              if (!rawStr) continue;
+              const obj = JSON.parse(rawStr);
+              const raw = String(obj?.language ?? obj?.lang ?? '').trim().toLowerCase();
+              if (raw) return raw === 'auto';
+            } catch {}
+          }
+          return false;
+        };
+        const exportBtn = mkB('ag-cs-cfg-btn', U('cfgExportBtn', 'Export JSON'), 'data-ag-cs-cfg-action', 'export');
+        onClk(exportBtn, async () => {
+          const lNow = getLang(), uNow = uiText(lNow), cur = {};
+          for (const k of SCHEMA_KEYS) cur[k] = effVal(k, lNow);
+          if (isPersistedAutoLang()) cur.language = 'auto';
+          const win = getWin();
+          const rawThought = await Promise.resolve(
+            win?.__agPrismThought?.getConfig ? win.__agPrismThought.getConfig() : win?.__agPrismThoughtBridge?.call?.({ action: 'get-config' })
+          ).catch(() => null);
+          const jsonStr = JSON.stringify(buildSanitizedConfigExport(cur, rawThought || null, version), null, 2);
+          try {
+            if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && isFn(URL.createObjectURL)) {
+              const url = URL.createObjectURL(new Blob([jsonStr], { type: 'application/json;charset=utf-8' }));
+              const dl = mkEl('a');
+              dl.href = url;
+                dl.download = `obsidian-prism-settings-v${version}.json`;
+              dl.click?.();
+              setTimeout(() => URL.revokeObjectURL(url), 1500);
+            } else win?.navigator?.clipboard?.writeText?.(jsonStr)?.catch?.(() => {});
+          } catch {
+            win?.navigator?.clipboard?.writeText?.(jsonStr)?.catch?.(() => {});
+          }
+          setCfgStatus(uNow.cfgExportOk || 'OK', 'ok');
+        });
 
   const handleImportRaw = (rawText) => {
     const lNow = getLang(), uNow = uiText(lNow), res = validateImportedConfigJson(rawText);
     if (!res.ok) {
-      setCfgStatus(uNow.cfgImportErr || 'Invalid JSON', 'err');
-      return false;
+    setCfgStatus(uNow.cfgImportErr || 'Invalid JSON', 'err');
+    return false;
     }
     pendingCfgToast = { key: 'cfgImportOk', fallback: 'OK', tone: 'ok', exp: Date.now() + 2500 };
     if (O.keys(res.settings).length > 0) {
-      applyBatch(res.settings);
-      if (res.settings.thoughtTranslate) {
-        mountThoughtUiIfReady();
-        getThoughtUiHandle()?.onModeSwitched?.(res.settings.thoughtTranslate);
-      }
-      if (res.settings.thoughtView) getThoughtUiHandle()?.onViewSwitched?.(res.settings.thoughtView);
+    applyBatch(res.settings);
+    if (res.settings.thoughtTranslate) {
+      mountThoughtUiIfReady();
+      getThoughtUiHandle()?.onModeSwitched?.(res.settings.thoughtTranslate);
+    }
+    if (res.settings.thoughtView) getThoughtUiHandle()?.onViewSwitched?.(res.settings.thoughtView);
     }
     if (res.thought) {
-      const win = getWin();
-      try {
-        void Promise.resolve(
-          win?.__agPrismThought?.saveConfig
-            ? win.__agPrismThought.saveConfig(res.thought)
-            : win?.__agPrismThoughtBridge?.call?.({ action: 'save-config', ...res.thought })
-        )
-          .then(() => {
-            const liveTh = doc.getElementById(SETTINGS_SEC_ID)?.__prismThoughtUiHandle || getThoughtUiHandle();
-            liveTh?.reloadConfig?.();
-            liveTh?.ensureLoaded?.(true);
-          })
-          .catch(() => {});
-      } catch {}
-      getThoughtUiHandle()?.reloadConfig?.();
+    const win = getWin();
+    try {
+      void Promise.resolve(
+        win?.__agPrismThought?.saveConfig
+          ? win.__agPrismThought.saveConfig(res.thought)
+          : win?.__agPrismThoughtBridge?.call?.({ action: 'save-config', ...res.thought })
+      )
+        .then(() => {
+          const liveTh = doc.getElementById(SETTINGS_SEC_ID)?.__prismThoughtUiHandle || getThoughtUiHandle();
+          liveTh?.reloadConfig?.();
+          liveTh?.ensureLoaded?.(true);
+        })
+        .catch(() => {});
+    } catch {}
+    getThoughtUiHandle()?.reloadConfig?.();
     }
     const rl = getLang(), ru = uiText(rl);
     if (sec[K_IC]) {
-      pendingCfgToast = null;
-      runGuardedMut(() => syncRootState(sec, rl, ru));
-      setCfgStatus(ru.cfgImportOk || 'OK', 'ok');
+    pendingCfgToast = null;
+    runGuardedMut(() => syncRootState(sec, rl, ru));
+    setCfgStatus(ru.cfgImportOk || 'OK', 'ok');
     }
     return true;
   };
@@ -3296,9 +3312,9 @@ ap(groupsWrap,grpEl);
     if (!f) return;
     if (isFn(f.text)) void f.text().then(handleImportRaw).catch(() => handleImportRaw(''));
     else if (isFn(FileReader)) {
-      const rd = new FileReader();
-      rd.onload = () => handleImportRaw(String(rd.result || ''));
-      rd.readAsText(f);
+    const rd = new FileReader();
+    rd.onload = () => handleImportRaw(String(rd.result || ''));
+    rd.readAsText(f);
     }
     fileInput.value = '';
   });
@@ -3311,14 +3327,14 @@ ap(groupsWrap,grpEl);
     applyBatch(defs);
     const curTh = getThoughtUiHandle();
     if (curTh) {
-      curTh.onModeSwitched?.(defs.thoughtTranslate);
-      curTh.onViewSwitched?.(defs.thoughtView);
+    curTh.onModeSwitched?.(defs.thoughtTranslate);
+    curTh.onViewSwitched?.(defs.thoughtView);
     }
     const rl = getLang(), ru = uiText(rl);
     if (sec[K_IC]) {
-      pendingCfgToast = null;
-      runGuardedMut(() => syncRootState(sec, rl, ru));
-      setCfgStatus(ru.cfgResetOk || 'OK', 'ok');
+    pendingCfgToast = null;
+    runGuardedMut(() => syncRootState(sec, rl, ru));
+    setCfgStatus(ru.cfgResetOk || 'OK', 'ok');
     }
   });
   ap(foldBody, ap(cfgFooter, ap(mkEl('div', 'ag-cs-cfg-meta'), mkEl('span', 'ag-cs-cfg-title', U('cfgToolbarTitle', 'Config')), cfgHint), ap(mkEl('div', 'ag-cs-cfg-actions'), exportBtn, importBtn, resetBtn)));
@@ -3332,13 +3348,13 @@ ap(groupsWrap,grpEl);
     getCurMascot: () => effVal('mascot', getLang()),
     setMascotValue: (val) => { saveSetting('mascot', val); syncDock({ mascot: val }); },
     isLightThemeNow: () => {
-      const de = doc.documentElement;
-      const tAttr = de?.getAttribute?.('data-ag-cs-theme') || '';
-      return tAttr === 'light' || (!tAttr && (Boolean(de?.[K_CL]?.contains?.('light')) || Boolean(doc.body?.[K_CL]?.contains?.('light'))));
+    const de = doc.documentElement;
+    const tAttr = de?.getAttribute?.('data-ag-cs-theme') || '';
+    return tAttr === 'light' || (!tAttr && (Boolean(de?.[K_CL]?.contains?.('light')) || Boolean(doc.body?.[K_CL]?.contains?.('light'))));
     },
     syncRoot: () => {
-      const curL = getLang();
-      syncRootState(sec, curL, uiText(curL));
+    const curL = getLang();
+    syncRootState(sec, curL, uiText(curL));
     },
     handledGroupClicks,
     BTN,
@@ -3351,52 +3367,52 @@ ap(groupsWrap,grpEl);
 });
 };
 
-      sec.__ensureFoldBody = ensureFoldBodyBuilt;
+    sec.__ensureFoldBody = ensureFoldBodyBuilt;
 
-      on(foldHead, 'click', (ev) => {
-        ev?.preventDefault?.();
-        const nextOpen = ga(sec, 'data-open') !== '1';
-        const openStr = nextOpen ? '1' : '0';
-        writeStore(STORAGE_SETTINGS_OPEN_KEY, openStr);
-        if (nextOpen) {
-          ensureSettingsStyle(true, sec);
-          ensureFoldBodyBuilt();
-        } else {
-          sec.__agMascotStageApi?.close?.();
-        }
-        runGuardedMut(() => {
-          if (!nextOpen && hasMainCss) {
-            try { sec.__agStyleDetachStop?.(); } catch {}
-            removeSettingsStyle();
-          }
-          sa(sec, 'data-open', openStr);
-          sa(sec, 'data-ag-cs-open', openStr);
-          const clOp = nextOpen ? 'add' : 'remove';
-          sec[K_CL]?.[clOp]?.('is-open');
-          sa(foldHead, 'aria-expanded', nextOpen);
-          sa(foldHead, 'aria-label', nextOpen ? ui.foldCollapseHint || 'Collapse' : ui.foldExpandHint || 'Expand');
-          sa(foldBody, 'data-open', openStr);
-          sa(foldBody, 'aria-hidden', !nextOpen);
-          foldBody[K_CL]?.[clOp]?.('is-open');
-        });
-        if (nextOpen && probeRepoRef) probeRepoRef();
-      });
-
-      ap(anchor.parentElement, sec);
-      if (initOpen || ctx.lazyFold === false || !hasMainCss) {
+    on(foldHead, 'click', (ev) => {
+      ev?.preventDefault?.();
+      const nextOpen = ga(sec, 'data-open') !== '1';
+      const openStr = nextOpen ? '1' : '0';
+      writeStore(STORAGE_SETTINGS_OPEN_KEY, openStr);
+      if (nextOpen) {
+        ensureSettingsStyle(true, sec);
         ensureFoldBodyBuilt();
-        if (probeRepoRef) probeRepoRef();
       } else {
-        syncRootState(sec, lang, ui);
+        sec.__agMascotStageApi?.close?.();
       }
-      void invokePrismRepoAction('update-status', version)
-        .then((st) => {
-          if (!st) return;
-          cachedUpdStatus = st;
-          if (applyUpdateViewRef) applyUpdateViewRef(st);
-          else syncFoldBadgeOnly(st);
-        })
-        .catch(() => {});
+      runGuardedMut(() => {
+        if (!nextOpen && hasMainCss) {
+          try { sec.__agStyleDetachStop?.(); } catch {}
+          removeSettingsStyle();
+        }
+        sa(sec, 'data-open', openStr);
+        sa(sec, 'data-ag-cs-open', openStr);
+        const clOp = nextOpen ? 'add' : 'remove';
+        sec[K_CL]?.[clOp]?.('is-open');
+        sa(foldHead, 'aria-expanded', nextOpen);
+        sa(foldHead, 'aria-label', nextOpen ? ui.foldCollapseHint || 'Collapse' : ui.foldExpandHint || 'Expand');
+        sa(foldBody, 'data-open', openStr);
+        sa(foldBody, 'aria-hidden', !nextOpen);
+        foldBody[K_CL]?.[clOp]?.('is-open');
+      });
+      if (nextOpen && probeRepoRef) probeRepoRef();
+    });
+
+    ap(anchor.parentElement, sec);
+    if (initOpen || ctx.lazyFold === false || !hasMainCss) {
+      ensureFoldBodyBuilt();
+      if (probeRepoRef) probeRepoRef();
+    } else {
+      syncRootState(sec, lang, ui);
+    }
+    void invokePrismRepoAction('update-status', version)
+      .then((st) => {
+        if (!st) return;
+        cachedUpdStatus = st;
+        if (applyUpdateViewRef) applyUpdateViewRef(st);
+        else syncFoldBadgeOnly(st);
+      })
+      .catch(() => {});
     });
   };
 

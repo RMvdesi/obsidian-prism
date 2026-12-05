@@ -283,6 +283,33 @@
       ],
       ['Çift Plan|Akıllı Rota|Aktarım', 'Hızlı Arama|Günlük Eleme|Paralel', 'Kod Denetimi|Hata Ayıklama|Yazım', 'Arayüz|Hızlı Yapım|Araçlar', 'Algoritma|Arka Uç|Mantık', 'Ayrıldı|Ek Tuş|AUX-06']
     ),
+    vi: mkLocale(
+      ['Phi kim', 'Khí hiếm', 'Kim loại kiềm', 'Kim loại kiềm thổ', 'Á kim', 'Halogen', 'Kim loại hậu chuyển tiếp', 'Kim loại chuyển tiếp', 'Họ Lantan', 'Họ Actini'],
+      'Tắt|Tối thiểu|Thấp|Vừa|Cao|Rất cao|Tối đa',
+      [
+        'Nhóm 1 Phi kim · Suy luận nhanh thông lượng cao',
+        'Nhóm 14 Cacbon · Tổng hợp sâu & kiến trúc',
+        'Nhóm 18 Khí hiếm · Đa phương thức độ trễ thấp & UI',
+        'Nhóm 18 Khí hiếm · Kiểm định thị giác & độ chính xác cân bằng',
+        'Dòng nguyên tố Google · Suy luận ngữ cảnh dài gốc',
+      ],
+      [
+        'Nhóm 1 · Phi kim · Suy luận nhanh thông lượng cao',
+        'Nhóm 14 · Cacbon · Tổng hợp sâu & kỹ thuật',
+        'Nhóm 18 · Khí hiếm · Phản hồi đa phương thức độ trễ thấp',
+        'Nhóm 18 · Khí hiếm · Độ chính xác cân bằng & kiểm tra thị giác',
+      ],
+      ['Tìm nhanh|Ngữ cảnh dài|Song song', 'Suy luận|Kiến trúc|Lập trình', 'Code trực tiếp|Đa phương thức|UI', 'Kiểm tra ảnh|Kiểm định|Chính xác', 'Suy luận|Lập trình|Ngữ cảnh dài'],
+      [
+        'Công tắc kép · Bộ lập kế hoạch + chạy nền nhẹ',
+        'Mô hình độ trễ thấp · Tìm mã & phân loại log nhanh',
+        'Phân tích sâu · Kiểm định mã, kiến trúc & tài liệu',
+        'Lập trình cân bằng · Thành phần UI & công cụ',
+        'Phân tích logic · Kiểm chứng backend & toán học',
+        'Ô macro dự phòng 2x3 · Phím mở rộng',
+      ],
+      ['Kế hoạch kép|Điều phối|Tách tải', 'Tìm nhanh|Lọc log|Song song', 'Kiểm định|Gỡ lỗi|Viết lách', 'Xây UI|Lặp nhanh|Công cụ', 'Thuật toán|Backend|Logic', 'Dự phòng|Phím phụ|AUX-06']
+    ),
   };
 
   function toZhTwElement(zhName) {

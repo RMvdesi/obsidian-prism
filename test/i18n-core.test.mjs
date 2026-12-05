@@ -249,6 +249,7 @@ test('normalizeLanguage, LANG_OPTIONS, and UI_TABLE support all 9 required langu
       ['fr', 'Français'],
       ['de', 'Deutsch'],
       ['tr', 'Türkçe'],
+      ['vi', 'Tiếng Việt'],
     ]
   );
 
@@ -269,16 +270,18 @@ test('normalizeLanguage, LANG_OPTIONS, and UI_TABLE support all 9 required langu
   assert.equal(i18nCore.normalizeLanguage('tr-TR'), 'tr');
   assert.equal(i18nCore.normalizeLanguage('turkish'), 'tr');
   assert.equal(i18nCore.normalizeLanguage('türkçe'), 'tr');
+  assert.equal(i18nCore.normalizeLanguage('vi-VN'), 'vi');
+  assert.equal(i18nCore.normalizeLanguage('tiếng việt'), 'vi');
   assert.equal(i18nCore.normalizeLanguage(true), 'zh-CN');
   assert.equal(i18nCore.normalizeLanguage(false), 'en');
   for (const cjkLang of ['zh-CN', 'zh-TW', 'ja', 'ko']) {
     assert.equal(i18nCore.isCjkLanguage(cjkLang), true, `isCjkLanguage(${cjkLang}) must be true`);
   }
-  for (const latinLang of ['en', 'es', 'fr', 'de', 'tr']) {
+  for (const latinLang of ['en', 'es', 'fr', 'de', 'tr', 'vi']) {
     assert.equal(i18nCore.isCjkLanguage(latinLang), false, `isCjkLanguage(${latinLang}) must be false`);
   }
 
-  for (const lang of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
+  for (const lang of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi']) {
     const ui = i18nLocales.getUiStrings(lang);
     assert.ok(ui.setLanguageTitle);
     assert.ok(ui.setLanguageDesc);
@@ -914,8 +917,8 @@ test('PR #50 & PR #41/#49: DEFAULT_CONFIG & config.example.json default to auto,
 
 test('i18n-ext-beta4 9-locale periodic picker copy removes low-power wording and labels 3D as high-load (0 CJK in non-CJK, 0 yue)', () => {
   const i18nExt = require('../src/runtime/i18n-ext-beta4.js');
-  const CANONICAL_9 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-  const NON_CJK = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr']);
+  const CANONICAL_9 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi'];
+  const NON_CJK = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr', 'vi']);
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   const LOW_POWER_RE = /低功耗|low[\s-]?power|省電力|저전력|bajo\s+consumo|basse\s+conso|sparsam|düşük\s+güç/i;
 

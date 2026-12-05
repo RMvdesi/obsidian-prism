@@ -266,6 +266,35 @@
       cancelled: 'Iyilestirme iptal edildi.',
       charCount: 'karakter',
     }),
+    vi: Object.freeze({
+      button: 'Cải thiện',
+      buttonTitle: 'Cải thiện prompt hiện tại',
+      loading: 'Đang cải thiện...',
+      cancel: 'Hủy',
+      panelTitle: 'Xem trước cải thiện Prompt',
+      close: 'Đóng',
+      tabOriginal: 'Bản gốc',
+      tabEnhanced: 'Đã cải thiện',
+      copy: 'Sao chép',
+      copied: 'Đã chép',
+      edit: 'Chỉnh sửa',
+      doneEdit: 'Xong',
+      retry: 'Thử lại',
+      replace: 'Thay thế',
+      preview: 'Xem trước',
+      restore: 'Khôi phục',
+      restoreTitle: 'Khôi phục bản nháp gốc chỉ một nhấp',
+      restored: 'Đã khôi phục bản nháp gốc',
+      restoreConflict: 'Bản nháp đã được sửa thủ công; bỏ qua tự khôi phục để bảo vệ nội dung hiện tại.',
+      replaced: 'Đã thay bằng prompt đã cải thiện',
+      emptyInput: 'Vui lòng nhập prompt trước.',
+      tooLong: 'Nội dung vượt giới hạn 10.000 ký tự. Đã bỏ qua cải thiện; bản nháp gốc của bạn được giữ nguyên.',
+      replaceConflict: 'Bản nháp đã thay đổi trong lúc chờ. Bản mới của bạn được giữ nguyên; hãy thay thế hoặc sao chép thủ công từ bản xem trước.',
+      bridgeOffline: 'Dịch vụ cải thiện prompt đang ngoại tuyến. Vui lòng kiểm tra cấu hình.',
+      failed: 'Cải thiện thất bại. Vui lòng thử lại.',
+      cancelled: 'Đã hủy cải thiện.',
+      charCount: 'ký tự',
+    }),
   });
 
   function normalizeLocaleTag(raw) {
@@ -282,6 +311,7 @@
     if (/^fr(?:\b|-)/.test(s) || s === 'french') return 'fr';
     if (/^de(?:\b|-)/.test(s) || s === 'german') return 'de';
     if (/^tr(?:\b|-)/.test(s) || s === 'turkish' || s === 'turkce' || s === 't\u00fcrk\u00e7e') return 'tr';
+    if (/^vi(?:\b|-)/.test(s) || s === 'vietnamese' || s === 'ti\u1ebfng vi\u1ec7t' || s === 'tieng viet') return 'vi';
     if (/^en(?:\b|-)/.test(s) || s === 'english') return 'en';
     return '';
   }

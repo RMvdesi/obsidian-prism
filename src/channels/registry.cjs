@@ -239,7 +239,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     label: 'Settings Panel & Full Locales',
     configKeys: ['language', 'performanceMode', 'ignoreReducedMotion', 'chatFont', 'chatFontCustom', 'codeFont', 'codeFontCustom', 'telemetryQuotaMode', 'homeGlow', 'projectPartitions'],
     files: [
-      'src/runtime/i18n-tr-locale.js', 'i18n-locales.js', 'assets/brand-mark-svg.js', 'vendor/clawd-mascot/tavern-atlas-data.js',
+      'src/runtime/i18n-tr-locale.js', 'src/runtime/i18n-vi-locale.js', 'i18n-locales.js', 'assets/brand-mark-svg.js', 'vendor/clawd-mascot/tavern-atlas-data.js',
       'vendor/clawd-mascot/octopath-stage-webgl.js', 'src/runtime/i18n-ext-beta4.js',
       'settings-panel.js', 'src/runtime/settings-ext-beta4.js',
     ],
@@ -427,6 +427,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       'vendor/prism-dock/dock-i18n-latin.js',
       'vendor/prism-dock/dock-i18n-v2-cjk.js',
       'vendor/prism-dock/dock-i18n-v2-latin.js',
+      'vendor/prism-dock/dock-i18n-v2-vi.js',
       'vendor/prism-dock/dock-bridges.js',
       'vendor/prism-dock/dock-store.js',
       'vendor/prism-dock/dock-ui-kit.js',
