@@ -13,6 +13,7 @@ import {
 import {
   clearAiModuleApiKeys,
   disableModule,
+  enableModule,
   undoModuleDisable,
 } from '../src/daemon/module-lifecycle-service.mjs';
 import {
@@ -50,6 +51,21 @@ function makeFakeOrchestrator(rootDir, cfgRef) {
 test('constants whitelist includes reset-media-preset in both allowed and mutating wallpaper sets', () => {
   assert.equal(WALLPAPER_ALLOWED_ACTIONS.has('reset-media-preset'), true);
   assert.equal(WALLPAPER_MUTATING_ACTIONS.has('reset-media-preset'), true);
+});
+
+test('enabling the mascot module on a fresh install also enables its renderer', (t) => {
+  const dir = makeTmpDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const freshConfig = createFreshInstallConfig();
+  assert.equal(freshConfig.features.mascot, false);
+
+  const result = enableModule(dir, 'mascot', freshConfig);
+  assert.equal(result.ok, true);
+  assert.equal(result.config.mascot, 'crab');
+  assert.equal(result.config.hiddenDockTabs, 'wallpaper,ai');
+  assert.deepEqual(result.config.features, { ...freshConfig.features, mascot: true });
+  const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
+  assert.equal(onDisk.features.mascot, true);
 });
 
 test('disableModule("wallpaper") restores preWallpaperTheme into themeOverride, records memory, and undo reverts it', (t) => {

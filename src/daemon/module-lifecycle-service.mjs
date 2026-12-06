@@ -547,7 +547,8 @@ function enableMod(baseDir, moduleId, currentCfg, opts, wakeDlc = null) {
     restoreKeys(Object.keys(emb.extraOffDefaults || {}));
   } else if (id === 'mascot') {
     nextCfg.mascot = trim(memCfg.mascot) && memCfg.mascot !== 'off' ? memCfg.mascot : 'crab';
-    restoredKeys.push('mascot');
+    nextCfg.features = withFeat(cfg, 'mascot', true);
+    restoredKeys.push('mascot', 'features.mascot');
   } else if (id === 'ai') {
     restoreKeys(['thoughtTranslate', 'thoughtTrigger', 'thoughtView']);
     nextCfg.features = withFeat(cfg, 'ai', true);
