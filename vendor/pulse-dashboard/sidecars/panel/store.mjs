@@ -239,8 +239,45 @@ export class MetricsStore {
 
   async refreshQuota(force = false) {
     if (!this.owned()) throw new Error('后台已重新连接，请等待刷新');
-    if (!force && this.quota && Date.now() - this.quotaAt < 60000) return;
+    const now = Date.now();
+    const parseResetMs = (w) => {
+      const ms = typeof w?.resetAt === 'string' ? Date.parse(w.resetAt) : NaN;
+      return Number.isFinite(ms) ? ms : NaN;
+    };
+    const resetDue = Array.isArray(this.quota) && this.quota.some((g) => ['5h', 'weekly'].some((k) => {
+      const w = g?.windows?.[k];
+      if (!w || w.available === false || w.disabled === true) return false;
+      const ms = parseResetMs(w);
+      return Number.isFinite(ms) && ms <= now && this.quotaAt < ms;
+    }));
+    const applyLiveExpiry = (groups) => {
+      if (!Array.isArray(groups)) return groups;
+      let changed = false;
+      const next = groups.map((g) => {
+        if (!g?.windows) return g;
+        let gChanged = false;
+        const nextWin = { ...g.windows };
+        for (const k of ['5h', 'weekly']) {
+          const w = nextWin[k];
+          if (!w || w.available === false || w.disabled === true || w.expired) continue;
+          const ms = parseResetMs(w);
+          if (Number.isFinite(ms) && ms <= now) {
+            nextWin[k] = { ...w, expired: true };
+            gChanged = true;
+          }
+        }
+        if (!gChanged) return g;
+        changed = true;
+        return { ...g, windows: nextWin };
+      });
+      return changed ? next : groups;
+    };
+    if (!force && !resetDue && this.quota && now - this.quotaAt < 60000) {
+      this.quota = applyLiveExpiry(this.quota);
+      return;
+    }
     if (this.quotaPending) return this.quotaPending;
+    const forceUpstreamQuota = Boolean(force || resetDue || !this.quotaAt || (now - this.quotaAt >= 60000));
     let epoch = this.epoch;
     this.quotaPending = (async () => {
       const user = await this.client.call('GetUserStatus');
@@ -265,7 +302,7 @@ export class MetricsStore {
       let primaryQuota = null;
       let quotaErr = null;
       try {
-        const response = await this.client.call('RetrieveUserQuotaSummary', force ? { forceRefresh: true } : {});
+        const response = await this.client.call('RetrieveUserQuotaSummary', forceUpstreamQuota ? { forceRefresh: true } : {});
         if (!this.owned() || epoch !== this.epoch || identity !== this.identity) throw new Error('后台已重新连接，请等待刷新');
         fetchedAt = response?.fetchedAt ?? Date.now();
         primaryQuota = quotaMetrics(response);

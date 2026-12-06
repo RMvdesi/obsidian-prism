@@ -182,9 +182,11 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
   const qKindOf = (s, fb) => (!fb && Q_AR.test(s) ? 'gemini-argon' : Q_CL.test(s) ? 'claude' : Q_GM.test(s) ? 'gemini' : fb && Q_AR.test(s) ? 'gemini-argon' : '');
   const quotaGroupKind = (g) => (!isObj(g) ? 'other' : qKindOf([g.id, g.groupId, g.name, g.label, g.displayName, g.windows?.['5h']?.id || g.fiveHour?.id, g.windows?.weekly?.id || g.weekly?.id].join(' ')) || (g.description && qKindOf(g.description, 1)) || 'other');
   const Q_KIND_LBL = { 'gemini-argon': 'Gemini (Argon)', claude: 'Claude / GPT', gemini: 'Gemini' };
-  const quotaRemaining = (b) => {
+  const quotaRemaining = (b, nowMs = Date.now()) => {
     if (!isObj(b) || b.available === false || b.disabled === true) return null;
-    if (b.expired === true) return 1;
+    const nowV = numOr(nowMs), now = fin(nowV) ? nowV : Date.now(), t = b.resetAt ?? b.resetTime, r0 = numOr(t);
+    const rMs = isN(r0) ? (r0 > 1e11 ? r0 : r0 * 1000) : isS(t) && t.trim() ? (/^\d+(?:\.\d+)?$/.test(t.trim()) ? (+t > 1e11 ? +t : +t * 1000) : Date.parse(t)) : isObj(t) && t.seconds != null ? Number(t.seconds) * 1000 : NaN;
+    if (b.expired === true || (fin(rMs) && rMs <= now)) return 1;
     const r = numOr(b.remaining ?? b.remainingFraction), n = isN(r) ? r : isS(r) && r.trim() ? Number(r) : NaN;
     return fin(n) ? mx(0, mn(1, n)) : null;
   };
@@ -360,7 +362,7 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
       if (!list.length) return null;
       if (sid) { const hit = list.find((g) => g.id === sid || g.name === sid); if (hit) return hit; }
       const byK = (k) => list.find((g) => quotaGroupKind(g) === k), ms = (isA(models) ? models.join(' ') : S(models || '')).toLowerCase();
-      return (/argon/.test(ms) ? byK('gemini-argon') || byK('gemini') : /claude|anthropic|sonnet|opus|haiku|gpt|openai|o1|o3|o4/.test(ms) ? byK('claude') : /gemini|carbon|hydrogen|pro|flash/.test(ms) ? byK('gemini') || byK('gemini-argon') : null) || list.find((g) => quotaWindows(g).length > 0) || list[0];
+      return (/argon/.test(ms) ? byK('gemini-argon') || byK('gemini') : /claude|anthropic|sonnet|opus|haiku|gpt|openai|o1|o3|o4/.test(ms) ? byK('claude') : /gemini|carbon|hydrogen|neon|orchestrator|pro|flash/.test(ms) ? byK('gemini') || byK('gemini-argon') : null) || list.find((g) => quotaWindows(g).length > 0) || list[0];
     },
     groupQuotaPace: (group, langOrZh, nowMs = Date.now()) => {
       const l = resolveLang(langOrZh), forecasts = quotaWindows(group).map(([wk, b]) => quotaForecast(b, wk, nowMs)).filter(Boolean), rank = { exhaust: 3, tight: 2, ok: 1, idle: 0 };

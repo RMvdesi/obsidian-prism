@@ -2531,3 +2531,77 @@ test('Task 4b: external capsule telemetryMetrics filtering, onOrderChange persis
   fbCtrl.sync({ telemetryCardOrder: 'cache,ttft,speed' });
   assert.equal(fbCtrl.getState().telemetryCardOrder, 'cache,ttft,speed');
 });
+
+test('pulse-vial-bridge updates pre-reset quota on expired resetAt and shares latest quotaUpdatedAt across conversations', async (t) => {
+  const cidA = 'aaaaaaaa-2222-4333-8444-555555555555';
+  const cidB = 'bbbbbbbb-2222-4333-8444-555555555555';
+  const { win, doc, getPulseHost } = createPulseMockEnv({ cascadeId: cidA });
+  const host = getPulseHost();
+  doc.documentElement.setAttribute('data-ag-cs-lang', 'en');
+  host.shadowRoot.getElementById('context-card').hidden = false;
+
+  const now = Date.now();
+  const futureReset = new Date(now + 4 * 86400_000).toISOString();
+  const pastReset = new Date(now - 5000).toISOString();
+
+  // Seed __agPrismMetricsLast for cidA with older pre-reset quota (48% + expired:false + past resetAt)
+  win.__agPrismMetricsLast = new Map([
+    [cidA, {
+      at: now,
+      inc: true,
+      sig: 'sig-a',
+      snap: {
+        connection: 'live',
+        quotaContext: 'acct-shared',
+        quotaUpdatedAt: new Date(now - 3600_000).toISOString(),
+        speed: { model: 'Gemini 4 Neon', context: { usedFraction: 0.3, sampledAt: now } },
+        groups: [{
+          id: 'gemini',
+          name: 'Gemini Models',
+          windows: {
+            '5h': { available: true, remaining: 0.9, expired: false, resetAt: futureReset },
+            weekly: { available: true, remaining: 0.48, expired: false, resetAt: pastReset },
+          },
+        }],
+      },
+    }],
+  ]);
+  win.__agPrismMetricsLast.quotaContext = 'acct-shared';
+
+  let nextSnap = win.__agPrismMetricsLast.get(cidA).snap;
+  win.agPulseHost = { getMetrics: async () => nextSnap };
+
+  const bridge = bridgeMod.mountPulseVialBridge({ win, doc, autoPoll: false, allowMultiple: true });
+  t.after(() => bridge.destroy());
+
+  await bridge.sync(1);
+  let rows = host.shadowRoot.querySelectorAll('.pv-qrow');
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].querySelector('.pv-qval').textContent, '100% · Resetting soon', 'Expired resetAt must clamp weekly quota to 100% even if cached expired:false and remaining:0.48');
+
+  // Switch to cidB and receive newer quotaUpdatedAt (94% weekly)
+  host.setAttribute('data-cascade-id', cidB);
+  nextSnap = {
+    connection: 'live',
+    quotaContext: 'acct-shared',
+    quotaUpdatedAt: new Date(now).toISOString(),
+    speed: { model: 'Gemini 4 Hydrogen', context: { usedFraction: 0.4, sampledAt: now + 100 } },
+    groups: [{
+      id: 'gemini',
+      name: 'Gemini Models',
+      windows: {
+        '5h': { available: true, remaining: 0.78, expired: false, resetAt: futureReset },
+        weekly: { available: true, remaining: 0.94, expired: false, resetAt: futureReset },
+      },
+    }],
+  };
+  await bridge.sync();
+  rows = host.shadowRoot.querySelectorAll('.pv-qrow');
+  assert.equal(rows[1].querySelector('.pv-qval').textContent.startsWith('94%'), true);
+
+  // Switch back to cidA hitting warm cache (bg=1) whose per-conv entry had old 48% -> must render newest 94%
+  host.setAttribute('data-cascade-id', cidA);
+  await bridge.sync(1);
+  rows = host.shadowRoot.querySelectorAll('.pv-qrow');
+  assert.equal(rows[1].querySelector('.pv-qval').textContent.startsWith('94%'), true, 'Cached older conversation must inherit latest account quotaUpdatedAt groups');
+});

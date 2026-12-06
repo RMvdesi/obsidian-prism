@@ -161,3 +161,111 @@ test('inline-fallback preserves Wave P3-D delta cache markers alongside quota cl
   assert.equal(/\.\s*innerHTML\s*=/.test(src), false, 'inline-fallback.js must keep 0 innerHTML writes');
   assert.equal(/:has\(/.test(src), false, 'inline-fallback.js must keep 0 :has() selectors');
 });
+
+test('usageCore.quotaRemaining & chooseQuotaGroup handle expired resetAt and Neon/Orchestrator models', () => {
+  const now = Date.parse('2026-12-06T02:00:00.000Z');
+  assert.equal(
+    usageCore.quotaRemaining({ available: true, remaining: 0.42, expired: false, resetAt: '2026-12-06T01:55:00.000Z' }, now),
+    1,
+    'Expired ISO resetAt must resolve remaining quota to 1 even when stale snapshot had expired:false'
+  );
+  assert.equal(
+    usageCore.quotaRemaining({ available: true, remaining: 0.42, expired: false, resetAt: now - 5000 }, now),
+    1,
+    'Expired epoch resetAt must resolve remaining quota to 1'
+  );
+  assert.equal(
+    usageCore.quotaRemaining({ available: true, remaining: 0.64, expired: false, resetAt: '2026-12-06T05:00:00.000Z' }, now),
+    0.64
+  );
+
+  const unifiedGroups = [CLAUDE_POOL, UNIFIED_GEMINI_POOL];
+  assert.equal(usageCore.chooseQuotaGroup(unifiedGroups, 'Gemini 4 Neon (High)')?.id, 'gemini');
+  assert.equal(usageCore.chooseQuotaGroup(unifiedGroups, 'Orchestrator (Neon)')?.id, 'gemini');
+  assert.equal(usageCore.chooseQuotaGroup(unifiedGroups, 'Orchestrator (Carbon)')?.id, 'gemini');
+  assert.equal(inlineMod.chooseQuotaGroupFallback(unifiedGroups, 'Orchestrator (Neon)')?.id, 'gemini');
+
+  const splitGroups = [CLAUDE_POOL, DEDICATED_ARGON_POOL, UNIFIED_GEMINI_POOL];
+  assert.equal(usageCore.chooseQuotaGroup(splitGroups, 'Orchestrator (Argon)')?.id, 'gemini-argon-wtu');
+  assert.equal(usageCore.chooseQuotaGroup(splitGroups, 'Orchestrator (Neon)')?.id, 'gemini');
+});
+
+test('MetricsStore.refreshQuota passes forceRefresh:true on live/expired fetches and reflects live expiration inside TTL', async (t) => {
+  const { MetricsStore } = await import('../vendor/pulse-dashboard/sidecars/panel/store.mjs');
+  const calls = [];
+  const realNow = Date.now;
+  let clock = Date.parse('2026-12-06T01:00:00.000Z');
+  Date.now = () => clock;
+  t.after(() => { Date.now = realNow; });
+
+  let phase = 'beforeReset';
+  const store = new MetricsStore({
+    async discover() { return { pid: 1 }; },
+    async call(method, body) {
+      if (method === 'GetUserStatus') return { userStatus: { email: 'quota-sync@example.test' } };
+      if (method === 'RetrieveUserQuotaSummary') {
+        calls.push(body || {});
+        if (phase === 'beforeReset') {
+          return {
+            response: {
+              groups: [{
+                displayName: 'Gemini Models',
+                buckets: [{
+                  bucketId: 'gemini-weekly',
+                  window: 'weekly',
+                  remainingFraction: 0.48,
+                  resetTime: '2026-12-06T01:00:30.000Z',
+                }],
+              }],
+            },
+          };
+        }
+        return {
+          response: {
+            groups: [{
+              displayName: 'Gemini Models',
+              buckets: [{
+                bucketId: 'gemini-weekly',
+                window: 'weekly',
+                remainingFraction: 1,
+                resetTime: '2026-12-13T01:00:30.000Z',
+              }],
+            }],
+          },
+        };
+      }
+      return {};
+    },
+  }, { background: null, transcripts: null });
+  t.after(() => store.dispose());
+
+  // 1) Initial fetch sends { forceRefresh: true }
+  await store.refreshQuota(false);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].forceRefresh, true);
+  assert.equal(store.quota[0].windows.weekly.remaining, 0.48);
+  assert.equal(store.quota[0].windows.weekly.expired, false);
+
+  // 2) Inside 60s TTL & before resetAt -> 0 extra RPCs
+  clock += 10_000;
+  await store.refreshQuota(false);
+  assert.equal(calls.length, 1);
+
+  // 3) Advance past resetAt (within 60s TTL!) -> bypasses TTL once because quotaAt < resetAt
+  phase = 'afterReset';
+  clock += 25_000; // 01:00:35Z > 01:00:30Z
+  await store.refreshQuota(false);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].forceRefresh, true);
+  assert.equal(store.quota[0].windows.weekly.remaining, 1);
+  assert.equal(store.quota[0].windows.weekly.expired, false);
+
+  // 4) Inside 60s TTL if upstream returns cached future/past resetAt, live expiry flips expired:true without hammering
+  store.quota[0].windows.weekly.resetAt = new Date(clock + 5000).toISOString();
+  store.quota[0].windows.weekly.remaining = 0.52;
+  store.quotaAt = clock + 6000; // already refreshed past reset
+  clock += 6000; // clock === resetAt while now - quotaAt === 0 < 60000
+  await store.refreshQuota(false);
+  assert.equal(calls.length, 2, 'Already-post-reset TTL still prevents hammering');
+  assert.equal(store.quota[0].windows.weekly.expired, true, 'Live TTL check must mark elapsed resetAt as expired');
+});
