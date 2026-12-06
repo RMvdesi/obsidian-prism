@@ -2611,3 +2611,15 @@ test('pulse-vial-bridge updates pre-reset quota on expired resetAt and shares la
   rows = host.shadowRoot.querySelectorAll('.pv-qrow');
   assert.equal(rows[1].querySelector('.pv-qval').textContent.startsWith('94%'), true, 'Cached older conversation must inherit latest account quotaUpdatedAt groups');
 });
+
+test('telemetry-popover-layout KPI strip uses flex sizing so wider cache metrics do not clip', () => {
+  const layoutSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'pulse-dashboard', 'telemetry-popover-layout.js'), 'utf8');
+  const kpisRule = layoutSrc.match(/\.pvl-kpis\{[^}]+\}/);
+  const kpiRule = layoutSrc.match(/\}\.pvl-kpi\{[^}]+\}/);
+  assert.ok(kpisRule, 'telemetry-popover-layout.js must define .pvl-kpis rule');
+  assert.ok(kpiRule, 'telemetry-popover-layout.js must define .pvl-kpi rule');
+  assert.ok(kpisRule[0].includes('display:flex'), '.pvl-kpis must use display:flex instead of equal-width grid columns');
+  assert.equal(kpisRule[0].includes('grid-template-columns'), false, '.pvl-kpis must not force equal-width grid-template-columns');
+  assert.ok(kpiRule[0].includes('flex:1 1 auto'), '.pvl-kpi must flex proportionally with flex:1 1 auto');
+  assert.ok(kpiRule[0].includes('min-width:0'), '.pvl-kpi must keep min-width:0 for narrow viewport shrinking');
+});
