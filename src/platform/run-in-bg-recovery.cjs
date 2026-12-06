@@ -9,6 +9,16 @@ const PENDING_RESTORE_MARKER_NAME = '.pending-restore-run-in-bg.json';
 const MAX_MARKER_BYTES = 64 * 1024;
 const MAX_APP_STORAGE_BYTES = 8 * 1024 * 1024;
 
+function isDarwinSystemRootSymlinkSync(cur) {
+  if (process.platform !== 'darwin') return false;
+  if (cur !== '/var' && cur !== '/tmp' && cur !== '/etc') return false;
+  try {
+    return fs.realpathSync(cur) === `/private${cur}`;
+  } catch {
+    return false;
+  }
+}
+
 function hasSymlinkInChainSync(targetPath) {
   const resolved = path.resolve(String(targetPath || ''));
   const root = path.parse(resolved).root;
@@ -19,7 +29,10 @@ function hasSymlinkInChainSync(targetPath) {
     cur = path.join(cur, part);
     try {
       const st = fs.lstatSync(cur);
-      if (st.isSymbolicLink()) return true;
+      if (st.isSymbolicLink()) {
+        if (isDarwinSystemRootSymlinkSync(cur)) continue;
+        return true;
+      }
     } catch (err) {
       if (err && err.code === 'ENOENT') break;
       return true;

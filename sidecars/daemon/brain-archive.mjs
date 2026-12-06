@@ -205,6 +205,16 @@ export async function scanBrainStorageAsync(brainDir, { concurrency = 8, budgetM
   return result;
 }
 
+function isDarwinSystemRootSymlinkSync(cur) {
+  if (process.platform !== 'darwin') return false;
+  if (cur !== '/var' && cur !== '/tmp' && cur !== '/etc') return false;
+  try {
+    return fs.realpathSync(cur) === `/private${cur}`;
+  } catch {
+    return false;
+  }
+}
+
 function assertChainNoSymlinkSync(targetPath, label = 'path') {
   const resolved = path.resolve(targetPath);
   const parsed = path.parse(resolved);
@@ -215,6 +225,7 @@ function assertChainNoSymlinkSync(targetPath, label = 'path') {
     try {
       const st = fs.lstatSync(cur);
       if (st.isSymbolicLink()) {
+        if (isDarwinSystemRootSymlinkSync(cur)) continue;
         throw new Error(`Refusing symlink in ${label}: ${cur}`);
       }
     } catch (err) {

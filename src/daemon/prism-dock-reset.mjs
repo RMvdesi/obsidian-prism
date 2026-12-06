@@ -162,12 +162,23 @@ export async function handleSnapshotAndResetAction(action, payload, env, hooks =
         process.env.NODE_ENV === 'test' ||
         (Array.isArray(process.execArgv) && process.execArgv.some((a) => a === '--test' || a.startsWith('--test-')))
       );
+      const isDarwinSystemRootSymlink = (cur) => {
+        if (process.platform !== 'darwin') return false;
+        if (cur !== '/var' && cur !== '/tmp' && cur !== '/etc') return false;
+        try {
+          return fs.realpathSync(cur) === `/private${cur}`;
+        } catch {
+          return false;
+        }
+      };
       const assertNoAncestorSymlink = (targetDir) => {
         const resolved = path.resolve(targetDir);
         const root = path.parse(resolved).root;
         let cur = resolved;
         while (cur && cur !== root) {
-          assertNotSymlinkSync(cur, 'export ancestor directory');
+          if (!isDarwinSystemRootSymlink(cur)) {
+            assertNotSymlinkSync(cur, 'export ancestor directory');
+          }
           const parent = path.dirname(cur);
           if (parent === cur) break;
           cur = parent;
