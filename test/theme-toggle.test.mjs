@@ -520,6 +520,15 @@ test('titlebar theme-toggle and prism-dock trigger buttons declare app-region no
   const dockTokensCss = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tokens.css'), 'utf8');
   const dockHostRule = dockTokensCss.match(/:host\s*\{[^}]+\}/);
   assert.ok(dockHostRule, 'dock-tokens.css must define :host rule');
-  assert.ok(dockHostRule[0].includes('-webkit-app-region: no-drag'), 'dock :host must declare -webkit-app-region: no-drag');
-  assert.ok(dockHostRule[0].includes('app-region: no-drag'), 'dock :host must declare app-region: no-drag');
+  assert.equal(/app-region\s*:\s*no-drag/i.test(dockHostRule[0]), false, 'dock :host spans fixed inset:0 in overlay mode and must NOT declare app-region: no-drag (otherwise it blocks titlebar window dragging)');
+
+  const dockLayoutCss = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-layout.css'), 'utf8');
+  const overlayHostRule = dockLayoutCss.match(/:host\(\[data-dock-layout="overlay"\]\)\s*\{[^}]+\}/);
+  assert.ok(overlayHostRule, 'dock-layout.css must define overlay :host rule');
+  assert.equal(/app-region\s*:\s*no-drag/i.test(overlayHostRule[0]), false, 'overlay :host must NOT declare app-region: no-drag');
+
+  const dockShellRule = dockLayoutCss.match(/\.prism-dock\s*\{[^}]+\}/);
+  assert.ok(dockShellRule, 'dock-layout.css must define .prism-dock rule');
+  assert.ok(dockShellRule[0].includes('-webkit-app-region: no-drag'), '.prism-dock must declare -webkit-app-region: no-drag');
+  assert.ok(dockShellRule[0].includes('app-region: no-drag'), '.prism-dock must declare app-region: no-drag');
 });

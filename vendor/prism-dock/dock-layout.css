@@ -60,6 +60,8 @@
   box-shadow: var(--dock-shadow);
   overflow: hidden;
   pointer-events: auto;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
   transform: translate3d(0, 0, 0);
   opacity: 1;
   transition:
