@@ -175,7 +175,8 @@ export async function fetchBackendTrajectorySummaries(tel, client, usageCore, fo
     return { list: [], byId: new Map(), rawMap: {}, deferred: true };
   }
   try {
-    const raw = await client.call('GetAllCascadeTrajectories', {});
+    const listBody = client?.server?.mode === 'renderer-proxy' ? { maxEntries: 4096 } : {};
+    const raw = await client.call('GetAllCascadeTrajectories', listBody);
     const mapOrList = raw?.trajectorySummaries || {};
     const entries = Array.isArray(mapOrList)
       ? mapOrList.map((sum) => [sum?.cascadeId || sum?.id || '', sum])
@@ -276,6 +277,7 @@ export async function fetchBackendTrajectorySummaries(tel, client, usageCore, fo
       byId.set(id.toLowerCase(), item);
     }
 
+    let prefetchedLocalRes = null;
     if (scopeKey === 'local') {
       const inferredScope = resolveUsageScopeKey({
         explicitScopeKey: raw?._scopeHint || entry?.detectedScopeKey || '',
@@ -297,6 +299,21 @@ export async function fetchBackendTrajectorySummaries(tel, client, usageCore, fo
         );
         if (hasExplicitLocalHint || hasLocalFileWs) {
           entry._usageScopeVerified = true;
+        } else if (client?.server?.mode === 'renderer-proxy' && list.length > 0 && entry._usageScopeVerified !== true) {
+          // Workspace-less ("Outside of Project") local windows have no file:// URIs and strip data-ag-prism-scope;
+          // prove locality by matching at least one returned 128-bit conversation UUID against local disk IDs.
+          try {
+            const candidateLocalRes = await tel.discoverLocalAppConversations();
+            const localIds = new Set();
+            for (const le of candidateLocalRes?.conversations || []) {
+              const lid = String(le?.id || '').toLowerCase();
+              if (GUID_RE.test(lid)) localIds.add(lid);
+            }
+            if (localIds.size > 0 && list.some((it) => localIds.has(String(it.id || '').toLowerCase()))) {
+              entry._usageScopeVerified = true;
+              prefetchedLocalRes = candidateLocalRes;
+            }
+          } catch {}
         }
       }
     } else if (entry && typeof entry === 'object') {
@@ -309,7 +326,7 @@ export async function fetchBackendTrajectorySummaries(tel, client, usageCore, fo
       if (allowLocalDiskScan) {
         try {
           const diskCache = getUsageDiskCacheScope(tel, scopeKey, false);
-          const localRes = await tel.discoverLocalAppConversations();
+          const localRes = prefetchedLocalRes || (await tel.discoverLocalAppConversations());
           const coldCandidates = [];
           for (const localEntry of localRes?.conversations || []) {
             const lid = String(localEntry?.id || '').toLowerCase();
@@ -380,7 +397,9 @@ export async function fetchBackendTrajectorySummaries(tel, client, usageCore, fo
               coldCandidates.push({ lid, mtimeSec, dbSize, knownSub });
             }
           }
-          coldCandidates.sort((a, b) => (b.mtimeSec || 0) - (a.mtimeSec || 0));
+          coldCandidates.sort(
+            (a, b) => Number(Boolean(a.knownSub)) - Number(Boolean(b.knownSub)) || (b.mtimeSec || 0) - (a.mtimeSec || 0)
+          );
           for (let i = 0; i < coldCandidates.length; i += 1) {
             const { lid, mtimeSec, dbSize, knownSub } = coldCandidates[i];
             const isDormant = i >= LOCAL_COLD_WAKEUP_CAP;
