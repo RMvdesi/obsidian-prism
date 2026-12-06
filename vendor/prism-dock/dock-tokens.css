@@ -4,8 +4,6 @@
 
 :host {
   display: block;
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
   color-scheme: dark;
   font-family: var(--font-sans);
   font-size: var(--ag-dock-font-size, var(--ag-ui-font-size, 13px));

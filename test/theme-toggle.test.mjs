@@ -520,6 +520,26 @@ test('titlebar theme-toggle and prism-dock trigger buttons declare app-region no
   const dockTokensCss = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tokens.css'), 'utf8');
   const dockHostRule = dockTokensCss.match(/:host\s*\{[^}]+\}/);
   assert.ok(dockHostRule, 'dock-tokens.css must define :host rule');
-  assert.ok(dockHostRule[0].includes('-webkit-app-region: no-drag'), 'dock :host must declare -webkit-app-region: no-drag');
-  assert.ok(dockHostRule[0].includes('app-region: no-drag'), 'dock :host must declare app-region: no-drag');
+  assert.ok(!/app-region\s*:/i.test(dockHostRule[0]), 'dock :host must not declare app-region because overlay :host spans inset:0 and blocks titlebar dragging');
+
+  const dockLayoutCss = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-layout.css'), 'utf8');
+  const dockShellRule = dockLayoutCss.match(/\.prism-dock\s*\{[^}]+\}/);
+  assert.ok(dockShellRule, 'dock-layout.css must define .prism-dock rule');
+  assert.ok(dockShellRule[0].includes('-webkit-app-region: no-drag'), '.prism-dock must declare -webkit-app-region: no-drag');
+  assert.ok(dockShellRule[0].includes('app-region: no-drag'), '.prism-dock must declare app-region: no-drag');
+
+  const dockScrimRule = dockLayoutCss.match(/\.dock-backdrop-scrim\s*\{[^}]+\}/);
+  assert.ok(dockScrimRule, 'dock-layout.css must define .dock-backdrop-scrim rule');
+  assert.ok(!/app-region\s*:/i.test(dockScrimRule[0]), '.dock-backdrop-scrim must not declare app-region');
+
+  const dockModalRule = dockLayoutCss.match(/\.dock-modal-layer\s*\{[^}]+\}/);
+  assert.ok(dockModalRule, 'dock-layout.css must define .dock-modal-layer rule');
+  assert.ok(dockModalRule[0].includes('-webkit-app-region: no-drag'), '.dock-modal-layer must declare -webkit-app-region: no-drag');
+  assert.ok(dockModalRule[0].includes('app-region: no-drag'), '.dock-modal-layer must declare app-region: no-drag');
+
+  const dockComponentsCss = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-components.css'), 'utf8');
+  const dockToastRule = dockComponentsCss.match(/\.dock-toast\s*\{[^}]+\}/);
+  assert.ok(dockToastRule, 'dock-components.css must define .dock-toast rule');
+  assert.ok(dockToastRule[0].includes('-webkit-app-region: no-drag'), '.dock-toast must declare -webkit-app-region: no-drag');
+  assert.ok(dockToastRule[0].includes('app-region: no-drag'), '.dock-toast must declare app-region: no-drag');
 });

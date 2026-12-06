@@ -398,6 +398,7 @@
   padding: 9px 10px 9px 14px; border-radius: 12px; background: var(--dock-solid); color: var(--ink-primary);
   font-size: 12px; line-height: 1.45; box-shadow: 0 12px 32px oklch(0.04 0.01 260 / 0.5);
   display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 8px; max-width: min(440px, 92vw); pointer-events: auto;
+  -webkit-app-region: no-drag; app-region: no-drag;
   border: 1px solid var(--hairline-strong);
 }
 .dock-toast-msg { flex: 1 1 auto; min-width: 0; }

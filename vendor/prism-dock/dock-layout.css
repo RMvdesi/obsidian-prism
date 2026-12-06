@@ -60,6 +60,8 @@
   box-shadow: var(--dock-shadow);
   overflow: hidden;
   pointer-events: auto;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
   transform: translate3d(0, 0, 0);
   opacity: 1;
   transition:
@@ -465,7 +467,7 @@
 .dock-subtab-btn:hover { color: var(--ink-primary); }
 .dock-subtab-btn.is-active { background: var(--seg-active-bg); color: var(--seg-active-ink); box-shadow: var(--seg-active-shadow); }
 .dock-slot { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.dock-modal-layer { position: fixed; inset: 0; z-index: 10040; pointer-events: none; }
+.dock-modal-layer { position: fixed; inset: 0; z-index: 10040; pointer-events: none; -webkit-app-region: no-drag; app-region: no-drag; }
 .dock-modal-layer[hidden] { display: none; }
 .dock-toast-layer {
   position: fixed; left: 50%; bottom: 20px; transform: translate3d(-50%, 0, 0); z-index: 10050;
