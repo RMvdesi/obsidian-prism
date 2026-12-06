@@ -1101,9 +1101,10 @@ const execWithLs = async (activeLs, retry = false) => {
     const maxEntries = Number.isInteger(params.maxEntries) && params.maxEntries >= 1 && params.maxEntries <= 4096 ? params.maxEntries : 1024;
     const visibleMainIds = collectVisibleMainIds();
     const discoveredSubagentIds = collectVisibleSubagentIds(visibleMainIds);
+    const addStrs = (src, dst, ks) => { for (const k of ks) if (typeof src[k] === 'string' && src[k]) dst[k] = src[k]; return dst; };
     const projectSummaryEntry = (v) => {
       const tm = v.trajectoryMetadata && typeof v.trajectoryMetadata === 'object' ? v.trajectoryMetadata : null;
-      return {
+      return addStrs(v, {
         summary: typeof v.summary === 'string' && v.summary ? v.summary : undefined,
         stepCount: numVal(v.stepCount !== undefined ? v.stepCount : v.numTotalSteps),
         lastModifiedTime: ts(v.lastModifiedTime),
@@ -1112,34 +1113,30 @@ const execWithLs = async (activeLs, retry = false) => {
         workspaces: Array.isArray(v.workspaces) ? v.workspaces.slice(0, 4).map((w) => ({ workspaceFolderAbsoluteUri: w && w.workspaceFolderAbsoluteUri })) : undefined,
         ...(v.subagent === true ? { subagent: true } : {}),
         ...(v.isSubagent === true ? { isSubagent: true } : {}),
-        ...(typeof v.parentConversationId === 'string' && v.parentConversationId ? { parentConversationId: v.parentConversationId } : {}),
-        ...(typeof v.parentId === 'string' && v.parentId ? { parentId: v.parentId } : {}),
-        ...(typeof v.parentCascadeId === 'string' && v.parentCascadeId ? { parentCascadeId: v.parentCascadeId } : {}),
-        ...(typeof v.rootConversationId === 'string' && v.rootConversationId ? { rootConversationId: v.rootConversationId } : {}),
-        ...(typeof v.swarmId === 'string' && v.swarmId ? { swarmId: v.swarmId } : {}),
-        ...(typeof v.subagentName === 'string' && v.subagentName ? { subagentName: v.subagentName } : {}),
-        trajectoryMetadata: tm ? {
+        trajectoryMetadata: tm ? addStrs(tm, {
           parentConversationId: tm.parentConversationId,
           parentCascadeId: tm.parentCascadeId,
           rootConversationId: tm.rootConversationId,
           nestingDepth: numVal(tm.nestingDepth),
           ...(tm.isSubagent === true ? { isSubagent: true } : {}),
-          ...(typeof tm.subagentName === 'string' && tm.subagentName ? { subagentName: tm.subagentName } : {}),
-          ...(typeof tm.swarmId === 'string' && tm.swarmId ? { swarmId: tm.swarmId } : {}),
-        } : undefined,
-      };
+        }, ['subagentName', 'swarmId']) : undefined,
+      }, ['parentConversationId', 'parentId', 'parentCascadeId', 'rootConversationId', 'swarmId', 'subagentName']);
+    };
+    const isSubSum = (v, k) => {
+      if (!v || typeof v !== 'object') return 0;
+      const lo = k.toLowerCase(), tm = v.trajectoryMetadata;
+      const pid = String(v.parentConversationId || tm?.parentConversationId || v.parentId || v.parentCascadeId || tm?.parentCascadeId || '').trim().toLowerCase();
+      const rid = String(v.rootConversationId || tm?.rootConversationId || '').trim().toLowerCase();
+      const sp = (pid && pid === lo) || (!pid && rid && rid === lo);
+      return ((pid && pid !== lo) || (rid && rid !== lo) || Number(tm?.nestingDepth || 0) > 0 || (!sp && v.subagent === true) || v.isSubagent === true || tm?.isSubagent === true || v.subagentName || tm?.subagentName || v.swarmId || tm?.swarmId) ? 1 : 0;
     };
     const projectSummariesMap = (sums) => {
       const out = Object.create(null);
       const keys = Object.keys(sums)
         .filter((k) => guidRe.test(k) && sums[k] && typeof sums[k] === 'object')
-        .sort((a, b) => tsSec(sums[b] && sums[b].lastModifiedTime) - tsSec(sums[a] && sums[a].lastModifiedTime))
+        .sort((a, b) => isSubSum(sums[a], a) - isSubSum(sums[b], b) || tsSec(sums[b].lastModifiedTime) - tsSec(sums[a].lastModifiedTime))
         .slice(0, maxEntries);
-      for (let i = 0; i < keys.length; i += 1) {
-        const k = keys[i];
-        const v = sums[k];
-        out[k.toLowerCase()] = projectSummaryEntry(v);
-      }
+      for (const k of keys) out[k.toLowerCase()] = projectSummaryEntry(sums[k]);
       return out;
     };
     const withExtra = (payload) => ({
@@ -1150,18 +1147,13 @@ const execWithLs = async (activeLs, retry = false) => {
     });
     if (typeof activeLs.getAllCascadeTrajectories === 'function') {
       const r = await activeLs.getAllCascadeTrajectories({ excludeSubtrajectories: Boolean(params.excludeSubtrajectories || isRemoteWin) });
-      const out = projectSummariesMap((r && r.trajectorySummaries) || {});
-      return { ok: true, data: withExtra({ trajectorySummaries: out }) };
+      return { ok: true, data: withExtra({ trajectorySummaries: projectSummariesMap((r && r.trajectorySummaries) || {}) }) };
     }
     const reduxSums = findReduxSummaries();
     if (reduxSums && typeof reduxSums === 'object' && Object.keys(reduxSums).length > 0) {
-      const merged = Object.create(null);
-      const sortSecs = Object.create(null);
-      const rKeys = Object.keys(reduxSums);
-      for (let i = 0; i < rKeys.length; i += 1) {
-        const rk = rKeys[i];
-        if (!guidRe.test(rk)) continue;
-        const v = reduxSums[rk];
+      const merged = Object.create(null), sortSecs = Object.create(null);
+      for (const rk of Object.keys(reduxSums)) {
+        const v = guidRe.test(rk) ? reduxSums[rk] : null;
         if (!v || typeof v !== 'object') continue;
         const key = rk.toLowerCase();
         merged[key] = projectSummaryEntry(v);
@@ -1170,42 +1162,28 @@ const execWithLs = async (activeLs, retry = false) => {
       if (typeof activeLs.searchConversations === 'function') {
         try {
           const sr = await activeLs.searchConversations({ query: '' });
-          const sList = Array.isArray(sr && sr.results) ? sr.results : [];
-          for (let i = 0; i < sList.length; i += 1) {
-            const it = sList[i];
-            const rawCid = it && typeof it.cascadeId === 'string' ? it.cascadeId.trim() : '';
+          for (const it of Array.isArray(sr?.results) ? sr.results : []) {
+            const rawCid = typeof it?.cascadeId === 'string' ? it.cascadeId.trim() : '';
             if (!rawCid || !guidRe.test(rawCid)) continue;
-            const cid = rawCid.toLowerCase();
-            const sSec = tsSec(it.lastModifiedTime);
+            const cid = rawCid.toLowerCase(), sSec = tsSec(it.lastModifiedTime);
             const title = typeof it.title === 'string' && it.title.trim() ? it.title.trim() : undefined;
             const ws = typeof it.workspaceName === 'string' ? it.workspaceName.trim() : '';
             if (merged[cid]) {
               if (!merged[cid].summary && title) merged[cid].summary = title;
-              if ((!merged[cid].workspaces || !merged[cid].workspaces.length) && ws) {
-                merged[cid].workspaces = [{ workspaceFolderAbsoluteUri: ws }];
-              }
-              if (sSec > (sortSecs[cid] || 0)) {
-                merged[cid].lastModifiedTime = ts(it.lastModifiedTime);
-                sortSecs[cid] = sSec;
-              }
+              if (!merged[cid].workspaces?.length && ws) merged[cid].workspaces = [{ workspaceFolderAbsoluteUri: ws }];
+              if (sSec > (sortSecs[cid] || 0)) { merged[cid].lastModifiedTime = ts(it.lastModifiedTime); sortSecs[cid] = sSec; }
             } else {
-              merged[cid] = {
-                summary: title,
-                lastModifiedTime: ts(it.lastModifiedTime),
-                ...(ws ? { workspaces: [{ workspaceFolderAbsoluteUri: ws }] } : {}),
-              };
+              merged[cid] = { summary: title, lastModifiedTime: ts(it.lastModifiedTime), ...(ws ? { workspaces: [{ workspaceFolderAbsoluteUri: ws }] } : {}) };
               sortSecs[cid] = sSec;
             }
           }
         } catch {}
       }
       const topKeys = Object.keys(merged)
-        .sort((a, b) => (sortSecs[b] || 0) - (sortSecs[a] || 0))
+        .sort((a, b) => isSubSum(merged[a], a) - isSubSum(merged[b], b) || (sortSecs[b] || 0) - (sortSecs[a] || 0))
         .slice(0, maxEntries);
       const out = Object.create(null);
-      for (let i = 0; i < topKeys.length; i += 1) {
-        out[topKeys[i]] = merged[topKeys[i]];
-      }
+      for (const k of topKeys) out[k] = merged[k];
       return { ok: true, data: withExtra({ trajectorySummaries: out }) };
     }
     if (typeof activeLs.searchConversations === 'function') {
