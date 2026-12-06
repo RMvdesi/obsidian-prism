@@ -938,6 +938,7 @@ test('Teardown expressions clean all Track 6C DOM nodes/globals and Ch2/Ch3 buil
 
   const trackedGlobals = [
     '__agPrismI18nTr',
+    '__agPrismI18nVi',
     '__agPrismHomeStorage',
     '__agCsUsageCore',
     '__agCsPulseCardLayout',
