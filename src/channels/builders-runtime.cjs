@@ -74,18 +74,21 @@ function createRuntimeChannelBuilders({ rootDir, readConfig, bundleCache }) {
     const cpRel = 'crystal-prism-core.js';
     const ocpRel = 'src/runtime/orch-crystal-panel.js';
     const eiRel = 'vendor/effort-slider/effort-i18n.js';
+    const epRel = 'vendor/effort-slider/executor-picker.js';
     const upRel = 'vendor/effort-slider/upstream-client.js';
     const coRel = 'vendor/effort-slider/slider-coexist.js';
     const cpPath = path.join(rootDir, cpRel);
     const ocpPath = path.join(rootDir, 'src', 'runtime', 'orch-crystal-panel.js');
     const eiPath = path.join(rootDir, 'vendor', 'effort-slider', 'effort-i18n.js');
+    const epPath = path.join(rootDir, 'vendor', 'effort-slider', 'executor-picker.js');
     const upPath = path.join(rootDir, 'vendor', 'effort-slider', 'upstream-client.js');
     const coPath = path.join(rootDir, 'vendor', 'effort-slider', 'slider-coexist.js');
     if (!fs.existsSync(cpPath) || !fs.existsSync(ocpPath) || !fs.existsSync(upPath) || !fs.existsSync(coPath)) {
       return { sig: '', minRuntime: '', codeHash: '' };
     }
     const hasEi = fs.existsSync(eiPath);
-    const sig = `${getFileSig(cpPath)}|${getFileSig(ocpPath)}|${hasEi ? getFileSig(eiPath) : 'noei'}|${getFileSig(upPath)}|${getFileSig(coPath)}`;
+    const hasEp = fs.existsSync(epPath);
+    const sig = `${getFileSig(cpPath)}|${getFileSig(ocpPath)}|${hasEi ? getFileSig(eiPath) : 'noei'}|${hasEp ? getFileSig(epPath) : 'noep'}|${getFileSig(upPath)}|${getFileSig(coPath)}`;
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('effortSlider');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
@@ -93,6 +96,7 @@ function createRuntimeChannelBuilders({ rootDir, readConfig, bundleCache }) {
     }
     const fileEntries = [{ rel: cpRel, fullPath: cpPath }, { rel: ocpRel, fullPath: ocpPath }];
     if (hasEi) fileEntries.push({ rel: eiRel, fullPath: eiPath });
+    if (hasEp) fileEntries.push({ rel: epRel, fullPath: epPath });
     fileEntries.push({ rel: upRel, fullPath: upPath }, { rel: coRel, fullPath: coPath });
     return bundleCache.resolveChannelAssetsWithDiskCache({
       channelName: 'effortSlider',
@@ -104,12 +108,14 @@ function createRuntimeChannelBuilders({ rootDir, readConfig, bundleCache }) {
         const cpMin = minifySingleSource(cpPre, { allowMemberProps: false });
         const ocpMin = minifySingleSource(fs.readFileSync(ocpPath, 'utf8'));
         const eiMin = hasEi ? minifySingleSource(fs.readFileSync(eiPath, 'utf8'), { allowMemberProps: false }) : '';
+        const epMin = hasEp ? minifySingleSource(fs.readFileSync(epPath, 'utf8'), { allowMemberProps: false }) : '';
         const upPre = stripUnusedUpstreamMenuObserver(fs.readFileSync(upPath, 'utf8'));
         const upMin = minifySingleSource(upPre, { allowMemberProps: false });
         const coMin = minifySingleSource(fs.readFileSync(coPath, 'utf8'), { allowMemberProps: false });
         const minRuntime =
           `${cpMin};\n${ocpMin};\n` +
           (eiMin ? `${eiMin};\n` : '') +
+          (epMin ? `${epMin};\n` : '') +
           'globalThis.__agCodexEffortSliderDisableAutoBoot=!0;if(typeof window!=="undefined")window.__agCodexEffortSliderDisableAutoBoot=!0;\n' +
           `${upMin};\n${coMin}`;
         const codeHash = computeHash(minRuntime);
@@ -152,9 +158,11 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
         }
       } catch {}
       try { document.querySelector?.('#ag-codex-effort-slider-styles[data-ag-prism-slider="1"]')?.remove?.(); } catch {}
+      try { document.getElementById?.('ag-orch-executor-styles')?.remove?.(); } catch {}
+      try { document.querySelectorAll?.('.ces-ag-exec-wrap,.ces-ag-exec-flyout')?.forEach?.((n) => n.remove()); } catch {}
       try { document.getElementById?.('ag-prism-effort-slider-hide')?.remove?.(); } catch {}
       try { document.documentElement?.removeAttribute?.('data-ces-slider-ready'); } catch {}
-      for (const k of ['__agCrystalPrismCore','__agOrchCrystalPanel','__agEffortSliderI18n','__agPrismEffortSlider','AntigravityCodexEffortSlider','__agCodexEffortSliderDisableAutoBoot']) {
+      for (const k of ['__agCrystalPrismCore','__agOrchCrystalPanel','__agEffortSliderI18n','__agOrchExecutorPicker','__agPrismEffortSlider','AntigravityCodexEffortSlider','__agCodexEffortSliderDisableAutoBoot']) {
         try { delete window[k]; } catch {}
         try { delete globalThis[k]; } catch {}
       }

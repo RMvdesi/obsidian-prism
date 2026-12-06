@@ -12,6 +12,7 @@
     'motionLbl', 'fastLbl', 'fastHint', 'quickLbl', 'quickHint', 'fullLbl', 'fullHint',
     'ticksLbl', 'hiLbl', 'hiHint', 'dimLbl', 'dimHint', 'hidLbl', 'hidHint',
     'copyBtn', 'copiedBtn', 'resetBtn', 'closeBtn',
+    'execLbl', 'execDefault', 'effLow', 'effMedium', 'effHigh', 'effXhigh', 'effMax', 'effMinimal', 'effOff',
   ];
 
   function pack(vals) {
@@ -31,6 +32,7 @@
       '与未到达同色', '所有刻度点保持柔和半透明',
       '隐藏', '不显示任何刻度点',
       '复制诊断', '已复制', '恢复默认', '关闭',
+      '执行器', '默认（自动）', '低', '中', '高', '超高', '最高', '极低', '关闭',
     ]),
     'zh-TW': pack([
       '動畫效果',
@@ -42,6 +44,7 @@
       '與未到達同色', '所有刻度點保持柔和半透明',
       '隱藏', '不顯示任何刻度點',
       '複製診斷', '已複製', '恢復預設', '關閉',
+      '執行器', '預設（自動）', '低', '中', '高', '超高', '最高', '極低', '關閉',
     ]),
     en: pack([
       'Animation',
@@ -53,6 +56,7 @@
       'Muted', 'Keep all ticks softly muted',
       'Hidden', 'Hide all tick marks',
       'Copy Debug', 'Copied', 'Reset', 'Close',
+      'Executor', 'Default (Auto)', 'Low', 'Medium', 'High', 'Extra High', 'Max', 'Minimal', 'Off',
     ]),
     ja: pack([
       'アニメーション',
@@ -64,6 +68,7 @@
       '控えめ', 'すべての目盛りを半透明で統一',
       '非表示', '目盛りを表示しない',
       '診断コピー', 'コピー済', 'リセット', '閉じる',
+      'エグゼキュータ', 'デフォルト（自動）', '低', '中', '高', '超高', '最大', '極低', 'オフ',
     ]),
     ko: pack([
       '애니메이션',
@@ -75,6 +80,7 @@
       '은은하게', '모든 눈금을 부드럽게 유지',
       '숨김', '모든 눈금 숨기기',
       '진단 복사', '복사됨', '초기화', '닫기',
+      '실행기', '기본값 (자동)', '낮음', '보통', '높음', '매우 높음', '최대', '최소', '끄기',
     ]),
     es: pack([
       'Animación',
@@ -86,6 +92,7 @@
       'Suaves', 'Mantener todas las marcas atenuadas',
       'Ocultas', 'Ocultar todas las marcas',
       'Copiar dep.', 'Copiado', 'Restablecer', 'Cerrar',
+      'Ejecutor', 'Predeterminado (Auto)', 'Bajo', 'Medio', 'Alto', 'Muy alto', 'Máx.', 'Mínimo', 'Desact.',
     ]),
     fr: pack([
       'Animation',
@@ -97,6 +104,7 @@
       'Discrets', 'Garder tous les repères discrets',
       'Masqués', 'Masquer tous les repères',
       'Copier diag.', 'Copié', 'Réinitialiser', 'Fermer',
+      'Exécuteur', 'Par défaut (Auto)', 'Faible', 'Moyen', 'Élevé', 'Très élevé', 'Max', 'Minimal', 'Désact.',
     ]),
     de: pack([
       'Animation',
@@ -108,6 +116,7 @@
       'Dezent', 'Alle Punkte einheitlich dezent',
       'Ausblenden', 'Alle Skalenpunkte ausblenden',
       'Diagnose', 'Kopiert', 'Zurücksetzen', 'Schließen',
+      'Ausführer', 'Standard (Auto)', 'Niedrig', 'Mittel', 'Hoch', 'Sehr hoch', 'Max', 'Minimal', 'Aus',
     ]),
     tr: pack([
       'Animasyon',
@@ -119,6 +128,7 @@
       'Soluk', 'Tüm noktaları yumuşak tonda tut',
       'Gizli', 'Tüm kademe noktalarını gizle',
       'Tanı Kopyala', 'Kopyalandı', 'Sıfırla', 'Kapat',
+      'Yürütücü', 'Varsayılan (Oto)', 'Düşük', 'Orta', 'Yüksek', 'Çok Yüksek', 'Maks', 'En az', 'Kapalı',
     ]),
   });
 
