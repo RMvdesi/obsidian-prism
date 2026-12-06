@@ -1835,6 +1835,10 @@ if (ht === T_TH || qs(el, S_TKT)) df.tk = true;
 if (ht === T_CF || qs(el, S_CFH)) df.cf = true;
 }
 }
+if (ia && (tg === 'SVG' || hc) && !isHostButtonCandidate(el) && !ha(el, 'data-ag-owned')) {
+const injBtn = cl(el, `[${A_IC}]`);
+if (injBtn && (tg === 'SVG' || !!qs(el, 'svg'))) { df.b = true; dirtyAddedRoots.add(injBtn); }
+}
 if (!ipd && !inSbR) {
 const hb = ia && (tb || isHostButtonCandidate(el) || q(HOST_BTN_QUERY));
 if (hb || tb) df.b = true;
