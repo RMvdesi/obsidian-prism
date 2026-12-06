@@ -130,6 +130,7 @@ function moduleEnabled(id, cfg) {
   }
   if (normHiddenTabs(cfg.hiddenDockTabs).split(',').includes(id)) return false;
   if (id === 'ai' && cfg.features?.ai === false) return false;
+  if (id === 'mascot' && cfg.features?.mascot === false) return false;
   return id !== 'wallpaper' || cfg.features?.wallpaper !== false;
 }
 
@@ -266,6 +267,7 @@ function rememberUndo(root, id, cfg, mem, writes, extraPatch = null) {
   const keys = emb ? [emb.configKey, ...Object.keys(emb.extraOffDefaults || {})] : id === 'ai' ? ['thoughtTranslate'] : id === 'mascot' ? ['mascot'] : [];
   for (const k of keys) prevConfigPatch[k] = cfg[k];
   if (id === 'wallpaper') prevConfigPatch.featuresWallpaper = cfg.features?.wallpaper;
+  if (id === 'mascot') prevConfigPatch.featuresMascot = cfg.features?.mascot;
   if (id === 'ai') prevConfigPatch.featuresAi = cfg.features?.ai;
   return {
     token: randomUUID(), root, moduleId: id, prevConfigPatch, sidecars, prevModule: mem.modules[id],
@@ -402,7 +404,9 @@ export function disableModule(baseDir, moduleId, currentCfg = null, opts = {}) {
     }
   } else if (id === 'mascot') {
     remCfg.mascot = trim(cfg.mascot) || 'crab';
+    remCfg.featuresMascot = cfg?.features?.mascot !== false;
     nextCfg.mascot = 'off';
+    nextCfg.features = withFeat(cfg, 'mascot', false);
   } else if (id === 'ai') {
     remCfg.thoughtTranslate = typeof cfg.thoughtTranslate === 'string' ? cfg.thoughtTranslate : 'off';
     if (cfg.thoughtTrigger !== undefined) remCfg.thoughtTrigger = cfg.thoughtTrigger;
@@ -547,7 +551,8 @@ function enableMod(baseDir, moduleId, currentCfg, opts, wakeDlc = null) {
     restoreKeys(Object.keys(emb.extraOffDefaults || {}));
   } else if (id === 'mascot') {
     nextCfg.mascot = trim(memCfg.mascot) && memCfg.mascot !== 'off' ? memCfg.mascot : 'crab';
-    restoredKeys.push('mascot');
+    nextCfg.features = withFeat(cfg, 'mascot', true);
+    restoredKeys.push('mascot', 'features.mascot');
   } else if (id === 'ai') {
     restoreKeys(['thoughtTranslate', 'thoughtTrigger', 'thoughtView']);
     nextCfg.features = withFeat(cfg, 'ai', true);
@@ -617,10 +622,11 @@ export function undoModuleDisable(baseDir, undoToken, currentCfg = null, opts = 
   }
   for (const [k, v] of Object.entries(prevConfigPatch)) {
     if (k === 'hidden') continue;
-    if (k === 'featuresWallpaper') {
+    if (k === 'featuresWallpaper' || k === 'featuresMascot') {
+      const featKey = k === 'featuresWallpaper' ? 'wallpaper' : 'mascot';
       nextCfg.features = { ...nextCfg.features };
-      if (v === undefined) delete nextCfg.features.wallpaper;
-      else nextCfg.features.wallpaper = v;
+      if (v === undefined) delete nextCfg.features[featKey];
+      else nextCfg.features[featKey] = v;
     } else if (k === 'featuresAi') nextCfg.features = withFeat(nextCfg, 'ai', true);
     else if (v === undefined) delete nextCfg[k];
     else nextCfg[k] = v;

@@ -18,6 +18,8 @@ import {
   PROTECTED_CORE_MODULES,
   disableModule,
   enableModule,
+  getModulesCatalog,
+  undoModuleDisable,
 } from '../src/daemon/module-lifecycle-service.mjs';
 
 const require = createRequire(import.meta.url);
@@ -197,6 +199,7 @@ test('module-lifecycle-service prevents core lockout, preserves user media/API k
     fs.writeFileSync(mascotCache, JSON.stringify({ petCount: 42 }));
     const mascotRes = disableModule(dir, 'mascot', wpRes.config, { clearCache: true });
     assert.equal(mascotRes.config.mascot, 'off');
+    assert.equal(mascotRes.config.features.mascot, false);
     assert.equal(mascotRes.config.hiddenDockTabs, 'wallpaper,mascot');
     assert.equal(fs.existsSync(mascotCache), false, 'mascot interaction cache must be cleared');
 
@@ -227,6 +230,7 @@ test('module-lifecycle-service prevents core lockout, preserves user media/API k
     // 5) Enable modules back -> restores remembered sub-toggles & strips from hiddenDockTabs
     const mascotEn = enableModule(dir, 'mascot', aiKeepKeyRes.config);
     assert.equal(mascotEn.config.mascot, 'quad-minis');
+    assert.equal(mascotEn.config.features.mascot, true);
     assert.equal(mascotEn.config.hiddenDockTabs, 'wallpaper,ai');
 
     const wpEn = enableModule(dir, 'wallpaper', mascotEn.config);
@@ -273,4 +277,66 @@ test('mascot-stage-open RPC delivers Star Tavern stage on demand without bloatin
   assert.equal(res.injected, true);
   assert.equal(evals.length, 1);
   assert.equal(evals[0], stageExpr);
+});
+
+test('enabling mascot from fresh-install config flips features.mascot to true while preserving other modules', async (t) => {
+  const dir = makeTmpDir('ag-prism-fresh-mascot-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const { createFreshInstallConfig } = require('../src/config/schema.cjs');
+  const freshCfg = createFreshInstallConfig();
+  assert.equal(freshCfg.mascot, 'off');
+  assert.equal(freshCfg.hiddenDockTabs, 'wallpaper,mascot,ai');
+  assert.deepEqual(freshCfg.features, { wallpaper: false, mascot: false, ai: false });
+
+  const enRes = enableModule(dir, 'mascot', freshCfg);
+  assert.equal(enRes.ok, true);
+  assert.equal(enRes.config.mascot, 'crab');
+  assert.equal(enRes.config.hiddenDockTabs, 'wallpaper,ai');
+  assert.deepEqual(enRes.config.features, { wallpaper: false, mascot: true, ai: false });
+  assert.equal(enRes.restoredKeys.includes('mascot'), true);
+  assert.equal(enRes.restoredKeys.includes('features.mascot'), true);
+
+  assert.equal(cdp.shouldEnableMascot(enRes.config), true);
+  assert.equal(cdp.shouldEnableMascotBond(enRes.config), true);
+  const mascotSpec = cdp.CHANNEL_REGISTRY.find((c) => c.id === 'mascot');
+  const bondSpec = cdp.CHANNEL_REGISTRY.find((c) => c.id === 'mascotBond');
+  assert.equal(mascotSpec.cfgSig(enRes.config), 'crab');
+  assert.equal(bondSpec.cfgSig(enRes.config), 'crab');
+
+  // Disabling mascot sets features.mascot=false and undo restores features.mascot=true
+  const disRes = disableModule(dir, 'mascot', enRes.config);
+  assert.equal(disRes.config.mascot, 'off');
+  assert.equal(disRes.config.features.mascot, false);
+  assert.equal(disRes.config.hiddenDockTabs, 'wallpaper,mascot,ai');
+  assert.equal(cdp.shouldEnableMascot(disRes.config), false);
+  assert.equal(mascotSpec.cfgSig(disRes.config), 'off');
+  assert.equal(bondSpec.cfgSig(disRes.config), 'off');
+
+  const undone = undoModuleDisable(dir, disRes.undoToken, disRes.config);
+  assert.equal(undone.ok, true);
+  assert.equal(undone.enabled, true);
+  assert.equal(undone.config.mascot, 'crab');
+  assert.equal(undone.config.features.mascot, true);
+  assert.equal(undone.config.hiddenDockTabs, 'wallpaper,ai');
+
+  // Catalog considers mascot disabled when features.mascot === false even without hiddenDockTabs
+  const cat = getModulesCatalog(dir, { ...cdp.DEFAULT_CONFIG, hiddenDockTabs: '', features: { wallpaper: true, mascot: false, ai: true } });
+  assert.equal(cat.find((m) => m.id === 'mascot')?.enabled, false);
+
+  // Dock config-patch unhiding mascot from fresh install also syncs features.mascot=true
+  const { executePrismDockAction } = await import('../src/daemon/prism-dock-rpc.mjs');
+  let liveCfg = createFreshInstallConfig();
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(liveCfg, null, 2), 'utf8');
+  const patchRes = await executePrismDockAction('config-patch', { patch: { hiddenDockTabs: 'wallpaper,ai' } }, {
+    baseDir: dir,
+    configDir: dir,
+    readConfig: () => liveCfg,
+    writeConfig: (c) => { liveCfg = c; fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(c, null, 2), 'utf8'); },
+    broadcastConfigRefresh: async () => {},
+  });
+  assert.equal(patchRes.ok, true);
+  assert.equal(patchRes.config.features.mascot, true);
+  assert.equal(patchRes.config.features.wallpaper, false);
+  assert.equal(patchRes.config.features.ai, false);
 });

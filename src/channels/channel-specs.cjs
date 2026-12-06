@@ -266,8 +266,8 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       cdpShouldFn: 'shouldEnableMascot', cdpBuildFn: 'buildMascotChannelExpression',
       cdpRemoveConst: 'MASCOT_REMOVE_EXPRESSION',
     },
-    defaultShouldEnable: (cfg) => cfg?.mascot !== 'off' && cfg?.mascot !== false,
-    cfgSig: (cfg) => (cfg?.mascot === 'off' || cfg?.mascot === false ? 'off' : String(cfg?.mascot || 'crab')),
+    defaultShouldEnable: (cfg) => cfg?.features?.mascot !== false && cfg?.mascot !== 'off' && cfg?.mascot !== false,
+    cfgSig: (cfg) => (cfg?.features?.mascot === false || cfg?.mascot === 'off' || cfg?.mascot === false ? 'off' : String(cfg?.mascot || 'crab')),
   }),
   defineSpec({
     id: 'mascotBond', channelNumber: 10.5, order: 105, tier: 'addon', topLevelPack: true,
@@ -276,8 +276,8 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     mountGlobal: '__agPrismMascotBond', budgetBytes: 64 * 1024,
     probeLines: stdProbe('hasMascotBond', 'mascotBondCodeHash', '__agPrismMascotBond'),
     fieldOverrides: { cdpShouldFn: 'shouldEnableMascotBond', cdpBuildFn: 'buildMascotBondChannelExpression', cdpRemoveConst: 'MASCOT_BOND_REMOVE_EXPRESSION' },
-    defaultShouldEnable: (cfg) => cfg?.mascot !== 'off' && cfg?.mascot !== false,
-    cfgSig: (cfg) => (cfg?.mascot === 'off' || cfg?.mascot === false ? 'off' : String(cfg?.mascot || 'crab')),
+    defaultShouldEnable: (cfg) => cfg?.features?.mascot !== false && cfg?.mascot !== 'off' && cfg?.mascot !== false,
+    cfgSig: (cfg) => (cfg?.features?.mascot === false || cfg?.mascot === 'off' || cfg?.mascot === false ? 'off' : String(cfg?.mascot || 'crab')),
   }),
   defineSpec({
     id: 'suggester', cacheFormat: 'clientAndUi', channelNumber: 11, order: 110, tier: 'addon', topLevelPack: true,

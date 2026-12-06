@@ -397,6 +397,7 @@ async function syncFeaturesAndAiAfterConfigWrite(env, cfg, { persistIfChanged = 
   if (preserveExplicitDisabledFeatures) {
     if (prevFeatures.ai === false && !hiddenSet.has('ai')) { hiddenSet.add('ai'); changed = true; }
     if (prevFeatures.wallpaper === false && !hiddenSet.has('wallpaper')) { hiddenSet.add('wallpaper'); changed = true; }
+    if (prevFeatures.mascot === false && !hiddenSet.has('mascot')) { hiddenSet.add('mascot'); changed = true; }
     if (changed) {
       nextCfg.hiddenDockTabs = [
         ...DOCK_TAB_ORDER.filter((t) => hiddenSet.has(t)),
@@ -406,8 +407,9 @@ async function syncFeaturesAndAiAfterConfigWrite(env, cfg, { persistIfChanged = 
   }
   const wantAi = !hiddenSet.has('ai');
   const wantWp = !hiddenSet.has('wallpaper');
-  if (prevFeatures.ai !== wantAi || prevFeatures.wallpaper !== wantWp) {
-    nextCfg.features = { ...prevFeatures, ai: wantAi, wallpaper: wantWp };
+  const wantMascot = !hiddenSet.has('mascot');
+  if (prevFeatures.ai !== wantAi || prevFeatures.wallpaper !== wantWp || prevFeatures.mascot !== wantMascot) {
+    nextCfg.features = { ...prevFeatures, ai: wantAi, wallpaper: wantWp, mascot: wantMascot };
     changed = true;
   }
   if (changed && persistIfChanged) writeConfig(env, nextCfg);
