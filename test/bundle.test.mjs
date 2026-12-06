@@ -3115,6 +3115,23 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
     assert.equal(sandbox.window.__agPrism.getState().perf.iconFullRuns, fullRunsBefore, 'Incremental button mutation must NOT run full-page button scan');
     assert.ok(sandbox.window.__agPrism.getState().perf.iconIncrementalRuns > incRunsBefore, 'Expected incremental button hydration run');
 
+    // Regression: when React replaces only the inner <span><svg> inside an already-injected button,
+    // incremental MutationObserver sync must route the ancestor button to self-heal and avoid duplicate icons.
+    const oldCopyOrig = dynamicCopyBtn.querySelector('[data-ag-cs-orig-svg]');
+    if (oldCopyOrig) oldCopyOrig.remove();
+    const freshIconWrap = makeNode('span', { className: 'flex shrink-0' });
+    const freshHostSvg = makeNode('svg', { attrs: { width: '15', height: '15' } });
+    freshIconWrap.appendChild(freshHostSvg);
+    dynamicCopyBtn.appendChild(freshIconWrap);
+    rootObs.cb([{ type: 'childList', target: dynamicCopyBtn, addedNodes: [freshIconWrap], removedNodes: oldCopyOrig ? [oldCopyOrig] : [] }]);
+    for (let w = 0; w < 16 && !freshHostSvg.hasAttribute('data-ag-cs-orig-svg'); w++) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.equal(dynamicCopyBtn.querySelectorAll('.ag-anim-icon').length, 1, 'must keep exactly one animated icon after inner SVG reconcile');
+    assert.equal(freshHostSvg.getAttribute('data-ag-cs-orig-svg'), '1', 'newly mounted host SVG inside injected button must be re-hidden');
+    assert.equal(freshHostSvg.hasAttribute('hidden'), true, 'newly mounted host SVG must carry hidden attribute');
+    assert.equal(sandbox.window.__agPrism.getState().perf.iconFullRuns, fullRunsBefore, 'Inner SVG self-heal must stay incremental');
+
     // ── Check ②: Dual lightPreset ('crystal' / 'alabaster') & absorbed module switches sync root attrs + controllers ──
     sandbox.window.__agPrismTelemetry = { sync: (c) => telemetrySyncCalls.push(c.telemetryModule), destroy() {} };
     sandbox.window.__agPrismEffortSlider = { sync: (c) => sliderSyncCalls.push(c.effortSliderModule), destroy() {} };
