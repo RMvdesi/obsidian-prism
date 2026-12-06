@@ -334,7 +334,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     id: 'effortSlider', channelNumber: 14, order: 140, tier: 'runtime', topLevelPack: true, staticRuntimePack: true,
     // effortMemory 同时供 Ch8 periodicPicker 消费：effortSliderModule==='off' 时不阻断 Ch8 独立使用 effortMemory
     label: 'Reasoning Effort Slider', configKeys: ['effortSliderModule', 'effortMemory'],
-    files: ['crystal-prism-core.js', 'src/runtime/orch-crystal-panel.js', 'vendor/effort-slider/effort-i18n.js', 'vendor/effort-slider/upstream-client.js', 'vendor/effort-slider/slider-coexist.js'],
+    files: ['crystal-prism-core.js', 'src/runtime/orch-crystal-panel.js', 'vendor/effort-slider/effort-i18n.js', 'vendor/effort-slider/executor-picker.js', 'vendor/effort-slider/upstream-client.js', 'vendor/effort-slider/slider-coexist.js'],
     mountGlobal: '__agPrismEffortSlider', respectSkippedByLiveCfg: true, budgetBytes: 144 * 1024,
     probeLines: stdProbe('hasEffortSlider', 'effortSliderCodeHash', '__agPrismEffortSlider'),
     defaultShouldEnable: (cfg) => {

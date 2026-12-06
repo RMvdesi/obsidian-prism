@@ -12,6 +12,8 @@ globalThis.__agCodexEffortSliderDisableAutoBoot = true;
 const domBusMod = require(path.join(ROOT, 'src', 'runtime', 'dom-bus.js'));
 const sliderCoexist = require(path.join(ROOT, 'vendor', 'effort-slider', 'slider-coexist.js'));
 const upstreamLib = require(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'));
+const executorPicker = require(path.join(ROOT, 'vendor', 'effort-slider', 'executor-picker.js'));
+const effortI18n = require(path.join(ROOT, 'vendor', 'effort-slider', 'effort-i18n.js'));
 
 function createV238Env() {
   const listenersByNode = new WeakMap();
@@ -576,5 +578,194 @@ test('2.38.0 cascading model selector: domBus auto-mounts slider on <div data-ba
 
   ctl.destroy();
   unUi();
+  env.bus.dispose(env.doc, env.win);
+});
+
+/* ── Orchestrator Executor Picker（L2 模型家族 / L3 思考深度，9 语种） ── */
+const EXEC_EFFORT_ORDER = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+const EXEC_EFFORT_LABELS = { off: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max' };
+
+function createExecPanel(env, opts = {}) {
+  const panel = env.makeEl('div', { attrs: { 'data-testid': 'model-selector-panel', 'data-ag-cs-model-overlay': '1' } });
+  env.body.appendChild(panel);
+  let orch = null;
+  if (opts.withOrch !== false) {
+    orch = env.makeEl('div', { attrs: { role: 'menuitem' } });
+    orch.textContent = 'Orchestrator';
+    panel.appendChild(orch);
+  }
+  const other = env.makeEl('div', { attrs: { role: 'menuitem' } });
+  other.textContent = 'Gemini 4 Neon (High)';
+  panel.appendChild(other);
+  return { panel, orch, other };
+}
+
+function installExecStore(env, initial = 0) {
+  const prefs = new Map([['orchestratorExecutorModel', initial]]);
+  const store = {
+    getPrefValue: (k) => (prefs.has(k) ? prefs.get(k) : 0),
+    setPrefValue: (k, v) => { prefs.set(k, v); },
+  };
+  let root = env.body.querySelector('#root');
+  if (!root) {
+    root = env.makeEl('div', { attrs: { id: 'root' } });
+    env.body.appendChild(root);
+  }
+  root['__reactFiber$exec'] = { memoizedProps: { value: { getState: () => store } }, child: null, sibling: null, return: null };
+  return { store, prefs, root };
+}
+
+function createExecCtl(env) {
+  return executorPicker.createController({
+    doc: env.doc,
+    win: env.win,
+    parseModelLabel: upstreamLib.parseModelLabel,
+    effortOrder: EXEC_EFFORT_ORDER,
+    effortLabels: EXEC_EFFORT_LABELS,
+    markNoTranslate: upstreamLib.markNoTranslate,
+    getLang: () => String(env.html.getAttribute('data-ag-cs-lang') || 'en'),
+    getI18n: (lk) => effortI18n.getPack(lk),
+  });
+}
+
+const EXEC_CTX = {
+  modelOptions: [
+    { value: 1501, label: 'Gemini 4 Neon (Low)' },
+    { value: 1502, label: 'Gemini 4 Neon (Medium)' },
+    { value: 1503, label: 'Gemini 4 Neon (High)' },
+    { value: 1601, label: 'OCG DS4.1F (Gateway)' },
+  ],
+};
+
+function clickEl(el) {
+  const ev = { type: 'click', button: 0, target: el, clientX: 10, clientY: 10 };
+  el.dispatchEvent(ev);
+  return ev;
+}
+
+test('executor picker: mounts under the Orchestrator row, groups model families into L2→L3 and localizes 9 locales', () => {
+  const env = createV238Env();
+  env.html.setAttribute('data-ag-cs-lang', 'en');
+  const { panel, orch } = createExecPanel(env);
+  installExecStore(env, 1501);
+  const ctl = createExecCtl(env);
+  try {
+    ctl.sync(panel, EXEC_CTX);
+    const wrap = env.body.querySelector('.ces-ag-exec-wrap');
+    assert.ok(wrap, 'executor bar must mount when an Orchestrator row and settings store exist');
+    assert.equal(orch.nextElementSibling, wrap, 'executor bar must sit directly below the Orchestrator row');
+    assert.equal(wrap.getAttribute('data-ag-exec-row'), '1');
+    assert.ok(env.doc.getElementById('ag-orch-executor-styles'), 'executor styles must be injected once');
+
+    // L2 分组：默认 + Gemini 4 Neon 家族 + 单模型
+    clickEl(wrap.querySelector('.ces-ag-exec-bar'));
+    const l2 = env.body.querySelector('[data-ag-exec-l2]');
+    assert.ok(l2 && l2.classList.contains('is-open'), 'clicking the bar must open L2');
+    const rows = l2.querySelectorAll('.ces-ag-exec-opt');
+    assert.equal(rows.length, 3, 'L2 must contain default + one family + one single model');
+    assert.equal(rows[1].getAttribute('data-ces-exec-kind'), 'family');
+    assert.equal(rows[1].getAttribute('data-ces-exec-key'), 'gemini 4 neon');
+    assert.equal(rows[2].getAttribute('data-ces-exec-kind'), 'single');
+
+    // L3：家族展开为 3 档思考深度
+    clickEl(rows[1]);
+    const l3 = env.body.querySelector('[data-ag-exec-l3]');
+    assert.ok(l3 && l3.classList.contains('is-open'), 'clicking a family row must open L3');
+    assert.equal(l3.querySelector('.ces-ag-exec-head').textContent, 'Gemini 4 Neon');
+    assert.deepEqual(l3.querySelectorAll('.ces-ag-exec-opt').map((r) => r.getAttribute('data-ces-exec-val')), ['1501', '1502', '1503']);
+
+    // 9 语种文案
+    const barLabel = () => wrap.querySelector('.ces-ag-exec-lbl').textContent;
+    const reopen = () => { if (!l2.classList.contains('is-open')) clickEl(wrap.querySelector('.ces-ag-exec-bar')); };
+    assert.equal(barLabel(), 'Executor');
+    assert.equal(l2.querySelectorAll('.ces-ag-exec-opt')[0].textContent.includes('Default (Auto)'), true);
+    env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
+    ctl.sync(panel, EXEC_CTX);
+    assert.equal(barLabel(), '执行器');
+    reopen();
+    assert.equal(l2.querySelectorAll('.ces-ag-exec-opt')[0].textContent.includes('默认（自动）'), true);
+    env.html.setAttribute('data-ag-cs-lang', 'ja');
+    ctl.sync(panel, EXEC_CTX);
+    assert.equal(barLabel(), 'エグゼキュータ');
+    reopen();
+    assert.equal(l2.querySelectorAll('.ces-ag-exec-opt')[0].textContent.includes('デフォルト（自動）'), true);
+  } finally {
+    ctl.destroy();
+    env.bus.dispose(env.doc, env.win);
+  }
+});
+
+test('executor picker: committing an effort level writes orchestratorExecutorModel and keeps the host panel open', () => {
+  const env = createV238Env();
+  env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
+  const { panel } = createExecPanel(env);
+  const { prefs } = installExecStore(env, 1501);
+  const ctl = createExecCtl(env);
+  try {
+    ctl.sync(panel, EXEC_CTX);
+    const wrap = env.body.querySelector('.ces-ag-exec-wrap');
+    assert.equal(wrap.querySelector('.ces-ag-exec-val').textContent, 'Gemini 4 Neon (Low)');
+    clickEl(wrap.querySelector('.ces-ag-exec-bar'));
+    const l2 = env.body.querySelector('[data-ag-exec-l2]');
+    clickEl(l2.querySelectorAll('.ces-ag-exec-opt')[1]);
+    const l3 = env.body.querySelector('[data-ag-exec-l3]');
+    clickEl(l3.querySelectorAll('.ces-ag-exec-opt')[2]);
+    assert.equal(prefs.get('orchestratorExecutorModel'), 1503, 'committing High must write 1503 to orchestratorExecutorModel');
+    assert.equal(l2.classList.contains('is-open'), false, 'L2 must close after commit');
+    assert.equal(l3.classList.contains('is-open'), false, 'L3 must close after commit');
+    assert.equal(wrap.querySelector('.ces-ag-exec-val').textContent, 'Gemini 4 Neon (High)');
+    const panelStillMounted = env.body.querySelector('[data-testid="model-selector-panel"]');
+    assert.equal(panelStillMounted, panel, 'host model panel must stay open after commit');
+  } finally {
+    ctl.destroy();
+    env.bus.dispose(env.doc, env.win);
+  }
+});
+
+test('executor picker: strictly fail-open when Orchestrator row or settings store is missing', () => {
+  const env = createV238Env();
+  const ctl = createExecCtl(env);
+  try {
+    // 1) 无 Orchestrator 行
+    const noOrch = createExecPanel(env, { withOrch: false });
+    installExecStore(env, 0);
+    assert.doesNotThrow(() => ctl.sync(noOrch.panel, EXEC_CTX));
+    assert.equal(env.body.querySelector('.ces-ag-exec-wrap'), null, 'no Orchestrator row must mount nothing');
+
+    // 2) 有 Orchestrator 行但缺 settings store
+    const root = env.body.querySelector('#root');
+    delete root['__reactFiber$exec'];
+    const withOrch = createExecPanel(env);
+    assert.doesNotThrow(() => ctl.sync(withOrch.panel, EXEC_CTX));
+    assert.equal(env.body.querySelector('.ces-ag-exec-wrap'), null, 'missing settings store must mount nothing');
+
+    // 3) 关掉摘要面板后必须完全卸载
+    installExecStore(env, 0);
+    ctl.sync(withOrch.panel, EXEC_CTX);
+    assert.ok(env.body.querySelector('.ces-ag-exec-wrap'), 'sanity: picker mounts once store returns');
+    ctl.sync(null, null);
+    assert.equal(env.body.querySelector('.ces-ag-exec-wrap'), null, 'sync(null) must unmount the executor bar');
+    assert.equal(env.body.querySelector('[data-ag-exec-l2]'), null, 'sync(null) must drop flyouts');
+  } finally {
+    ctl.destroy();
+    env.bus.dispose(env.doc, env.win);
+  }
+});
+
+test('executor picker: destroy() removes the bar, flyouts and injected stylesheet', () => {
+  const env = createV238Env();
+  const { panel } = createExecPanel(env);
+  installExecStore(env, 1502);
+  const ctl = createExecCtl(env);
+  ctl.sync(panel, EXEC_CTX);
+  clickEl(env.body.querySelector('.ces-ag-exec-bar'));
+  assert.ok(env.body.querySelector('[data-ag-exec-l2]'));
+  ctl.unmount();
+  assert.equal(env.body.querySelector('.ces-ag-exec-wrap'), null);
+  assert.equal(env.body.querySelector('[data-ag-exec-l2]'), null);
+  assert.equal(env.body.querySelector('[data-ag-exec-l3]'), null);
+  assert.ok(env.doc.getElementById('ag-orch-executor-styles'), 'unmount keeps styles for later reuse');
+  ctl.destroy();
+  assert.equal(env.doc.getElementById('ag-orch-executor-styles'), null, 'destroy must remove the stylesheet');
   env.bus.dispose(env.doc, env.win);
 });

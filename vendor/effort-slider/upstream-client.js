@@ -501,6 +501,7 @@ var SET_HEAD_I18N={"zh-CN":"推理等级滑条","zh-TW":"推理等級滑桿",en:
 var FIXED_I18N={"zh-CN":"固定","zh-TW":"固定",en:"Fixed",ja:"固定",ko:"고정",es:"Fijo",fr:"Fixe",de:"Fest",tr:"Sabit"};
 var _S_K={motion:{l:"motionLbl",o:{fast:["fastLbl","fastHint"],quick:["quickLbl","quickHint"],full:["fullLbl","fullHint"]}},ticks:{l:"ticksLbl",o:{highlight:["hiLbl","hiHint"],dim:["dimLbl","dimHint"],hidden:["hidLbl","hidHint"]}}};
 function _getSlI18n(w,lk){var m=(w&&w.__agEffortSliderI18n)||(typeof globalThis<"u"&&globalThis.__agEffortSliderI18n);if(!m&&typeof require==="function"){try{m=require("./effort-i18n.js");}catch(e){}}return m&&m.getPack?m.getPack(lk):null;}
+function _getExecMod(w){var m=(w&&w.__agOrchExecutorPicker)||(typeof globalThis<"u"&&globalThis.__agOrchExecutorPicker);if(!m&&typeof require==="function"){try{m=require("./executor-picker.js");}catch(e){}}return m&&typeof m.createController==="function"?m:null;}
 function _normSliderLang(raw, win) {
 var v = String(raw || "").trim();
 if (!v || v.toLowerCase() === "auto") { var w = _win(win); var navObj = w && "navigator" in w ? w.navigator : (typeof navigator !== "undefined" ? navigator : null); v = String(navObj?.language || "").trim(); }
@@ -1522,6 +1523,19 @@ var _effMap = _loadedMem.models, _orchEffMap = _loadedMem.orch;
 var _curEffMap = () => (rememberEffort ? _effMap : null);
 var _recEff = (m, b, e) => { if (!rememberEffort || !b || !e || !_EFF_V[e] || m.get(b) === e) return; m.set(b, e); _saveEffMem(win, _effMap, _orchEffMap); };
 var lk = null, qM = typeof queueMicrotask === "function" ? queueMicrotask : (fn) => Promise.resolve().then(fn);
+var _execMod = memOnly ? null : _getExecMod(win), execCtl = null;
+if (_execMod) {
+  try {
+    execCtl = _execMod.createController({
+      doc: doc, win: win, parseModelLabel: parseModelLabel, effortOrder: AG_EFFORT_ORDER, effortLabels: AG_EFFORT_LABELS,
+      markNoTranslate: markNoTranslate,
+      getLang: () => _normSliderLang(getPrismRootAttr(doc, win, "data-ag-cs-lang"), win),
+      getI18n: (lk2) => _getSlI18n(win, lk2),
+    });
+  } catch (e) { execCtl = null; }
+}
+function _syncExec(panel, ctx) { try { execCtl?.sync?.(panel, ctx); } catch (e) {} }
+function _unmntExec() { try { execCtl?.unmount?.(); } catch (e) {} }
 var activeMount = null, activePanel = null, activeShell = null, activeSection = null, activeRow = null, activeValueEl = null, activeHostEl = null, _seatLs = new Set(), activeBaseOverride = null, _actOptOvr = null, _orchPlanOvr = null, _lastHostLbl = "", _boundSubs = new Set(), _hiddenL3 = new Map(), _hiddenEffSubs = new Set(), observer = null, _intMut = false, trackedTrigger = null, trackedPane = null;
 function findPanelShell(panel) {
 if (!panel) return null;
@@ -1960,7 +1974,7 @@ function _bindPnl(panel) {
 if (!panel || panel.__cesAgBound) return;
 panel.__cesAgBound = true;
 function rKeep(target) {
-if (_isTrigLocked(doc) || !target || typeof target.closest !== "function" || target.closest('.ces-ag-section,.ces-set,button[aria-label="Edit Model"]')) return null;
+if (_isTrigLocked(doc) || !target || typeof target.closest !== "function" || target.closest('.ces-ag-section,.ces-ag-exec-wrap,.ces-ag-exec-flyout,.ces-set,button[aria-label="Edit Model"]')) return null;
 var menuItem = target.closest('[role^="menuitem"]');
 if (_isDis(target, menuItem)) return null;
 var oe = target.closest(_S_MO) || (menuItem?.querySelector?.(_S_MO));
@@ -2089,6 +2103,7 @@ delete panel.__cesAgBound;
 }
 function _unmntSec() {
 _setReady(false);
+_unmntExec();
 _boundSubs.forEach(_ubSub);
 _boundSubs.clear();
 _hiddenL3.forEach(_clrL3);
@@ -2188,6 +2203,7 @@ if (!ctx || !_isOrch(effModel) || lp?.opt?.value === _orchPlanOvr.value) _orchPl
 }
 var panel = findAntigravityPanel(doc);
 if (!panel) {
+_unmntExec();
 activeSection || activePanel ? _unmntSec() : _setReady(false);
 if (ctx) _syncAgDom(ctx, getActiveProfile(ctx));
 return;
@@ -2202,6 +2218,7 @@ activeMount?.refresh?.();
 _setReady(Boolean(activeMount && activeSection));
 var liveProf = getActiveProfile(ctx);
 _syncAgDom(ctx, liveProf); _sySubs(panel, ctx, liveProf); notifySeatListeners();
+_syncExec(panel, ctx);
 });
 }
 var onMC=null;
@@ -2258,6 +2275,7 @@ stop:()=>{
 observer?.disconnect();observer=null;doc.removeEventListener?.("pointerdown",_trackTarget,_trackOpts);doc.removeEventListener?.("focusin",_trackTarget,_trackOpts);
 trackedTrigger=trackedPane=null;if(_lastTrigStateByDoc)_lastTrigStateByDoc.delete(doc);
 if(memOnly){if(onMC)doc.removeEventListener?.("click",onMC,true);lk=null;_clrSibs(doc);}else{_unmntSec();_clrAgDom(doc);}
+try{execCtl?.destroy?.();}catch(e){}execCtl=null;
 },
 rescan:scan,
 setRememberEffort:(on)=>{
@@ -2289,5 +2307,5 @@ if(typeof window!=="undefined"&&typeof document!=="undefined"&&!window.__agCodex
 var boot=()=>{if(document.body)installCodexEffortSlider({document:document,window:window});};
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
 }
-return{mountCodexEffortSlider,installMenuObserver,installAntigravityObserver,installEffortMemoryGuard,installCodexEffortSlider,findAntigravityTrigger,findAntigravityPanel,resolveModelEffortProfile,normalizeEffortIndex,motionMode,openSettingsPanel,fillColorFor,fillBackgroundFor,valueColorFor,paintDither,surfaceIsDark,markNoTranslate};
+return{mountCodexEffortSlider,installMenuObserver,installAntigravityObserver,installEffortMemoryGuard,installCodexEffortSlider,findAntigravityTrigger,findAntigravityPanel,resolveModelEffortProfile,normalizeEffortIndex,motionMode,openSettingsPanel,fillColorFor,fillBackgroundFor,valueColorFor,paintDither,surfaceIsDark,markNoTranslate,parseModelLabel};
 });
