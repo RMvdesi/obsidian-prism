@@ -25,7 +25,11 @@ import {
   scanBrainStorageAsync,
   clearBrainScanCache,
   safeMoveBrainDirSync,
+  parseDarwinVmStatAvailableMb,
+  parseLinuxMeminfoAvailableMb,
+  getAvailableOsMemoryMbAsync,
   computeMemoryPressureReport,
+  collectStorageHealthExtrasAsync,
 } from '../sidecars/daemon/brain-archive.mjs';
 import { DaemonLoop } from '../src/daemon/daemon-loop.mjs';
 import { PrismDaemon } from '../sidecars/daemon/main.mjs';
@@ -1348,4 +1352,150 @@ test('HOST_EXIT_TIMEOUT empty-desktop rescue relaunches host only when Antigravi
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
+});
+
+test('OS available memory parsers handle macOS vm_stat (16KB/4KB pages), Linux /proc/meminfo, clamping & malformed inputs', () => {
+  // Apple Silicon 16384-byte page size: (5587 + 286578 + 129) * 16384 / 1048576 = 4567.1 MB
+  const armVmStat = [
+    'Mach Virtual Memory Statistics: (page size of 16384 bytes)',
+    'Pages free:                                     5587.',
+    'Pages active:                                 287848.',
+    'Pages inactive:                               286578.',
+    'Pages speculative:                               129.',
+    'Pages wired down:                             192847.',
+  ].join('\n');
+  assert.equal(parseDarwinVmStatAvailableMb(armVmStat, 16384), 4567.1);
+
+  // Intel Mac 4096-byte page size: (100000 + 400000) * 4096 / 1048576 = 1953.1 MB
+  const intelVmStat = [
+    'Mach Virtual Memory Statistics: (page size of 4096 bytes)',
+    'Pages free:                                   100000.',
+    'Pages inactive:                               400000.',
+  ].join('\n');
+  assert.equal(parseDarwinVmStatAvailableMb(intelVmStat, 16384), 1953.1);
+
+  // Clamps to totalMb if page sum exceeds total
+  assert.equal(parseDarwinVmStatAvailableMb(armVmStat, 2048), 2048);
+
+  // Rejects malformed / missing page size / missing counters
+  assert.equal(parseDarwinVmStatAvailableMb(''), null);
+  assert.equal(parseDarwinVmStatAvailableMb('Pages free: 100.'), null);
+  assert.equal(parseDarwinVmStatAvailableMb('Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages wired down: 100.'), null);
+  assert.equal(parseDarwinVmStatAvailableMb('Mach Virtual Memory Statistics: (page size of 16 bytes)\nPages free: 100.'), null);
+
+  // Linux /proc/meminfo MemAvailable (kB -> MB)
+  const meminfo = [
+    'MemTotal:       16384000 kB',
+    'MemFree:          180000 kB',
+    'MemAvailable:    6291456 kB',
+    'Buffers:          512000 kB',
+  ].join('\n');
+  assert.equal(parseLinuxMeminfoAvailableMb(meminfo, 16000), 6144);
+  assert.equal(parseLinuxMeminfoAvailableMb(meminfo, 4096), 4096);
+  assert.equal(parseLinuxMeminfoAvailableMb('MemTotal: 16384000 kB\nMemFree: 180000 kB\n', 16000), null);
+  assert.equal(parseLinuxMeminfoAvailableMb(''), null);
+});
+
+test('getAvailableOsMemoryMbAsync & collectStorageHealthExtrasAsync prevent false critical alerts on macOS/Linux while preserving real critical detection', async () => {
+  const totalBytes = 16 * 1024 * 1024 * 1024;
+  const lowFreememBytes = 71 * 1024 * 1024; // Typical macOS Pages free (~71 MB)
+
+  const healthyDarwinVmStat = [
+    'Mach Virtual Memory Statistics: (page size of 16384 bytes)',
+    'Pages free:                                     5587.',
+    'Pages inactive:                               286578.',
+    'Pages speculative:                               129.',
+  ].join('\n');
+
+  // 1) macOS healthy machine: os.freemem() is 71 MB, vm_stat available is 4567.1 MB -> level 0 (no false critical banner)
+  let execCalls = 0;
+  const darwinExtras = await collectStorageHealthExtrasAsync({
+    scanTotalMb: 293,
+    lsMemoryMb: 489,
+    _testOverrides: {
+      brainMb: 230,
+      brainCount: 12,
+      osMemProbe: {
+        platform: 'darwin',
+        freememFn: () => lowFreememBytes,
+        totalmemFn: () => totalBytes,
+        execFileAsync: async (bin, args) => {
+          execCalls += 1;
+          assert.equal(bin, 'vm_stat');
+          assert.deepEqual(args, []);
+          return healthyDarwinVmStat;
+        },
+      },
+    },
+  });
+  assert.equal(execCalls, 1);
+  assert.equal(darwinExtras.osFreeMb, 4567.1);
+  assert.equal(darwinExtras.memoryPressureLevel, 0);
+  assert.deepEqual(darwinExtras.pressureReasons, []);
+
+  // 2) macOS genuinely low memory (< 1536 MB even with inactive pages) -> still triggers level 3 critical
+  const lowDarwinVmStat = [
+    'Mach Virtual Memory Statistics: (page size of 16384 bytes)',
+    'Pages free:                                     5000.',
+    'Pages inactive:                                40000.',
+    'Pages speculative:                                 0.',
+  ].join('\n'); // 45000 * 16384 / 1048576 = 703.1 MB
+  const criticalDarwinExtras = await collectStorageHealthExtrasAsync({
+    scanTotalMb: 293,
+    lsMemoryMb: 489,
+    _testOverrides: {
+      brainMb: 230,
+      brainCount: 12,
+      osMemProbe: {
+        platform: 'darwin',
+        freememFn: () => lowFreememBytes,
+        totalmemFn: () => totalBytes,
+        execFileAsync: async () => lowDarwinVmStat,
+      },
+    },
+  });
+  assert.equal(criticalDarwinExtras.osFreeMb, 703.1);
+  assert.equal(criticalDarwinExtras.memoryPressureLevel, 3);
+  assert.ok(criticalDarwinExtras.pressureReasons.includes('os-free-critical'));
+
+  // 3) macOS vm_stat timeout/error safely falls back to os.freemem()
+  const darwinFallback = await getAvailableOsMemoryMbAsync({
+    platform: 'darwin',
+    freememFn: () => 2048 * 1048576,
+    totalmemFn: () => totalBytes,
+    execFileAsync: async () => { throw new Error('ETIMEDOUT'); },
+  });
+  assert.equal(darwinFallback, 2048);
+
+  // 4) Linux reads /proc/meminfo MemAvailable and falls back on ENOENT
+  const linuxAvail = await getAvailableOsMemoryMbAsync({
+    platform: 'linux',
+    freememFn: () => lowFreememBytes,
+    totalmemFn: () => totalBytes,
+    readFileAsync: async (p) => {
+      assert.equal(p, '/proc/meminfo');
+      return 'MemTotal: 16777216 kB\nMemFree: 72704 kB\nMemAvailable: 5242880 kB\n';
+    },
+  });
+  assert.equal(linuxAvail, 5120);
+
+  const linuxFallback = await getAvailableOsMemoryMbAsync({
+    platform: 'linux',
+    freememFn: () => 3072 * 1048576,
+    totalmemFn: () => totalBytes,
+    readFileAsync: async () => { throw new Error('ENOENT'); },
+  });
+  assert.equal(linuxFallback, 3072);
+
+  // 5) Windows uses os.freemem() directly without spawning subprocesses or reading /proc
+  let winExtraCalls = 0;
+  const winAvail = await getAvailableOsMemoryMbAsync({
+    platform: 'win32',
+    freememFn: () => 6144 * 1048576,
+    totalmemFn: () => totalBytes,
+    execFileAsync: async () => { winExtraCalls += 1; return ''; },
+    readFileAsync: async () => { winExtraCalls += 1; return ''; },
+  });
+  assert.equal(winAvail, 6144);
+  assert.equal(winExtraCalls, 0);
 });

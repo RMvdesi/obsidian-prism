@@ -1,5 +1,6 @@
 // Safe read-only brain/ directory scanner, EXDEV-safe co-archiver, atomic rollback restore & 3-tier memory pressure classifier
 
+import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -377,6 +378,88 @@ export function restoreBrainForItem({
   return { moved: true, src, dst };
 }
 
+function clampAvailableMb(val, totalMb) {
+  if (!Number.isFinite(val) || val < 0) return null;
+  const bounded = Number.isFinite(totalMb) && totalMb > 0 ? Math.min(val, totalMb) : val;
+  return Number(Math.max(0, bounded).toFixed(1));
+}
+
+export function parseDarwinVmStatAvailableMb(stdout, totalMb = null) {
+  if (typeof stdout !== 'string' || !stdout.trim()) return null;
+  const pageMatch = stdout.match(/page size of\s+(\d+)\s+bytes/i);
+  const pageSize = pageMatch ? Number(pageMatch[1]) : 0;
+  if (!Number.isFinite(pageSize) || pageSize < 512 || pageSize > 1048576) return null;
+
+  const readPages = (label) => {
+    const m = stdout.match(new RegExp(`^Pages\\s+${label}:\\s*(\\d+)\\.?`, 'im'));
+    return m ? Number(m[1]) : null;
+  };
+  const freePages = readPages('free');
+  const inactivePages = readPages('inactive');
+  const speculativePages = readPages('speculative');
+  if (freePages === null && inactivePages === null) return null;
+
+  const totalPages = (freePages || 0) + (inactivePages || 0) + (speculativePages || 0);
+  return clampAvailableMb((totalPages * pageSize) / 1048576, totalMb);
+}
+
+export function parseLinuxMeminfoAvailableMb(content, totalMb = null) {
+  if (typeof content !== 'string' || !content.trim()) return null;
+  const m = content.match(/^MemAvailable:\s*(\d+)\s*kB/im);
+  if (!m) return null;
+  return clampAvailableMb(Number(m[1]) / 1024, totalMb);
+}
+
+function defaultExecFileUtf8Async(file, args, options) {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, options, (err, stdout) => {
+      if (err) reject(err);
+      else resolve(typeof stdout === 'string' ? stdout : String(stdout || ''));
+    });
+  });
+}
+
+export async function getAvailableOsMemoryMbAsync({
+  platform = process.platform,
+  execFileAsync = null,
+  readFileAsync = null,
+  freememFn = os.freemem,
+  totalmemFn = os.totalmem,
+  timeoutMs = 1500,
+} = {}) {
+  const totalBytes = typeof totalmemFn === 'function' ? Number(totalmemFn()) : NaN;
+  const totalMb = Number.isFinite(totalBytes) && totalBytes > 0 ? totalBytes / 1048576 : null;
+  const freeBytes = typeof freememFn === 'function' ? Number(freememFn()) : NaN;
+  const fallbackMb = clampAvailableMb(freeBytes / 1048576, totalMb);
+
+  if (platform === 'darwin') {
+    try {
+      const execFn = typeof execFileAsync === 'function' ? execFileAsync : defaultExecFileUtf8Async;
+      const out = await execFn('vm_stat', [], {
+        timeout: timeoutMs,
+        maxBuffer: 65536,
+        encoding: 'utf8',
+        windowsHide: true,
+      });
+      const parsed = parseDarwinVmStatAvailableMb(out, totalMb);
+      if (parsed !== null) return parsed;
+    } catch {}
+    return fallbackMb;
+  }
+
+  if (platform === 'linux') {
+    try {
+      const readFn = typeof readFileAsync === 'function' ? readFileAsync : fs.promises.readFile;
+      const content = await readFn('/proc/meminfo', 'utf8');
+      const parsed = parseLinuxMeminfoAvailableMb(content, totalMb);
+      if (parsed !== null) return parsed;
+    } catch {}
+    return fallbackMb;
+  }
+
+  return fallbackMb;
+}
+
 export function computeMemoryPressureReport({
   totalMb = 0,
   brainMb = 0,
@@ -446,8 +529,15 @@ export async function collectStorageHealthExtrasAsync({
     osTotalMb = Number.isFinite(Number(_testOverrides?.osTotalMb))
       ? Number(Number(_testOverrides.osTotalMb).toFixed(1))
       : Number((os.totalmem() / 1048576).toFixed(1));
+  } else if (_testOverrides?.osMemProbe && typeof _testOverrides.osMemProbe === 'object') {
+    const probe = _testOverrides.osMemProbe;
+    osFreeMb = await getAvailableOsMemoryMbAsync(probe);
+    const totalFn = typeof probe.totalmemFn === 'function' ? probe.totalmemFn : os.totalmem;
+    osTotalMb = Number.isFinite(Number(_testOverrides?.osTotalMb))
+      ? Number(Number(_testOverrides.osTotalMb).toFixed(1))
+      : Number((Number(totalFn()) / 1048576).toFixed(1));
   } else if (!_testOverrides?.convDir) {
-    osFreeMb = Number((os.freemem() / 1048576).toFixed(1));
+    osFreeMb = await getAvailableOsMemoryMbAsync();
     osTotalMb = Number((os.totalmem() / 1048576).toFixed(1));
   }
 
