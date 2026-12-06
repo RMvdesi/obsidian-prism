@@ -188,7 +188,6 @@
     function deletePartition(partId) {
       const idx = state.partitions.findIndex((p) => p.id === partId);
       if (idx < 0) return;
-      host.clearPendingNewProject(partId);
       state.partitions.splice(idx, 1);
       const p2p = state.projectToPartition;
       for (const pid of Object.keys(p2p)) { if (hasOwn.call(p2p, pid) && p2p[pid] === partId) delete p2p[pid]; }
@@ -337,21 +336,6 @@
       positionPopup(win, menu, anchorRect, 'below');
     }
 
-    function openAddProjectInPartition(partition, anchor, listEl, direct = false) {
-      if (!partition) return;
-      const entrypoints = host.getAddProjectEntrypoints(listEl);
-      if (!entrypoints.length) { showToast(L().actionFailed); return; }
-      if (direct || entrypoints.length === 1) {
-        const first = entrypoints.find((ep) => !ep.disabled) || entrypoints[0];
-        closeAllPopups();
-        if (first && !first.disabled) host.armPendingNewProject(partition.id, first);
-        return;
-      }
-      openFloatingPopup(anchor, 'ag-prism-part-popup ag-prism-part-add-proj-menu', entrypoints.map((ep) =>
-        mi('folder', ep.label || L().newProjectInPartition, () => host.armPendingNewProject(partition.id, ep), { disabled: ep.disabled })
-      ));
-    }
-
     function openProjectOptionsMenu(project, anchor) {
       if (!project) return;
       const cbs = host.getNativeProjectCallbacks(project.id), po = { iconSize: 15, onPointerEnter: closeSubmenu };
@@ -363,11 +347,9 @@
       openFloatingPopup(anchor, 'ag-prism-part-popup ag-prism-part-project-menu', items);
     }
 
-    function openPartitionOptionsMenu(partition, partIndex, anchorBtn, listEl) {
+    function openPartitionOptionsMenu(partition, partIndex, anchorBtn) {
       if (!partition) return;
       openFloatingPopup(anchorBtn, 'ag-prism-part-popup', [
-        mi('folder', L().newProjectInPartition, () => openAddProjectInPartition(partition, anchorBtn, listEl, true)),
-        { sep: true },
         mi('edit', L().renamePartition, () => openPartNameDlg({ title: L().renamePartition, initialValue: partition.name, onSubmit: (val) => renamePartition(partition.id, val) })),
         mi('arrowUp', L().moveUp, () => movePartition(partition.id, -1), { disabled: partIndex <= 0 }),
         mi('arrowDown', L().moveDown, () => movePartition(partition.id, 1), { disabled: partIndex >= state.partitions.length - 1 }),
@@ -379,7 +361,6 @@
     }
 
     function ensureProjectsHeaderAddBtn(listEl) {
-      host.captureAddProjectEntrypoints(listEl);
       const sh = qs(listEl, '[data-testid="section-header"][data-title="Projects"]');
       const addBtn = qs(sh, '[data-testid="sidebar-add-project-button"]'), bar = addBtn?.parentElement;
       if (!bar) return;
@@ -484,8 +465,6 @@
       }
 
       const { projects } = host.readProjects();
-      const pendingAssign = host.reconcilePendingNewProject(projects);
-      if (pendingAssign) { assignProjectToPartition(pendingAssign.projectId, pendingAssign.partId); return; }
       let hasNewProj = false;
       for (const p of projects) { if (!knownProjectIds.has(p.id)) { knownProjectIds.add(p.id); hasNewProj = true; } }
       if (listChanged || hasNewProj) host.captureAllNativeProjectCallbacks();
@@ -509,10 +488,7 @@
         onClk(toggleBtn, () => togglePartitionCollapsed(part.id));
         const headRow = el(doc, 'div', 'ag-prism-part-sec-head bg-sidebar', null, { 'data-ag-part-header': '1' }, [
           toggleBtn,
-          el(doc, 'div', 'ag-prism-part-sec-actions', null, null, [
-            makeIconBtn(doc, 'plus', 14, labels.newProjectInPartition, (b) => openAddProjectInPartition(part, b, listEl, false), 'ag-prism-part-icon-btn ag-prism-part-sec-add-proj'),
-            makeIconBtn(doc, 'moreVert', 14, labels.partitionOptions, (b) => openPartitionOptionsMenu(part, pi, b, listEl)),
-          ]),
+          el(doc, 'div', 'ag-prism-part-sec-actions', null, null, [makeIconBtn(doc, 'moreVert', 14, labels.partitionOptions, (b) => openPartitionOptionsMenu(part, pi, b))]),
         ]);
         const bodyInner = el(doc, 'div', 'ag-prism-part-grid-inner');
         if (partProjects.length === 0) ap(bodyInner, el(doc, 'div', 'ag-prism-part-empty', labels.emptyProjects));
@@ -559,7 +535,6 @@
     }
 
     function recordProjectTriggerFromEvent(target) {
-      if (target?.closest?.('[data-testid="sidebar-add-project-button"]')) host.clearPendingNewProject();
       const btn = target?.closest?.('button[aria-haspopup="menu"]'), dropRow = btn?.closest?.('[data-sidebar-section-drop-id]');
       const projectId = ga(dropRow, 'data-sidebar-section-drop-id') || '';
       if (!projectId || projectId === 'main-section-header' || projectId === 'standalone') return;
@@ -634,8 +609,12 @@
         if (subEl && !subEl.contains?.(target) && !target?.closest?.('.ag-prism-part-menu-item')) closeSubmenu();
       };
       const onKeyDown = (e) => {
-        if (destroyed || e.key !== 'Escape') return;
-        if (dlgEl) closeDialog(); else if (subEl) closeSubmenu(); else if (menuEl) closeFloatingMenu();
+        if (destroyed || !enabled) return;
+        if (e.key === 'Escape') {
+          if (dlgEl) closeDialog(); else if (subEl) closeSubmenu(); else if (menuEl) closeFloatingMenu();
+          return;
+        }
+        if (e.key === 'Enter' || e.key === ' ') recordProjectTriggerFromEvent(e.target);
       };
       const onStorage = (e) => { if (!destroyed && e && e.key === STORAGE_KEY) { state = loadState(); scheduleRender(true); } };
       const onPopState = () => { if (!destroyed && enabled) scheduleRender(false); };
