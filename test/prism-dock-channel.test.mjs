@@ -1220,8 +1220,8 @@ test('9. macOS pinned dock yields .agy-inset-shell right slot into titlebar and 
     const hostEl = doc.querySelector('[data-testid="ag-prism-dock-host"]');
     const trigCssText = doc.getElementById('ag-prism-dock-trigger-css')?.textContent || '';
     assert.ok(
-      trigCssText.includes('html[data-ag-dock-right-slot-yield="1"] .agy-inset-shell>div.absolute.right-0{right:clamp('),
-      'TRIG_CSS must shift .agy-inset-shell > div.absolute.right-0 when data-ag-dock-right-slot-yield is active'
+      trigCssText.includes('html[data-ag-dock-right-slot-yield="1"] .agy-inset-shell>div.absolute.right-0{right:calc(clamp('),
+      'TRIG_CSS must shift .agy-inset-shell > div.absolute.right-0 by pinned width + 1px hairline when data-ag-dock-right-slot-yield is active'
     );
 
     // Overlay mode must NOT shift the right slot

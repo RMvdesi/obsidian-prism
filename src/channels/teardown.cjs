@@ -84,7 +84,7 @@ ${Object.values(channelTeardowns.CHANNEL_TEARDOWN_MAP).map((expr) => `  try { ${
       'data-ag-prism-sidebar-host-sync', 'data-ag-prism-sidebar-space', 'data-ag-prism-scope',
       'data-ag-cs-space', 'data-ag-cs-space-palette', 'data-ag-cs-space-accent',
       'data-ag-cs-win-blur', 'data-ag-cs-blur-p', 'data-ag-cs-doc-hidden', 'data-ag-cs-scroll-bottom', 'data-ag-cs-resizing', 'data-ag-cs-mascot-drag',
-      'data-ag-prism-wallpaper', 'data-ag-prism-wallpaper-hole', 'data-ag-prism-suggester', 'data-ag-dock-sheet-yield',
+      'data-ag-prism-wallpaper', 'data-ag-prism-wallpaper-hole', 'data-ag-prism-suggester', 'data-ag-dock-sheet-yield', 'data-ag-dock-right-slot-yield',
       'data-ag-cs-side-panel-vertical-tabs', 'data-ag-cs-ui-font', 'data-ag-cs-terminal-font', 'data-ag-prism-custom-css',
       'data-ag-prism-prompt-enhancer', 'data-ag-cs-telemetry-speed-card', 'data-ag-cs-telemetry-card-order', 'data-ag-cs-telemetry-metrics',
     ].forEach((attr) => root.removeAttribute(attr));
