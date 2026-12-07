@@ -4869,3 +4869,58 @@ test('dock-bridges createEl isolates non-factory children as text nodes while pr
   assert.equal(toastEl.querySelector('.dock-toast-btn').textContent, '<i>Retry</i>');
   toastEl.dismiss();
 });
+
+test('Issue #343: System tab surfaces lastArchiveResult failure notice with blockers and hides it when ok', async () => {
+  const { sandbox, doc } = loadDockScripts([
+    'dock-i18n-cjk.js',
+    'dock-i18n-latin.js',
+    'dock-i18n-v2-cjk.js',
+    'dock-i18n-v2-latin.js',
+    'dock-bridges.js',
+    'dock-ui-kit.js',
+    'dock-tab-system.js',
+  ]);
+  const bridges = sandbox.__agPrismDockBridges;
+  const sysMod = sandbox.__agPrismDockModules.system;
+  let healthPayload = {
+    ok: true,
+    totalMb: 120,
+    mainCount: 10,
+    subagentCount: 4,
+    subagentMb: 12,
+    lsMemoryMb: 450,
+    lastArchiveResult: {
+      ok: false,
+      code: 'HOST_EXIT_TIMEOUT',
+      error: 'Timed out waiting for Antigravity to exit',
+      recordedAt: '2026-12-07T03:23:51.089Z',
+      blockers: [{ imageName: 'agy', pid: 48972 }],
+    },
+  };
+  const container = doc.createElement('div');
+  const t = bridges.createTranslator({ lang: 'en' });
+  sysMod.render(container, {
+    doc,
+    win: sandbox,
+    bridges,
+    uiKit: sandbox.__agPrismDockUiKit,
+    t,
+    state: { config: { language: 'en' }, activeSubtab: 'general' },
+    callDock: async () => ({ ok: true }),
+    callRepo: async (act) => (act === 'storage-health' ? healthPayload : { ok: true }),
+  });
+  await new Promise((r) => setTimeout(r, 20));
+  const notice = container.querySelector('[data-testid="prism-sys-last-archive-error"]');
+  assert.ok(notice, 'System tab must render prism-sys-last-archive-error container');
+  assert.equal(notice.hidden, false, 'Failure notice must be visible when lastArchiveResult.ok === false');
+  assert.match(notice.textContent, /Last archive failed/);
+  assert.match(notice.textContent, /Timed out waiting for Antigravity to exit/);
+  assert.match(notice.textContent, /agy \(48972\)/);
+
+  // Refreshing after a successful archive hides the failure notice
+  healthPayload = { ...healthPayload, lastArchiveResult: { ok: true, movedCount: 5, movedMb: 7.4 } };
+  const refreshBtn = container.querySelector('[data-testid="prism-sys-storage-refresh"]');
+  refreshBtn.click();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(notice.hidden, true, 'Failure notice must hide once lastArchiveResult.ok === true');
+});

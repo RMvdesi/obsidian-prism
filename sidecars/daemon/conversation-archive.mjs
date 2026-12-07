@@ -24,10 +24,12 @@ import {
   WIN_ANTIGRAVITY_EXE_RE,
   POSIX_LS_RE,
   POSIX_ANTIGRAVITY_APP_RE,
+  POSIX_DESKTOP_MAIN_APP_RE,
   POSIX_HOST_ARGV0_RE,
   POSIX_ELECTRON_APP_RE,
   POSIX_SELF_SCRIPT_RE,
   isIsolatedExternalAgyCommandLine,
+  isPosixPluginSidecarCommandLine,
   parseCsvFields,
   decodeWindowsConsoleOutput,
   isWindowlessTasklistTitle,
@@ -49,7 +51,7 @@ import {
   getLanguageServerMemoryStatsAsync,
   getAgyFamilyMemoryStatsAsync,
 } from './archive-process-gate.mjs';
-import { sampleStorageSettleSnapshot } from './archive-storage-probe.mjs';
+import { sampleStorageSettleSnapshot, checkDesktopHostAbsentAfterFailure } from './archive-storage-probe.mjs';
 import {
   getDefaultBrainDir,
   scanBrainStorageSync,
@@ -63,6 +65,7 @@ export {
   ARCHIVE_LOCK_TTL_MS,
   isArchiveOwnerProcessAlive,
   isIsolatedExternalAgyCommandLine,
+  isPosixPluginSidecarCommandLine,
   parseWindowsTasklistCsvDetailed,
   parseWindowsTasklistCsv,
   parsePosixProcessList,
@@ -2169,93 +2172,21 @@ function hasStorageSettleSnapshotDrift(baseline, current) {
   return checkBucket(baseline.baseFiles, current.baseFiles) || checkBucket(baseline.convFiles, current.convFiles);
 }
 
-async function isWindowsDesktopHostAbsentAfterTimeout({
-  targetPlatform,
-  hostPid,
-  lastInspect,
-  hooks,
-  killFn,
-  lockfilePath = undefined,
-  probeLockfileFn = undefined,
-}) {
-  if (typeof hooks.isDesktopHostAbsentFn === 'function') {
-    try { return Boolean(await hooks.isDesktopHostAbsentFn(lastInspect)); } catch { return false; }
-  }
-  if (targetPlatform !== 'win32') return false;
-  const effectiveProbeLock =
-    typeof probeLockfileFn === 'function'
-      ? probeLockfileFn
-      : typeof hooks.probeLockfileFn === 'function'
-        ? hooks.probeLockfileFn
-        : probeWindowsLockfileReleasedSync;
-  const effectiveLockPath =
-    lockfilePath !== undefined && lockfilePath !== null
-      ? String(lockfilePath)
-      : resolveWindowsAntigravityLockfilePath();
-  const isLockfileReleased = () => {
-    try { return effectiveProbeLock(effectiveLockPath)?.released === true; } catch { return false; }
-  };
-  const hasLockfileTarget =
-    lockfilePath !== undefined ||
-    typeof probeLockfileFn === 'function' ||
-    typeof hooks.probeLockfileFn === 'function';
-
-  const hasCustom = Boolean(
-    typeof hooks.evaluateExitGate === 'function' ||
-      typeof hooks.inspectProcesses === 'function' ||
-      typeof hooks.checkRunning === 'function'
-  );
-  if (hasCustom) {
-    if (lastInspect?.signals?.allWindowless !== true) return false;
-    if (lastInspect?.signals?.hostPidStatus === 'alive') return false;
-    if (
-      lastInspect?.signals &&
-      Object.prototype.hasOwnProperty.call(lastInspect.signals, 'lockfileReleased') &&
-      lastInspect.signals.lockfileReleased !== true
-    ) {
-      return false;
-    }
-    if ((lastInspect?.blockers || []).some((b) => String(b?.imageName || '').toLowerCase() === 'lockfile')) {
-      return false;
-    }
-    const hasWindowedBlocker = (lastInspect?.blockers || []).some(
-      (b) => WIN_ANTIGRAVITY_EXE_RE.test(String(b?.imageName || '')) && b?.windowTitle && !isWindowlessTasklistTitle(b.windowTitle)
-    );
-    if (hasWindowedBlocker) return false;
-    if (hasLockfileTarget && !isLockfileReleased()) return false;
-    return true;
-  }
-  if (hostPid > 0 && hostPid !== process.pid && isPidAliveSync(hostPid, killFn)) return false;
-  if (!isLockfileReleased()) return false;
-  const tlOpts = { encoding: 'buffer', windowsHide: true, timeout: 7000, maxBuffer: 8 * 1024 * 1024 };
-  try {
-    const raw =
-      typeof hooks.tasklistCsv === 'string' || Buffer.isBuffer(hooks.tasklistCsv)
-        ? hooks.tasklistCsv
-        : await (typeof hooks.execAsync === 'function'
-            ? hooks.execAsync('tasklist.exe', ['/NH', '/FO', 'CSV', '/V'], tlOpts)
-            : new Promise((resolve, reject) => {
-                execFile('tasklist.exe', ['/NH', '/FO', 'CSV', '/V'], tlOpts, (err, stdout) => (err ? reject(err) : resolve(stdout)));
-              }));
-    const text = decodeWindowsConsoleOutput(raw).trim();
-    if (!text) return false;
-    let parsedRows = 0;
-    for (const rawLine of text.split(/\r?\n/)) {
-      const fields = parseCsvFields(rawLine);
-      if (fields.length < 2) continue;
-      parsedRows += 1;
-      const imageName = fields[0];
-      const pid = Number(fields[1]);
-      if (!WIN_ANTIGRAVITY_EXE_RE.test(imageName)) continue;
-      if (hostPid > 0 && pid === hostPid) return false;
-      const hasWindowCol = fields.length >= 9;
-      const windowTitle = hasWindowCol ? String(fields[8] || '').trim() : '<missing-title-col>';
-      if (!hasWindowCol || !isWindowlessTasklistTitle(windowTitle)) return false;
-    }
-    return parsedRows > 0;
-  } catch {
-    return false;
-  }
+function isDesktopHostAbsentAfterTimeout(args) {
+  return checkDesktopHostAbsentAfterFailure({
+    ...args,
+    deps: {
+      isPidAliveSync,
+      desktopMainAppRe: POSIX_DESKTOP_MAIN_APP_RE,
+      electronAppRe: POSIX_ELECTRON_APP_RE,
+      winAntigravityExeRe: WIN_ANTIGRAVITY_EXE_RE,
+      isWindowlessTasklistTitle,
+      probeWindowsLockfileReleasedSync,
+      resolveWindowsAntigravityLockfilePath,
+      decodeWindowsConsoleOutput,
+      parseCsvFields,
+    },
+  });
 }
 
 // 离线归档/还原与可选重启编排器：温和退出 -> 等退出(含自有 Daemon 让位) -> 静置双检 -> 移动 -> 重启
@@ -2439,7 +2370,7 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
         ? { ok: false, action, code: 'MANUAL_QUIT_REQUIRED', manualQuitRequired: true, error: sMsg('manualQuitNoMove', msgLang), relaunched: false, blockers: blockerSummary }
         : { ok: false, action, code: 'HOST_EXIT_TIMEOUT', error: sMsg('hostExitTimeout', msgLang), relaunched: false, blockers: blockerSummary };
       if (out.code === 'HOST_EXIT_TIMEOUT' && gracefulQuit && relaunch && quitRequested) {
-        const hostAbsent = await isWindowsDesktopHostAbsentAfterTimeout({
+        const hostAbsent = await isDesktopHostAbsentAfterTimeout({
           targetPlatform, hostPid, lastInspect, hooks, killFn: killDaemonFn, lockfilePath: gateLockfilePath, probeLockfileFn: hooks.probeLockfileFn,
         });
         if (hostAbsent) {
@@ -2461,23 +2392,35 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
 
     const hadIsolatedNoStorageLockAgy = Array.isArray(lastInspect.ignoredAcp) && lastInspect.ignoredAcp.some((x) => Boolean(x?.isolatedNoStorageLock));
     const settleBaseline = hadIsolatedNoStorageLockAgy ? sampleStorageSettleSnapshot(convDir, hooks.fsImpl) : null;
-    const abortSettle = (phase, msgKey) => {
-      trace('HOST_RESTARTED_DURING_SETTLE', { phase, blockers: lastInspect.blockers });
-      const out = { ok: false, action, code: 'HOST_RESTARTED_DURING_SETTLE', error: sMsg(msgKey, msgLang), relaunched: false };
+    const abortSettle = async (phase, msgKey) => {
+      const blockerSummary = summarizeBlockersForResult(lastInspect.blockers);
+      const out = { ok: false, action, code: 'HOST_RESTARTED_DURING_SETTLE', error: sMsg(msgKey, msgLang), relaunched: false, blockers: blockerSummary };
+      if (gracefulQuit && relaunch && quitRequested) {
+        const hostAbsent = await isDesktopHostAbsentAfterTimeout({
+          targetPlatform, hostPid, lastInspect, hooks, killFn: killDaemonFn, lockfilePath: gateLockfilePath, probeLockfileFn: hooks.probeLockfileFn,
+        });
+        if (hostAbsent) {
+          let rescued = false;
+          try { rescued = Boolean(await launchHost(exePath, ['--remote-debugging-port=0'])); } catch { rescued = false; }
+          out.relaunched = rescued;
+          trace('HOST_SETTLE_ABORT_RELAUNCH', { phase, relaunched: rescued, blockers: blockerSummary });
+        }
+      }
+      trace('HOST_RESTARTED_DURING_SETTLE', { phase, blockers: lastInspect.blockers, relaunched: out.relaunched });
       writeLastArchiveResult(archiveDir, out);
       return out;
     };
 
     // 静置 3~5 秒 + 双重 fail-closed 复检
     if (settleMs > 0) await sleepFn(settleMs);
-    if (await safeIsRunningAsync()) return abortSettle('settle-1', 'restartedDuringSettle');
+    if (await safeIsRunningAsync()) return await abortSettle('settle-1', 'restartedDuringSettle');
     if (hadIsolatedNoStorageLockAgy && hasStorageSettleSnapshotDrift(settleBaseline, sampleStorageSettleSnapshot(convDir, hooks.fsImpl))) {
-      return abortSettle('settle-1-storage-drift', 'restartedDuringSettle');
+      return await abortSettle('settle-1-storage-drift', 'restartedDuringSettle');
     }
     if (recheckGapMs > 0) await sleepFn(recheckGapMs);
-    if (await safeIsRunningAsync()) return abortSettle('settle-2', 'restartedDuringRecheck');
+    if (await safeIsRunningAsync()) return await abortSettle('settle-2', 'restartedDuringRecheck');
     if (hadIsolatedNoStorageLockAgy && hasStorageSettleSnapshotDrift(settleBaseline, sampleStorageSettleSnapshot(convDir, hooks.fsImpl))) {
-      return abortSettle('settle-2-storage-drift', 'restartedDuringRecheck');
+      return await abortSettle('settle-2-storage-drift', 'restartedDuringRecheck');
     }
 
     trace('SETTLE_PASSED', { settleMs, recheckGapMs, ignoredSidecars: lastInspect.ignoredSidecars });
@@ -2544,7 +2487,7 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
       if (relaunchDelayMs > 0) await sleepFn(relaunchDelayMs);
       if (!(await safeIsRunningAsync(postOpGateOpts))) relaunched = Boolean(await launchHost(exePath, ['--remote-debugging-port=0']));
     } else if (relaunch && opRes?.code === 'LANGUAGE_SERVER_RUNNING' && gracefulQuit && quitRequested) {
-      const hostAbsent = await isWindowsDesktopHostAbsentAfterTimeout({
+      const hostAbsent = await isDesktopHostAbsentAfterTimeout({
         targetPlatform, hostPid, lastInspect, hooks, killFn: killDaemonFn, lockfilePath: gateLockfilePath, probeLockfileFn: hooks.probeLockfileFn,
       });
       if (hostAbsent) {

@@ -2671,3 +2671,177 @@ test('P1-1 & P1-2: settleBaseline avoids <12s false recent-metadata-write abort 
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('Issue #343: macOS sidecar_sdk helpers are exempted into ignoredSidecars while desktop/Electron/LS processes remain blockers', async () => {
+  const { isPosixPluginSidecarCommandLine, inspectLanguageServerProcesses, parsePosixProcessList } = await import(
+    '../sidecars/daemon/archive-process-gate.mjs'
+  );
+
+  const sidecarCompose = '/Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper.app/Contents/MacOS/Antigravity Helper --import=file:///Users/test/.gemini/antigravity/lib/node_modules/sidecar_sdk/register_loader.js ../launch.mjs compose-preview';
+  const sidecarMain = '/Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper.app/Contents/MacOS/Antigravity Helper --import=file:///Users/test/.gemini/antigravity/lib/node_modules/sidecar_sdk/register_loader.js main.mjs';
+  const mainApp = '/Applications/Antigravity.app/Contents/MacOS/Antigravity --remote-debugging-port=0';
+  const rendererHelper = '/Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper (Renderer).app/Contents/MacOS/Antigravity Helper (Renderer) --type=renderer';
+  const gpuHelper = '/Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper.app/Contents/MacOS/Antigravity Helper --type=gpu-process --import=file:///Users/test/.gemini/antigravity/lib/node_modules/sidecar_sdk/register_loader.js';
+  const plainHelper = '/Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper.app/Contents/MacOS/Antigravity Helper --some-other-arg';
+  const lsProc = '/Applications/Antigravity.app/Contents/Resources/app/extensions/antigravity/bin/language_server_macos_arm --import=file:///Users/test/.gemini/antigravity/lib/node_modules/sidecar_sdk/register_loader.js';
+
+  assert.equal(isPosixPluginSidecarCommandLine(sidecarCompose), true);
+  assert.equal(isPosixPluginSidecarCommandLine(sidecarMain), true);
+  assert.equal(isPosixPluginSidecarCommandLine(mainApp), false);
+  assert.equal(isPosixPluginSidecarCommandLine(rendererHelper), false);
+  assert.equal(isPosixPluginSidecarCommandLine(gpuHelper), false);
+  assert.equal(isPosixPluginSidecarCommandLine(plainHelper), false);
+  assert.equal(isPosixPluginSidecarCommandLine(lsProc), false);
+
+  const psOnlySidecars = `90580 ${sidecarCompose}\n90582 ${sidecarMain}\n`;
+  assert.equal(parsePosixProcessList(psOnlySidecars, { platform: 'darwin' }), false);
+  const resOnly = inspectLanguageServerProcesses({ platform: 'darwin', exec: () => psOnlySidecars });
+  assert.equal(resOnly.running, false);
+  assert.deepEqual(resOnly.blockers, []);
+  assert.equal(resOnly.ignoredSidecars.length, 2);
+  assert.equal(resOnly.ignoredSidecars[0].pid, 90580);
+  assert.equal(resOnly.ignoredSidecars[0].sidecarSdk, true);
+
+  for (const [label, line] of [
+    ['mainApp', `1001 ${mainApp}`],
+    ['renderer', `1002 ${rendererHelper}`],
+    ['gpu', `1003 ${gpuHelper}`],
+    ['plainHelper', `1004 ${plainHelper}`],
+    ['language_server', `1005 ${lsProc}`],
+  ]) {
+    const res = inspectLanguageServerProcesses({ platform: 'darwin', exec: () => `${psOnlySidecars}${line}\n` });
+    assert.equal(res.running, true, `${label} must remain a blocker even when sidecar_sdk helpers exist`);
+    assert.equal(res.blockers.length, 1);
+  }
+});
+
+test('Issue #343: macOS HOST_EXIT_TIMEOUT and HOST_RESTARTED_DURING_SETTLE rescue-relaunch desktop host when main app is absent', async () => {
+  const { executeArchiveTaskSequence, readLastArchiveResult } = await import(
+    '../sidecars/daemon/conversation-archive.mjs'
+  );
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-macos-rescue-'));
+  try {
+    const convDir = path.join(tmpDir, 'conversations');
+    const archiveDir = path.join(tmpDir, 'archive');
+    fs.mkdirSync(convDir, { recursive: true });
+    fs.mkdirSync(archiveDir, { recursive: true });
+
+    // 1) HOST_EXIT_TIMEOUT on darwin: desktop main app absent -> rescue relaunch
+    {
+      let launched = 0;
+      const out = await executeArchiveTaskSequence(
+        {
+          action: 'archive-and-restart',
+          convDir,
+          archiveDir,
+          hostPid: 42001,
+          exePath: '/Applications/Antigravity.app',
+          gracefulQuit: true,
+          relaunch: true,
+          waitExitTimeoutMs: 500,
+          pollMs: 50,
+          settleMs: 50,
+        },
+        {
+          platform: 'darwin',
+          requestGracefulQuit: async () => true,
+          inspectProcesses: () => ({
+            running: true,
+            blockers: [{ imageName: 'agy', pid: 48817 }],
+            ignoredAcp: [],
+            ignoredSidecars: [],
+          }),
+          psText: '48817 /Users/test/.local/bin/agy -p /credits --output-format json\n',
+          killFn: () => { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; },
+          launchHost: async () => { launched += 1; return true; },
+          sleep: async () => {},
+        }
+      );
+      assert.equal(out.ok, false);
+      assert.equal(out.code, 'HOST_EXIT_TIMEOUT');
+      assert.equal(out.relaunched, true, 'macOS HOST_EXIT_TIMEOUT must rescue-relaunch when desktop host is absent');
+      assert.equal(launched, 1);
+    }
+
+    // 2) HOST_RESTARTED_DURING_SETTLE on darwin caused by external agy CLI -> rescue relaunch + blockers persisted
+    {
+      let pollCount = 0;
+      let launched = 0;
+      const out = await executeArchiveTaskSequence(
+        {
+          action: 'archive-and-restart',
+          convDir,
+          archiveDir,
+          hostPid: 42002,
+          exePath: '/Applications/Antigravity.app',
+          gracefulQuit: true,
+          relaunch: true,
+          waitExitTimeoutMs: 500,
+          pollMs: 50,
+          settleMs: 50,
+          recheckGapMs: 50,
+        },
+        {
+          platform: 'darwin',
+          requestGracefulQuit: async () => true,
+          inspectProcesses: () => {
+            pollCount += 1;
+            if (pollCount === 1) return { running: true, blockers: [{ imageName: 'Antigravity', pid: 42002 }], ignoredAcp: [], ignoredSidecars: [] };
+            if (pollCount === 2) return { running: false, blockers: [], ignoredAcp: [], ignoredSidecars: [] };
+            return { running: true, blockers: [{ imageName: 'agy', pid: 48972 }], ignoredAcp: [], ignoredSidecars: [] };
+          },
+          psText: '48972 /Users/test/.local/bin/agy -p /credits --output-format json\n',
+          killFn: () => { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; },
+          launchHost: async () => { launched += 1; return true; },
+          sleep: async () => {},
+        }
+      );
+      assert.equal(out.ok, false);
+      assert.equal(out.code, 'HOST_RESTARTED_DURING_SETTLE');
+      assert.equal(out.relaunched, true, 'macOS HOST_RESTARTED_DURING_SETTLE must rescue-relaunch when desktop host is absent');
+      assert.equal(launched, 1);
+      const persisted = readLastArchiveResult(archiveDir);
+      assert.equal(persisted?.code, 'HOST_RESTARTED_DURING_SETTLE');
+      assert.equal(persisted?.blockers?.[0]?.imageName, 'agy');
+    }
+
+    // 3) Negative guard: if desktop main Antigravity.app IS present in ps, must NOT double-launch
+    {
+      let launched = 0;
+      const out = await executeArchiveTaskSequence(
+        {
+          action: 'archive-and-restart',
+          convDir,
+          archiveDir,
+          hostPid: 42003,
+          exePath: '/Applications/Antigravity.app',
+          gracefulQuit: true,
+          relaunch: true,
+          waitExitTimeoutMs: 500,
+          pollMs: 50,
+          settleMs: 50,
+        },
+        {
+          platform: 'darwin',
+          requestGracefulQuit: async () => true,
+          inspectProcesses: () => ({
+            running: true,
+            blockers: [{ imageName: 'Antigravity', pid: 50001 }],
+            ignoredAcp: [],
+            ignoredSidecars: [],
+          }),
+          psText: '50001 /Applications/Antigravity.app/Contents/MacOS/Antigravity --remote-debugging-port=0\n',
+          killFn: () => { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; },
+          launchHost: async () => { launched += 1; return true; },
+          sleep: async () => {},
+        }
+      );
+      assert.equal(out.ok, false);
+      assert.equal(out.code, 'HOST_EXIT_TIMEOUT');
+      assert.equal(out.relaunched, false, 'Must NOT rescue-relaunch when desktop Antigravity.app is still running');
+      assert.equal(launched, 0);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

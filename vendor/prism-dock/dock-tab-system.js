@@ -61,12 +61,25 @@ function renderGen(ph,d,ctx,st,stale){
   // Language Server & Storage Health + GOMEMLIMIT + Restore Archive + Storage Detail Workbench
   const fmtMb=(v)=>{const n=Number(v)||0;return n>=1024?`${(n/1024).toFixed(2)} GB`:`${Math.round(n)} MB`;};
   const hBadge=sp('dock-badge',T('sysHealthProbe'));hBadge.setAttribute?.('data-testid','prism-sys-storage-health-badge');
+  const lastArcTag=sp('micro-badge is-warn',T('sysLastArchiveFail')),lastArcTs=sp('dock-muted dock-mono',''),lastArcMsg=mu(''),lastArcBlk=E('p','dock-muted dock-mono','');
+  const lastArcEl=dv('dock-notice-soft',[dv('dock-row-info',[dv('dock-row',[lastArcTag,lastArcTs]),lastArcMsg,lastArcBlk])],{'data-testid':'prism-sys-last-archive-error',role:'status',hidden:true});
   const applyHealth=(r)=>{
     if(!r||r.ok===false||r.offline)return;
     const sum=T('sysHealthSum',{total:fmtMb(r.totalMb),main:r.mainCount||0,sub:r.subagentCount||0,subMb:fmtMb(r.subagentMb)});
     const mem=Number(r.lsMemoryMb)>0?` · ${T('sysLsMem',{mem:fmtMb(r.lsMemoryMb)})}`:'';
     hBadge.textContent=sum+mem;
     hBadge.classList?.toggle?.('is-warn',Boolean(r.warn));
+    const lr=r.lastArchiveResult;
+    if(lr&&lr.ok===false&&(lr.error||lr.code)){
+      const blks=Array.isArray(lr.blockers)?lr.blockers.map((x)=>x&&x.imageName?(x.pid?`${x.imageName} (${x.pid})`:x.imageName):'').filter(Boolean).slice(0,3):[];
+      const ts=fTs(lr.recordedAt),bk=blks.join(', ');
+      lastArcTs.textContent=ts;
+      lastArcTs.hidden=!ts;
+      lastArcMsg.textContent=lr.error||lr.code;
+      lastArcBlk.textContent=bk;
+      lastArcBlk.hidden=!bk;
+      lastArcEl.hidden=false;
+    }else lastArcEl.hidden=true;
   };
   const loadHealth=(force)=>{
     hRef.disabled=true;
@@ -154,7 +167,7 @@ function renderGen(ph,d,ctx,st,stale){
     dv('dock-fold-body',[detPre,dv('dock-btn-row',[detRef,prepSub,prepOld])]),
   ]);
 
-  const healthRow=dv('dock-row is-stacked',[dv('dock-row',[sp('dock-row-label',T('sysHealthTitle')),hRef]),hBadge],{'data-dock-section':'storage-health','data-field-id':'storageHealth'});
+  const healthRow=dv('dock-row is-stacked',[dv('dock-row',[sp('dock-row-label',T('sysHealthTitle')),hRef]),hBadge,lastArcEl],{'data-dock-section':'storage-health','data-field-id':'storageHealth'});
   const goMemRow=dv('dock-row is-stacked',[dv('dock-row-info',[sp('dock-row-label',T('sysGoMemTitle')),E('p','ctrl-desc',T('sysGoMemDesc')),gmBadge]),dv('dock-inline-group',[gmSel,gmAp,gmCl])],{'data-prism-control':'goMemLimit','data-field-id':'goMemLimit'});
 
   const sl=dv('dock-snapshot-list');

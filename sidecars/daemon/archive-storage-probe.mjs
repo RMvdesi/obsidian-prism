@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
 
 const DEFAULT_RECENT_WRITE_MS = 12_000;
 const DEFAULT_HUB_RECENT_NO_PORT_MS = 86_400_000;
@@ -556,5 +557,144 @@ export async function probeWindowsStorageBusyAsync(convDir, opts = {}) {
     return { busy: false, reason: 'clear' };
   } catch {
     return { busy: true, reason: 'probe-exception' };
+  }
+}
+
+export async function checkDesktopHostAbsentAfterFailure({
+  targetPlatform,
+  hostPid,
+  lastInspect,
+  hooks,
+  killFn,
+  lockfilePath = undefined,
+  probeLockfileFn = undefined,
+  deps = {},
+}) {
+  if (typeof hooks.isDesktopHostAbsentFn === 'function') {
+    try { return Boolean(await hooks.isDesktopHostAbsentFn(lastInspect)); } catch { return false; }
+  }
+  const {
+    isPidAliveSync,
+    desktopMainAppRe,
+    electronAppRe,
+    winAntigravityExeRe,
+    isWindowlessTasklistTitle,
+    probeWindowsLockfileReleasedSync,
+    resolveWindowsAntigravityLockfilePath,
+    decodeWindowsConsoleOutput,
+    parseCsvFields,
+  } = deps;
+  if (targetPlatform === 'darwin' || targetPlatform === 'linux') {
+    if (hostPid > 0 && hostPid !== process.pid && isPidAliveSync(hostPid, killFn)) return false;
+    const blockers = Array.isArray(lastInspect?.blockers) ? lastInspect.blockers : [];
+    if (blockers.some((b) => /^<(?:probe-error|empty-ps|invalid-ps)/i.test(String(b?.imageName || '')))) return false;
+    const hasCustom = Boolean(
+      typeof hooks.evaluateExitGate === 'function' ||
+        typeof hooks.inspectProcesses === 'function' ||
+        typeof hooks.checkRunning === 'function'
+    );
+    if (hasCustom && typeof hooks.psText !== 'string') {
+      if (hostPid > 0 && blockers.some((b) => Number(b?.pid) === hostPid)) return false;
+      return hostPid > 0 || blockers.every((b) => String(b?.imageName || '').toLowerCase() === 'agy');
+    }
+    try {
+      const psOpts = { encoding: 'utf8', timeout: 5000, maxBuffer: 8 * 1024 * 1024 };
+      const raw =
+        typeof hooks.psText === 'string'
+          ? hooks.psText
+          : await (typeof hooks.execAsync === 'function'
+              ? hooks.execAsync('ps', ['-ww', '-eo', 'pid=,args='], psOpts)
+              : new Promise((resolve, reject) => {
+                  execFile('ps', ['-ww', '-eo', 'pid=,args='], psOpts, (err, stdout) => (err ? reject(err) : resolve(String(stdout || ''))));
+                }));
+      const text = String(raw || '').trim();
+      if (!text) return false;
+      let parsedRows = 0;
+      for (const rawLine of text.split(/\r?\n/)) {
+        const m = /^\s*(\d+)\s+(.+)$/.exec(rawLine);
+        if (!m) continue;
+        parsedRows += 1;
+        const pid = Number(m[1]);
+        const cmd = m[2].trim();
+        if (pid === process.pid) continue;
+        if (hostPid > 0 && pid === hostPid) return false;
+        if (targetPlatform === 'darwin') {
+          if (desktopMainAppRe.test(cmd)) return false;
+        } else if (/^(?:["']?)(?:\S*\/)?antigravity(?:\.appimage)?(?:["']?)(?:\s|$)/i.test(cmd) || electronAppRe.test(cmd)) {
+          return false;
+        }
+      }
+      return parsedRows > 0;
+    } catch {
+      return false;
+    }
+  }
+  if (targetPlatform !== 'win32') return false;
+  const effectiveProbeLock =
+    typeof probeLockfileFn === 'function'
+      ? probeLockfileFn
+      : typeof hooks.probeLockfileFn === 'function'
+        ? hooks.probeLockfileFn
+        : probeWindowsLockfileReleasedSync;
+  const effectiveLockPath =
+    lockfilePath !== undefined && lockfilePath !== null
+      ? String(lockfilePath)
+      : resolveWindowsAntigravityLockfilePath();
+  const isLockfileReleased = () => {
+    try { return effectiveProbeLock(effectiveLockPath)?.released === true; } catch { return false; }
+  };
+  const hasLockfileTarget =
+    lockfilePath !== undefined || typeof probeLockfileFn === 'function' || typeof hooks.probeLockfileFn === 'function';
+  const hasCustom = Boolean(
+    typeof hooks.evaluateExitGate === 'function' ||
+      typeof hooks.inspectProcesses === 'function' ||
+      typeof hooks.checkRunning === 'function'
+  );
+  if (hasCustom) {
+    if (lastInspect?.signals?.allWindowless !== true) return false;
+    if (lastInspect?.signals?.hostPidStatus === 'alive') return false;
+    if (
+      lastInspect?.signals &&
+      Object.prototype.hasOwnProperty.call(lastInspect.signals, 'lockfileReleased') &&
+      lastInspect.signals.lockfileReleased !== true
+    ) return false;
+    if ((lastInspect?.blockers || []).some((b) => String(b?.imageName || '').toLowerCase() === 'lockfile')) return false;
+    const hasWindowedBlocker = (lastInspect?.blockers || []).some(
+      (b) => winAntigravityExeRe.test(String(b?.imageName || '')) && b?.windowTitle && !isWindowlessTasklistTitle(b.windowTitle)
+    );
+    if (hasWindowedBlocker) return false;
+    if (hasLockfileTarget && !isLockfileReleased()) return false;
+    return true;
+  }
+  if (hostPid > 0 && hostPid !== process.pid && isPidAliveSync(hostPid, killFn)) return false;
+  if (!isLockfileReleased()) return false;
+  const tlOpts = { encoding: 'buffer', windowsHide: true, timeout: 7000, maxBuffer: 8 * 1024 * 1024 };
+  try {
+    const raw =
+      typeof hooks.tasklistCsv === 'string' || Buffer.isBuffer(hooks.tasklistCsv)
+        ? hooks.tasklistCsv
+        : await (typeof hooks.execAsync === 'function'
+            ? hooks.execAsync('tasklist.exe', ['/NH', '/FO', 'CSV', '/V'], tlOpts)
+            : new Promise((resolve, reject) => {
+                execFile('tasklist.exe', ['/NH', '/FO', 'CSV', '/V'], tlOpts, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+              }));
+    const text = decodeWindowsConsoleOutput(raw).trim();
+    if (!text) return false;
+    let parsedRows = 0;
+    for (const rawLine of text.split(/\r?\n/)) {
+      const fields = parseCsvFields(rawLine);
+      if (fields.length < 2) continue;
+      parsedRows += 1;
+      const imageName = fields[0];
+      const pid = Number(fields[1]);
+      if (!winAntigravityExeRe.test(imageName)) continue;
+      if (hostPid > 0 && pid === hostPid) return false;
+      const hasWindowCol = fields.length >= 9;
+      const windowTitle = hasWindowCol ? String(fields[8] || '').trim() : '<missing-title-col>';
+      if (!hasWindowCol || !isWindowlessTasklistTitle(windowTitle)) return false;
+    }
+    return parsedRows > 0;
+  } catch {
+    return false;
   }
 }

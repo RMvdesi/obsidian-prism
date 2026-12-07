@@ -13,9 +13,18 @@ export const WIN_AGY_ONLY_PROCESS_RE = /^agy\.exe$/i;
 export const WIN_ANTIGRAVITY_EXE_RE = /^antigravity\.exe$/i;
 export const POSIX_LS_RE = /(?:^|\/)language_server(?:[^\s/]*)?(?:\s|$)/i;
 export const POSIX_ANTIGRAVITY_APP_RE = /(?:^|\/)Antigravity(?:\s+Helper(?:\s+\([^)]+\))?)?\.app\/Contents\/MacOS\//i;
+export const POSIX_DESKTOP_MAIN_APP_RE = /(?:^|\/)Antigravity\.app\/Contents\/MacOS\/Antigravity(?:\s|$)/i;
 export const POSIX_HOST_ARGV0_RE = /^(?:["']?)(?:\S*\/)?(?:antigravity(?:\.appimage)?|agy)(?:["']?)(?:\s|$)/i;
 export const POSIX_ELECTRON_APP_RE = /(?:^|\/)antigravity\/resources\/app/i;
 export const POSIX_SELF_SCRIPT_RE = /(?:^|[\/\s"'])(?:conversation-archive\.mjs|archive-(?:subagents|old-main)\.(?:sh|command)|restore-(?:latest-archive|batch-[0-9T-]+(?:-[a-f0-9]{8})?)\.(?:sh|command))(?:["'\s]|$)/i;
+
+const POSIX_HELPER_APP_RE = /(?:^|\/)Antigravity\s+Helper\.app\/Contents\/MacOS\/Antigravity\s+Helper(?:\s|$)/i;
+const POSIX_ELECTRON_SUBPROCESS_FLAG_RE = /(?:^|\s)--type=(?:renderer|gpu-process|utility|zygote|crashpad-handler|broker)(?:\s|$)/i;
+const POSIX_SIDECAR_SDK_RE = /(?:^|\s)--import=(?:["']?)(?:file:\/\/)?[^\s"']*\/node_modules\/sidecar_sdk\/register_loader\.js(?:["']?)(?:\s|$)/i;
+export const isPosixPluginSidecarCommandLine = (cmd) => {
+  const s = String(cmd || '').trim();
+  return Boolean(s && !POSIX_LS_RE.test(s) && !POSIX_ELECTRON_SUBPROCESS_FLAG_RE.test(s) && POSIX_HELPER_APP_RE.test(s) && POSIX_SIDECAR_SDK_RE.test(s));
+};
 
 const AGY_ACP_SUBCOMMAND_RE = /(?:^|[\\/\s"'])agy(?:\.exe)?["']?\s+acp(?:\s|$)/i;
 const WINDOWLESS_TITLE_RE = /^(?:N\/A|暂缺|暫缺|暂无|なし|該当なし|해당 없음|nicht zutreffend|non disponible|no disponible|yok|н\/д|OleMainThreadWndName|Default IME|MSCTFIME UI|GDI\+ Window|DWM Notification Window)?$/i;
@@ -353,10 +362,11 @@ function parsePosixProcessListDetailed(
   } = {}
 ) {
   const text = String(psText || '').trim();
-  if (!text) return { running: true, blockers: [{ imageName: '<empty-ps>', pid: 0 }], ignoredAcp: [] };
+  if (!text) return { running: true, blockers: [{ imageName: '<empty-ps>', pid: 0 }], ignoredAcp: [], ignoredSidecars: [] };
   let parsedCount = 0;
   const blockers = [];
   const ignoredAcp = [];
+  const ignoredSidecars = [];
   for (const rawLine of text.split(/\r?\n/)) {
     const m = /^\s*(\d+)\s+(.+)$/.exec(rawLine);
     if (!m) continue;
@@ -368,7 +378,8 @@ function parsePosixProcessListDetailed(
     const isLs = POSIX_LS_RE.test(cmd);
     if (isLs) { blockers.push({ imageName: 'language_server', pid }); continue; }
     if (POSIX_ANTIGRAVITY_APP_RE.test(cmd) || POSIX_ELECTRON_APP_RE.test(cmd)) {
-      blockers.push({ imageName: 'Antigravity', pid });
+      if (isPosixPluginSidecarCommandLine(cmd)) ignoredSidecars.push({ imageName: 'Antigravity Helper', pid, sidecarSdk: true });
+      else blockers.push({ imageName: 'Antigravity', pid });
       continue;
     }
     if (POSIX_HOST_ARGV0_RE.test(cmd)) {
@@ -379,8 +390,8 @@ function parsePosixProcessListDetailed(
       }
     }
   }
-  if (parsedCount === 0) return { running: true, blockers: [{ imageName: '<invalid-ps>', pid: 0 }], ignoredAcp: [] };
-  return { running: blockers.length > 0, blockers, ignoredAcp };
+  if (parsedCount === 0) return { running: true, blockers: [{ imageName: '<invalid-ps>', pid: 0 }], ignoredAcp: [], ignoredSidecars: [] };
+  return { running: blockers.length > 0, blockers, ignoredAcp, ignoredSidecars };
 }
 
 export function parsePosixProcessList(psText, opts = {}) {
@@ -408,7 +419,7 @@ export function inspectLanguageServerProcesses({
     const out = exec('ps', ['-ww', '-eo', 'pid=,args='], { encoding: 'utf8', timeout: 5000, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
     return parsePosixProcessListDetailed(out, { selfPid, selfPpid, platform: platform === 'darwin' ? 'darwin' : 'linux', defaultGeminiDir, defaultAppDataDir });
   } catch (err) {
-    return { running: true, blockers: [{ imageName: `<probe-error:${String(err?.code || 'ERR')}>`, pid: 0 }], ignoredAcp: [] };
+    return { running: true, blockers: [{ imageName: `<probe-error:${String(err?.code || 'ERR')}>`, pid: 0 }], ignoredAcp: [], ignoredSidecars: [] };
   }
 }
 
