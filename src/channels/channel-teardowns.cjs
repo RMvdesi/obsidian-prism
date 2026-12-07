@@ -646,6 +646,8 @@ const PRISM_DOCK_REMOVE_EXPRESSION = `(() => {
   try { document.getElementById?.('ag-prism-dock-trigger-css')?.remove?.(); } catch {}
   try { document.querySelectorAll?.('[data-testid="ag-prism-dock-trigger"], [data-testid="ag-prism-dock-host"], #ag-prism-theme-toggle, .ag-prism-theme-toast')?.forEach?.((n) => n.remove()); } catch {}
   try { document.documentElement?.removeAttribute?.('data-ag-dock-sheet-yield'); } catch {}
+  try { document.documentElement?.removeAttribute?.('data-ag-dock-right-slot-yield'); } catch {}
+  try { document.documentElement?.style?.removeProperty?.('--ag-dock-user-width'); } catch {}
   try {
     const portal = document.getElementById?.('ag-prism-overlay-portal');
     if (portal && (typeof portal.childElementCount === 'number' ? portal.childElementCount === 0 : Array.isArray(portal.children) && portal.children.length === 0)) portal.remove();

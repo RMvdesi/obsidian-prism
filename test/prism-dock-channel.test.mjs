@@ -702,6 +702,8 @@ test('6. P0-B regressions: browser WebContentsView dual-track yield, PR#104 scop
     auxPortal.setAttribute('id', 'ag-prism-aux-portal');
     doc.body.appendChild(auxPortal);
     doc.documentElement.setAttribute('data-ag-dock-sheet-yield', '1');
+    doc.documentElement.setAttribute('data-ag-dock-right-slot-yield', '1');
+    doc.documentElement.style.setProperty('--ag-dock-user-width', '480px');
     const sb = { document: doc };
     sb.window = sb;
     sb.globalThis = sb;
@@ -709,6 +711,14 @@ test('6. P0-B regressions: browser WebContentsView dual-track yield, PR#104 scop
     assert.equal(doc.getElementById('ag-prism-aux-portal'), null, 'OMNI_REMOVE_EXPRESSION must clean #ag-prism-aux-portal');
     vm.runInNewContext(cdp.PRISM_DOCK_REMOVE_EXPRESSION, sb);
     assert.equal(doc.documentElement.getAttribute('data-ag-dock-sheet-yield'), null, 'PRISM_DOCK_REMOVE_EXPRESSION must strip data-ag-dock-sheet-yield');
+    assert.equal(doc.documentElement.getAttribute('data-ag-dock-right-slot-yield'), null, 'PRISM_DOCK_REMOVE_EXPRESSION must strip data-ag-dock-right-slot-yield');
+    assert.equal(
+      (typeof doc.documentElement.style.getPropertyValue === 'function'
+        ? doc.documentElement.style.getPropertyValue('--ag-dock-user-width')
+        : doc.documentElement.style['--ag-dock-user-width']) || '',
+      '',
+      'PRISM_DOCK_REMOVE_EXPRESSION must clear --ag-dock-user-width on documentElement'
+    );
   }
 
   // Verify dock-layout.css & TRIG_CSS rules
@@ -1190,6 +1200,78 @@ test('8. P0-2 dock-shell + ui-runtime 4 epoch paths and browser hole without .ag
     assert.equal(dock.getState().layout, 'pinned', 'Manual setPinned(true) with right-side hole must remain pinned');
     assert.equal(hostEl.parentNode, auxSplit, 'Manual setPinned(true) must stay mounted in aux-pane-split');
 
+    dock.destroy();
+  }
+});
+
+test('9. macOS pinned dock yields .agy-inset-shell right slot into titlebar and preserves non-macOS behavior', () => {
+  const getStyleVar = (el, k) => (typeof el.style.getPropertyValue === 'function' ? el.style.getPropertyValue(k) : el.style[k]) || '';
+
+  // Part A: macOS (insetPx === 0) sets data-ag-dock-right-slot-yield="1" and mirrors --ag-dock-user-width on documentElement
+  {
+    const { doc, sandbox, auxSplit } = createDockTestEnv();
+    sandbox.navigator = { platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)' };
+    const sheet = doc.createElement('div');
+    sheet.className = 'agy-sheet';
+    auxSplit.parentNode.appendChild(sheet);
+    sheet.appendChild(auxSplit);
+
+    const dock = sandbox.__agPrismDock;
+    const hostEl = doc.querySelector('[data-testid="ag-prism-dock-host"]');
+    const trigCssText = doc.getElementById('ag-prism-dock-trigger-css')?.textContent || '';
+    assert.ok(
+      trigCssText.includes('html[data-ag-dock-right-slot-yield="1"] .agy-inset-shell>div.absolute.right-0{right:clamp('),
+      'TRIG_CSS must shift .agy-inset-shell > div.absolute.right-0 when data-ag-dock-right-slot-yield is active'
+    );
+
+    // Overlay mode must NOT shift the right slot
+    dock.open();
+    assert.equal(dock.getState().layout, 'overlay');
+    assert.equal(doc.documentElement.getAttribute('data-ag-dock-right-slot-yield'), null);
+
+    // Pinned mode on macOS must set both sheet-yield and right-slot-yield
+    dock.setPinned(true, { persist: false });
+    assert.equal(dock.getState().layout, 'pinned');
+    assert.equal(doc.documentElement.getAttribute('data-ag-dock-sheet-yield'), '1');
+    assert.equal(doc.documentElement.getAttribute('data-ag-dock-right-slot-yield'), '1');
+
+    // Keyboard resize must mirror --ag-dock-user-width onto documentElement in lockstep with hostEl
+    const resizeHandle = hostEl.shadowRoot.querySelector('[data-testid="prism-dock-resize-handle"]');
+    assert.ok(resizeHandle, 'dock-resize-handle must exist');
+    resizeHandle.dispatchEvent({ type: 'keydown', key: 'ArrowLeft' });
+    const hostWidth = getStyleVar(hostEl, '--ag-dock-user-width');
+    assert.ok(/^\d+px$/.test(hostWidth), 'resize must update host --ag-dock-user-width');
+    assert.equal(getStyleVar(doc.documentElement, '--ag-dock-user-width'), hostWidth, 'documentElement must mirror --ag-dock-user-width for right-slot offset');
+
+    // Closing or unpinning must clear data-ag-dock-right-slot-yield
+    dock.setPinned(false, { persist: false });
+    assert.equal(doc.documentElement.getAttribute('data-ag-dock-right-slot-yield'), null);
+    dock.setPinned(true, { persist: false });
+    assert.equal(doc.documentElement.getAttribute('data-ag-dock-right-slot-yield'), '1');
+    dock.close({ immediate: true });
+    assert.equal(doc.documentElement.getAttribute('data-ag-dock-right-slot-yield'), null);
+
+    // destroy() must clear both attribute and CSS variable
+    dock.destroy();
+    assert.equal(doc.documentElement.getAttribute('data-ag-dock-right-slot-yield'), null);
+    assert.equal(getStyleVar(doc.documentElement, '--ag-dock-user-width'), '');
+  }
+
+  // Part B: Non-macOS (Windows/Linux, insetPx > 0) must NOT shift .agy-inset-shell right slot (window controls live there)
+  {
+    const { doc, sandbox, auxSplit } = createDockTestEnv();
+    sandbox.navigator = { platform: 'Win32', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' };
+    const sheet = doc.createElement('div');
+    sheet.className = 'agy-sheet';
+    auxSplit.parentNode.appendChild(sheet);
+    sheet.appendChild(auxSplit);
+
+    const dock = sandbox.__agPrismDock;
+    dock.open();
+    dock.setPinned(true, { persist: false });
+    assert.equal(dock.getState().layout, 'pinned');
+    assert.equal(doc.documentElement.getAttribute('data-ag-dock-sheet-yield'), '1');
+    assert.equal(doc.documentElement.getAttribute('data-ag-dock-right-slot-yield'), null, 'Non-macOS must not shift top-right window controls');
     dock.destroy();
   }
 });

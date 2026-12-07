@@ -52,7 +52,7 @@
   border-top-left-radius: 12px;
   display: grid;
   grid-template:
-    "head rail" 90px
+    "head rail" auto
     "main rail" 1fr / minmax(0, 1fr) var(--rail-width);
   background: var(--dock-bg);
   backdrop-filter: var(--dock-blur);
@@ -105,7 +105,7 @@
   padding-top: calc(var(--dock-titlebar-inset, 36px) + 6px);
 }
 :host([data-dock-layout="pinned"]) .dock-rail {
-  padding-top: calc(var(--dock-titlebar-inset, 36px) + 8px);
+  padding-top: calc(var(--dock-titlebar-inset, 36px) + 12px);
 }
 :host([data-dock-layout="drawer"]) .prism-dock {
   position: relative;
