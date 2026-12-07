@@ -2880,3 +2880,91 @@ test('Issue #343: macOS HOST_EXIT_TIMEOUT and HOST_RESTARTED_DURING_SETTLE rescu
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Windows exit gate avoids unfiltered tasklist /V, runs targeted /FI /V only when Antigravity.exe is present, and reports ETIMEDOUT on kill timeout', async () => {
+  const missingLock = path.join(os.tmpdir(), `nonexistent-lock-2stage-${process.pid}`);
+  const deadKill = () => { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; };
+  const baseOpts = {
+    hostPid: 999999,
+    cdpPort: 59999,
+    cdpAlreadyRefused: true,
+    lockfilePath: missingLock,
+    killFn: deadKill,
+    probeCdpPortFn: async () => ({ status: 'refused' }),
+    probeLockfileFn: () => ({ released: true, existed: false, status: 'absent' }),
+  };
+
+  // 1) No Antigravity.exe in base tasklist -> single non-/V call only
+  const callsNoAg = [];
+  const noAgRes = await evaluateWindowsHostExitGateAsync({
+    ...baseOpts,
+    execAsync: async (bin, args) => {
+      callsNoAg.push([bin, [...args]]);
+      assert.equal(args.includes('/V'), false, 'Must not run /V when no Antigravity.exe exists');
+      return Buffer.from('"System","4","Services","0","240 K"\r\n"explorer.exe","1200","Console","1","80,000 K"\r\n', 'utf8');
+    },
+  });
+  assert.equal(noAgRes.running, false);
+  assert.equal(callsNoAg.length, 1);
+  assert.deepEqual(callsNoAg[0], ['tasklist.exe', ['/NH', '/FO', 'CSV']]);
+
+  // 2) Base 5-col Antigravity.exe triggers targeted /FI /V lookup and merges 9-col titles (windowless passes, windowed blocks)
+  const baseWithAg = Buffer.from(
+    '"System","4","Services","0","240 K"\r\n"Antigravity.exe","53001","Console","1","110,000 K"\r\n',
+    'utf8'
+  );
+  const callsSidecar = [];
+  const sidecarPass = await evaluateWindowsHostExitGateAsync({
+    ...baseOpts,
+    execAsync: async (bin, args) => {
+      callsSidecar.push([bin, [...args]]);
+      if (!args.includes('/V')) return baseWithAg;
+      assert.deepEqual(args, ['/FI', 'IMAGENAME eq Antigravity.exe', '/NH', '/FO', 'CSV', '/V']);
+      return Buffer.from('"Antigravity.exe","53001","Console","1","110,000 K","Unknown","HOST\\User","0:00:00","N/A"\r\n', 'utf8');
+    },
+  });
+  assert.equal(sidecarPass.running, false);
+  assert.equal(sidecarPass.ignoredSidecars.length, 1);
+  assert.equal(callsSidecar.length, 2);
+
+  const windowedBlock = evaluateWindowsHostExitGateSync({
+    ...baseOpts,
+    exec: (_bin, args) => {
+      if (!args.includes('/V')) return baseWithAg;
+      assert.deepEqual(args, ['/FI', 'IMAGENAME eq Antigravity.exe', '/NH', '/FO', 'CSV', '/V']);
+      return Buffer.from('"Antigravity.exe","53001","Console","1","110,000 K","Running","HOST\\User","0:00:12","Antigravity"\r\n', 'utf8');
+    },
+  });
+  assert.equal(windowedBlock.running, true);
+  assert.equal(windowedBlock.blockers[0].pid, 53001);
+  assert.equal(windowedBlock.blockers[0].windowTitle, 'Antigravity');
+
+  // 3) Antigravity.exe exits between stage 1 & stage 2 (localized GBK no-match) -> passes safely
+  const zhGbkNoMatch = Buffer.from([
+    0xd0, 0xc5, 0xcf, 0xa2, 0x3a, 0x20, 0xc3, 0xbb, 0xd3, 0xd0, 0xd4, 0xcb,
+    0xd0, 0xd0, 0xb5, 0xc4, 0xc8, 0xce, 0xce, 0xf1, 0xc6, 0xa5, 0xc5, 0xe4,
+    0xd6, 0xb8, 0xb6, 0xa8, 0xb1, 0xea, 0xd7, 0xbc, 0xa1, 0xa3, 0x0d, 0x0a,
+  ]);
+  const exitedMidway = evaluateWindowsHostExitGateSync({
+    ...baseOpts,
+    exec: (_bin, args) => (args.includes('/V') ? zhGbkNoMatch : baseWithAg),
+  });
+  assert.equal(exitedMidway.running, false);
+
+  // 4) Malformed stage-2 output fails closed (keeps 5-col row -> <missing-title-col>)
+  const malformedStage2 = evaluateWindowsHostExitGateSync({
+    ...baseOpts,
+    exec: (_bin, args) => (args.includes('/V') ? Buffer.from('garbage-output\r\n', 'utf8') : baseWithAg),
+  });
+  assert.equal(malformedStage2.running, true);
+  assert.equal(malformedStage2.blockers[0].windowTitle, '<missing-title-col>');
+
+  // 5) Killed timeout without err.code surfaces ETIMEDOUT instead of generic ERR
+  const timeoutErr = Object.assign(new Error('Command failed'), { code: null, killed: true, signal: 'SIGTERM' });
+  const timeoutRes = await evaluateWindowsHostExitGateAsync({
+    ...baseOpts,
+    execAsync: async () => { throw timeoutErr; },
+  });
+  assert.equal(timeoutRes.running, true);
+  assert.equal(timeoutRes.blockers[0].imageName, '<probe-error:ETIMEDOUT>');
+});
