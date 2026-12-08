@@ -411,12 +411,13 @@ test('2. GetCascadeTrajectory incremental unchanged path skips 8 MiB projection 
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
 
-  // Legacy call without lastStepCount/lastStepSig -> full projection returned
+  // Legacy call without lastStepCount/lastStepSig -> full projection returned (packed JSON fast-path for >=256 steps)
   const fullRes = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: CID_1 }), sandbox);
   assert.equal(fullRes.ok, true);
-  assert.equal(fullRes.data.unchanged, undefined);
-  assert.equal(fullRes.data.trajectory.steps.length, 400);
-  assert.ok(typeof fullRes.data.lastStepSig === 'string' && fullRes.data.lastStepSig.length > 0);
+  const fullData = typeof fullRes.packed === 'string' ? JSON.parse(fullRes.packed) : fullRes.data;
+  assert.equal(fullData.unchanged, undefined);
+  assert.equal(fullData.trajectory.steps.length, 400);
+  assert.ok(typeof fullData.lastStepSig === 'string' && fullData.lastStepSig.length > 0);
   assert.ok(middleStepReads >= 398);
 
   // Incremental call with matching lastStepCount + lastStepSig -> unchanged:true with 0 middle-step reads!
@@ -425,7 +426,7 @@ test('2. GetCascadeTrajectory incremental unchanged path skips 8 MiB projection 
     buildRendererRpcCallExpression('GetCascadeTrajectory', {
       cascadeId: CID_1,
       lastStepCount: 400,
-      lastStepSig: fullRes.data.lastStepSig,
+      lastStepSig: fullData.lastStepSig,
     }),
     sandbox
   );
@@ -445,13 +446,14 @@ test('2. GetCascadeTrajectory incremental unchanged path skips 8 MiB projection 
     buildRendererRpcCallExpression('GetCascadeTrajectory', {
       cascadeId: CID_1,
       lastStepCount: 400,
-      lastStepSig: fullRes.data.lastStepSig,
+      lastStepSig: fullData.lastStepSig,
     }),
     sandbox
   );
   assert.equal(changedRes.ok, true);
-  assert.equal(changedRes.data.unchanged, undefined);
-  assert.equal(changedRes.data.trajectory.steps.length, 400);
+  const changedData = typeof changedRes.packed === 'string' ? JSON.parse(changedRes.packed) : changedRes.data;
+  assert.equal(changedData.unchanged, undefined);
+  assert.equal(changedData.trajectory.steps.length, 400);
 
   // MetricsStore.session reuses cached entry.data cleanly when client.trajectory returns { unchanged: true }
   const tmpDir = makeTempDir('prism-store-inc-');

@@ -368,6 +368,7 @@ export function trajectoryMetrics(response, storage = null) {
     latestShortSample: latestSample?.status === 'ok' && latestSample.duration < 1, model: activeModel || latestSample?.model || null,
     context: resolveContextMetrics(response, trajectory, steps, lastChatInfo, lastChatWithCw, lastActiveAt, tokenCount),
     complete: Number(response.numTotalGeneratorMetadata ?? generators.length) === generators.length,
+    ...(trajectory._forkSliced === true ? { forkSliced: true } : {}),
   };
 }
 

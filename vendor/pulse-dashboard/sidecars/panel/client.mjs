@@ -351,7 +351,7 @@ export class AntigravityClient {
 
   _proxyContextSig(data) {
     if (!data || typeof data !== 'object') return { steps: 0, cwu: '', compact: '', used: null, afterCompact: false };
-    const stepsRaw = data.numTotalSteps ?? data.stepCount ?? data.trajectory?.steps?.length ?? 0;
+    const stepsRaw = data.rawTotalSteps ?? data.numTotalSteps ?? data.stepCount ?? data.trajectory?.steps?.length ?? 0;
     const steps = Number.isFinite(Number(stepsRaw)) && Number(stepsRaw) >= 0 ? Number(stepsRaw) : 0;
     const cwuObj = data.contextWindowUsage || data.trajectory?.contextWindowUsage;
     const cwu = cwuObj && typeof cwuObj === 'object'

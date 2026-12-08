@@ -92,6 +92,7 @@ export function safeMetrics(value, conversationId) {
     result.latestRateStatus = 'legacy';
     result.latestShortSample = false;
   }
+  if (value.forkSliced === true) result.forkSliced = true;
   return result;
 }
 
@@ -101,6 +102,7 @@ export function usableMetrics(metrics) {
 }
 
 export function shouldKeepSaved(saved, fresh) {
+  if (fresh?.forkSliced === true && saved?.forkSliced !== true && usableMetrics(fresh)) return false;
   return usableMetrics(saved) && (!usableMetrics(fresh) || fresh.complete === false ||
     fresh.requests < saved.requests || fresh.counts?.output < saved.counts?.output);
 }
@@ -112,7 +114,7 @@ export function reconcileMetrics(saved, fresh, savedAt = null) {
     speedRestoredFromHistory:fresh.speedRestoredFromHistory===true,
     cacheRestoredFromHistory:fresh.cacheRestoredFromHistory===true};
   if (!usableMetrics(saved)) return result;
-  if ((fresh.cache?.measuredRequests||0) < (saved.cache?.measuredRequests||0)) {
+  if (!(fresh?.forkSliced === true && saved?.forkSliced !== true) && (fresh.cache?.measuredRequests||0) < (saved.cache?.measuredRequests||0)) {
     result.cache = saved.cache;
     result.cacheRestoredFromHistory = true;
     result.cacheSavedAt = saved.cacheSavedAt || savedAt;
