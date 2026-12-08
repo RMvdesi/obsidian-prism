@@ -114,6 +114,7 @@ test('2. dock-layout.css overlay/pinned geometry and dock-components.css stacked
   assertCssHygiene(compCss, 'dock-components.css');
 
   assert.match(layoutCss, /top:\s*var\(--dock-titlebar-inset\b/, 'Overlay .prism-dock must offset top by var(--dock-titlebar-inset)');
+  assert.match(layoutCss, /\.group-head,\s*\.dock-card-head\s*\{[^}]*min-height:\s*20px/, '.group-head must reserve 20px min-height so toggling the 20px reset button does not shift content');
   assert.match(layoutCss, /"head rail"\s+auto/, 'Overlay .prism-dock must size the head row with auto to match pinned mode without a 4px jump');
   assert.match(layoutCss, /data-dock-layout="pinned"[\s\S]*?grid-template-rows\s*:/, 'Pinned .prism-dock must configure grid-template-rows');
   assert.match(layoutCss, /:host\(\[data-dock-layout="pinned"\]\)\s*\.dock-rail\s*\{[^}]*padding-top:\s*calc\(var\(--dock-titlebar-inset,\s*36px\)\s*\+\s*12px\)/, 'Pinned .dock-rail top padding must match overlay 12px offset');

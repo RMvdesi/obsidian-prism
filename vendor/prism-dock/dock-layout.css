@@ -448,7 +448,7 @@
 .prism-card-featured { box-shadow: inset 0 0 0 1px var(--accent-soft); }
 .dock-group.is-highlight-flash, .dock-card.is-highlight-flash, .prism-card.is-highlight-flash { animation: groupFlash 1100ms var(--ease-dock); }
 .dock-group.is-subdominant { padding: 12px 14px; }
-.group-head, .dock-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.group-head, .dock-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; min-height: 20px; }
 .dock-card-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .group-title, .dock-card-title, .prism-card-title {
   margin: 0; font-size: 12px; line-height: 1.4; font-weight: 600; color: var(--ink-secondary); letter-spacing: 0.02em;

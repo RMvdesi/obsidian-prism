@@ -393,3 +393,75 @@ test('enabling mascot from fresh-install config flips features.mascot to true, p
   assert.equal(patchRes.config.features.wallpaper, false);
   assert.equal(patchRes.config.features.ai, false);
 });
+
+test('legacy setting binding re-enables features.mascot and unhides mascot tab when switching to an active mascot preset', async () => {
+  const { RpcDispatcher } = await import('../src/daemon/rpc-dispatcher.mjs');
+  let liveCfg = {
+    ...cdp.DEFAULT_CONFIG,
+    mascot: 'off',
+    hiddenDockTabs: 'wallpaper,mascot,ai',
+    features: { wallpaper: false, mascot: false, ai: false },
+  };
+  let lastPatch = null;
+  let broadcastCount = 0;
+  const dispatcher = new RpcDispatcher({
+    getCdp: () => ({
+      SETTING_BINDING: '__agPrismSetting',
+      readConfig: () => liveCfg,
+      validateConfigEntry: cdp.validateConfigEntry,
+    }),
+    channelOrchestrator: {
+      updateConfigBatchWithResult: (p) => {
+        lastPatch = p;
+        liveCfg = { ...liveCfg, ...p };
+        return { ok: true, config: liveCfg };
+      },
+    },
+    invokeBroadcastConfigRefresh: async () => { broadcastCount += 1; },
+  });
+  const entry = {
+    mainFrameId: 'frame-main',
+    hasFrameTree: true,
+    contextFrames: new Map([[1, { frameId: 'frame-main', isDefault: true, type: 'default' }]]),
+  };
+
+  // 1) Selecting 'off' or an invalid mascot value while disabled must NOT flip features.mascot or hiddenDockTabs
+  await dispatcher.handleBindingCall(entry, { name: '__agPrismSetting', payload: JSON.stringify({ key: 'mascot', value: 'off' }), executionContextId: 1 });
+  assert.deepEqual(lastPatch, { mascot: 'off' });
+  assert.equal(liveCfg.features.mascot, false);
+  assert.equal(liveCfg.hiddenDockTabs, 'wallpaper,mascot,ai');
+
+  await dispatcher.handleBindingCall(entry, { name: '__agPrismSetting', payload: JSON.stringify({ key: 'mascot', value: 'invalid-mascot' }), executionContextId: 1 });
+  assert.deepEqual(lastPatch, { mascot: 'invalid-mascot' });
+  assert.equal(liveCfg.features.mascot, false);
+  assert.equal(liveCfg.hiddenDockTabs, 'wallpaper,mascot,ai');
+
+  // 2) Selecting an active preset ('crab') while disabled in Dock must auto-restore features.mascot=true and unhide mascot tab
+  await dispatcher.handleBindingCall(entry, { name: '__agPrismSetting', payload: JSON.stringify({ key: 'mascot', value: 'crab' }), executionContextId: 1 });
+  assert.equal(lastPatch.mascot, 'crab');
+  assert.equal(lastPatch.features?.mascot, true);
+  assert.equal(lastPatch.features?.wallpaper, false);
+  assert.equal(lastPatch.features?.ai, false);
+  assert.equal(lastPatch.hiddenDockTabs, 'wallpaper,ai');
+  assert.equal(liveCfg.features.mascot, true);
+  assert.equal(liveCfg.hiddenDockTabs, 'wallpaper,ai');
+
+  // 3) Legacy 'dual' alias & custom Star Tavern roster ('r:c1,d1+m') also restore features.mascot when disabled
+  for (const activeVal of ['dual', 'r:c1,d1+m']) {
+    liveCfg = { ...liveCfg, mascot: 'off', hiddenDockTabs: 'mascot', features: { wallpaper: false, mascot: false, ai: false } };
+    await dispatcher.handleBindingCall(entry, { name: '__agPrismSetting', payload: JSON.stringify({ key: 'mascot', value: activeVal }), executionContextId: 1 });
+    assert.equal(liveCfg.features.mascot, true, `${activeVal} must restore features.mascot=true`);
+    assert.equal(liveCfg.hiddenDockTabs, '', `${activeVal} must unhide mascot tab`);
+  }
+
+  // 4) Explicit patch-batch features override must be respected without clobbering
+  liveCfg = { ...liveCfg, mascot: 'off', hiddenDockTabs: 'mascot', features: { wallpaper: false, mascot: false, ai: false } };
+  await dispatcher.handleBindingCall(entry, {
+    name: '__agPrismSetting',
+    payload: JSON.stringify({ action: 'patch-batch', entries: { mascot: 'crab', features: { wallpaper: false, mascot: false, ai: false }, hiddenDockTabs: 'mascot' } }),
+    executionContextId: 1,
+  });
+  assert.equal(liveCfg.features.mascot, false, 'Explicit features override in patch-batch must not be clobbered');
+  assert.equal(liveCfg.hiddenDockTabs, 'mascot', 'Explicit hiddenDockTabs override in patch-batch must not be clobbered');
+  assert.equal(broadcastCount, 6);
+});

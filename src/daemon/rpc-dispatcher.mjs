@@ -132,11 +132,33 @@ async function handleSettingBinding(rpc, entry, payload, executionContextId) {
     if (parsed.action === 'request-periodic-picker') { await deliverPeriodicPickerFullToEntry(rpc.channelOrchestrator, entry, executionContextId); return; }
     const orch = rpc.channelOrchestrator;
     const isBatch = parsed.action === 'patch-batch' && parsed.entries && typeof parsed.entries === 'object';
+    const patch = isBatch ? { ...parsed.entries } : { [parsed.key]: parsed.value };
+    const cdp = rpc.getCdp?.();
+    const rawMascot = typeof patch.mascot === 'string' ? patch.mascot.trim() : '';
+    const isActiveMascot = Boolean(
+      rawMascot && !/^off$/i.test(rawMascot) && (
+        typeof cdp?.validateConfigEntry === 'function'
+          ? cdp.validateConfigEntry('mascot', rawMascot)
+          : /^(?:crab|dual|minis|quad|quad-minis|r:(?:[ckdw][0-4](?:,[ckdw][0-4])*)?(?:\+m)?)$/i.test(rawMascot)
+      )
+    );
+    if (isActiveMascot) {
+      const curCfg = cdp?.readConfig?.();
+      if (curCfg && typeof curCfg === 'object') {
+        if (!Object.hasOwn(patch, 'features') && curCfg.features?.mascot === false) {
+          patch.features = { ...curCfg.features, mascot: true };
+        }
+        if (!Object.hasOwn(patch, 'hiddenDockTabs') && typeof curCfg.hiddenDockTabs === 'string') {
+          const tabs = curCfg.hiddenDockTabs.split(',').map((s) => s.trim()).filter(Boolean);
+          if (tabs.includes('mascot')) patch.hiddenDockTabs = tabs.filter((t) => t !== 'mascot').join(',');
+        }
+      }
+    }
     let res;
     if (typeof orch.updateConfigBatchWithResult === 'function') {
-      res = orch.updateConfigBatchWithResult(isBatch ? parsed.entries : { [parsed.key]: parsed.value });
+      res = orch.updateConfigBatchWithResult(patch);
     } else {
-      const ok = Boolean(isBatch ? orch.updateConfigBatch(parsed.entries) : orch.updateConfigSetting(parsed.key, parsed.value));
+      const ok = Boolean((isBatch || Object.keys(patch).length > 1) && typeof orch.updateConfigBatch === 'function' ? orch.updateConfigBatch(patch) : orch.updateConfigSetting(parsed.key, parsed.value));
       res = { ok, config: rpc.getCdp?.()?.readConfig?.() || null, ...(ok ? {} : { error: 'config_write_failed' }) };
     }
     if (res.ok) {
