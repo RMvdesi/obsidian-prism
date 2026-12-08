@@ -19,7 +19,7 @@
     tr: 'Açık|Koyu|Sağ tık: Oto|Duvar kağıdı modu (koyu optik) · Açık mod için tıklayın|Açık moda geçildi, duvar kağıdı duraklatıldı|Duvar kağıdına dön',
   };
   const TC = 'theme-dark|theme-light|dark|light|dark-theme|light-theme'.split('|');
-  const NT = 'ag-prism-theme-switching';
+  const NT = 'ag-th-sw';
   const CS = 'color-scheme';
 
   function createThemeToggleController(ctx) {
