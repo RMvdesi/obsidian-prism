@@ -12,12 +12,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : window, function (G) {
   'use strict';
 
-  /**
-   * 双宠像素骨架与物理引擎（Aligned to Official Claude Clawd Pixel Grammar）
-   * - 主宠栅格 PX = 3 (每格 3 CSS px), 离散动画节拍 TICK = 100ms
-   * - 主体与腿爪耳尾零黑描边、零眼高光噪点、纯方块几何、暗部色 's'、1x2 竖瞳 'o'
-   * - 动作道具采用同色系柔和中间调渲染
-   */
+  // Dual mascot rig
   const PX = 3;
   const TICK = 100;
   const { max, min, round, abs, floor, random, sin, cos, PI } = Math;
@@ -346,12 +341,15 @@
     return grid.map((r) => r.join(''));
   }
 
-  function drawLayerSet(ctx, oxGrid, oyGrid, pxSize, palette, layers, colorResolver = null) {
+  function drawLayerSet(ctx, oxGrid, oyGrid, pxSize, palette, layers, colorResolver = null, d = 0) {
     let lf = '';
+    const m = isFn(ctx?.getTransform) ? ctx.getTransform() : null, ax = !!(m && !m.b && !m.c && m.a && m.d), d0 = d > 0 && d % 1 ? d : 0;
+    const sx = m ? (ax && (m.a % 1 || m.e % 1) ? m.a : 0) : d0, sy = m ? (ax && (m.d % 1 || m.f % 1) ? m.d : 0) : d0;
+    const ex = ax ? m.e : 0, ey = ax ? m.f : 0, q = (v, s, e) => (s ? (round(v * s + e) - e) / s : v);
     for (const part of layers) {
       if (!part || !part.rows || !part.rows.length) continue;
       for (let ry = 0; ry < part.rows.length; ry++) {
-        const row = part.rows[ry], py = (oyGrid + part.oy + ry) * pxSize, gy = part.oy + ry;
+        const row = part.rows[ry], py = (oyGrid + part.oy + ry) * pxSize, gy = part.oy + ry, y0 = q(py, sy, ey), rh = sy ? q(py + pxSize, sy, ey) - y0 : pxSize;
         for (let rx = 0; rx < row.length; rx++) {
           const ch = row[rx];
           if (ch === '.' || ch === ' ') continue;
@@ -366,7 +364,7 @@
             r++;
           }
           if (color !== lf) ctx.fillStyle = lf = color;
-          ctx.fillRect((oxGrid + gx) * pxSize, py, pxSize * r, pxSize);
+          const x0 = q((oxGrid + gx) * pxSize, sx, ex); ctx.fillRect(x0, y0, sx ? q((oxGrid + gx + r) * pxSize, sx, ex) - x0 : pxSize * r, rh);
           rx += r - 1;
         }
       }
@@ -506,8 +504,7 @@
     ctx.clearRect(0, 0, cssW, cssH);
     ctx.imageSmoothingEnabled = false;
 
-    const mirror = !!options.mirror;
-    const tyPx = round(Number(options.tyPx || 0) / pxSize) * pxSize;
+    const mirror = !!options.mirror, rTy = round(Number(options.tyPx || 0) / pxSize) * pxSize, tyPx = dpr > 0 && dpr % 1 ? round(rTy * dpr) / dpr : rTy;
     const rotDeg = Number(options.rotDeg || 0);
     const clipBottomY = options.clipBottomY;
     const sqW =
@@ -553,7 +550,7 @@
     if (groundedLayers.length) {
       ctx.save();
       if (mirror) { ctx.translate(anchorX, 0); ctx.scale(-1, 1); ctx.translate(-anchorX, 0); }
-      drawLayerSet(ctx, oxGrid, oyGrid, pxSize, palette, groundedLayers);
+      drawLayerSet(ctx, oxGrid, oyGrid, pxSize, palette, groundedLayers, null, dpr);
       ctx.restore();
     }
     const paintElastic = (c2) => {
@@ -562,15 +559,15 @@
         const flipSet = [], symSet = [];
         for (const l of elasticLayers) (SYM_LAYERS.has(l) ? symSet : flipSet).push(l);
         c2.save(); c2.translate(anchorX, 0); c2.scale(-1, 1); c2.translate(-anchorX, 0);
-        drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, flipSet, options.colorResolver || null);
+        drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, flipSet, options.colorResolver || null, dpr);
         if (isFn(options.overlayPainter)) options.overlayPainter(c2, oxGrid, oyGrid, pxSize);
         c2.restore();
         if (symSet.length) {
           const placed = symSet.map((s) => ({ ...s, ox: 16 - (s.ox + max(1, ...s.rows.map((r) => r.length))) }));
-          drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, placed, options.colorResolver || null);
+          drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, placed, options.colorResolver || null, dpr);
         }
       } else {
-        drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, elasticLayers, options.colorResolver || null);
+        drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, elasticLayers, options.colorResolver || null, dpr);
         if (isFn(options.overlayPainter)) options.overlayPainter(c2, oxGrid, oyGrid, pxSize);
       }
       if (isFn(options.rimPainter)) options.rimPainter(c2, cssW, oxGrid, oyGrid, pxSize);
@@ -2570,6 +2567,7 @@
             startClip(a, 'write', twRem, { face: 'left', sym: 'note' });
           }
         }
+        if (!a.dragging && !a.ballisticActive && !a.leap && !a.stackedOn && a.y < -0.4) startEntityBallistic(a, 0, 0, { noSnap: true });
         let pose = resolvePoseFor(a, now);
         const st = seqStep(a);
 
@@ -2583,7 +2581,7 @@
           if (hasStack) syncStack();
         }
 
-        // 自动搭便车超时后轻巧侧跳落地
+        // Perch dismount
         if (a.stackedOn && a.perchUntil > 0 && now >= a.perchUntil && !a.dragging) {
           a.perchUntil = 0;
           const prevY = footYOf(a);
@@ -2594,7 +2592,7 @@
           startEntityBallistic(a, jumpDir * 2.8, -3.6, { noSnap: true });
         }
 
-        // 主动抛物线撑跳越过 / 搭便车跃上（Leapfrog / AutoPerch，峰值 ~26px）
+        // Leapfrog
         if (a.leap && !a.dragging) {
           const lp = a.leap;
           const k = min(1, (tickIdx - lp.startTick + 1) / max(1, lp.ticks));
@@ -3764,7 +3762,7 @@
     const faceToward = (from, to) => (!from || !to || to.x >= from.x ? 'right' : 'left');
 
     const isQS = (now = nowMs()) => dozing && !stageBusy() && !hasDozeTransition(now) && dAt > 0 && now - dAt >= qMs;
-    const isHbPaused = (now = nowMs()) => isHostDetached() || parked || isDocHidden() || isHostSleeping() || isPpOpen() || (isWindowBlurred() && (dozing || !inTrans())) || (reducedMotion && !inTrans()) || (isQS(now) && !inTrans());
+    const isHbPaused = (now = nowMs()) => isHostDetached() || parked || isDocHidden() || isHostSleeping() || isPpOpen() || (isWindowBlurred() && !inTrans()) || (reducedMotion && !inTrans()) || (isQS(now) && !inTrans());
     const onHeartbeat = () => {
       if (disposed) return;
       const now = nowMs();
