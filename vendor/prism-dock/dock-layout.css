@@ -102,10 +102,10 @@
   box-shadow: -1px 0 0 var(--hairline-strong);
 }
 :host([data-dock-layout="pinned"]) .dock-head {
-  padding-top: calc(var(--dock-titlebar-inset, 36px) + 6px);
+  padding-top: calc(var(--dock-pin-inset, var(--dock-titlebar-inset, 36px)) + 6px);
 }
 :host([data-dock-layout="pinned"]) .dock-rail {
-  padding-top: calc(var(--dock-titlebar-inset, 36px) + 12px);
+  padding-top: calc(var(--dock-pin-inset, var(--dock-titlebar-inset, 36px)) + 12px);
 }
 :host([data-dock-layout="drawer"]) .prism-dock {
   position: relative;
