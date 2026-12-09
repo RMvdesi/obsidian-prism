@@ -262,6 +262,13 @@ export async function ensureMetricsCollector(tel, entry = null) {
       if (localMatch) {
         entry._usageScopeVerified = true;
         disposeEntryMetrics(tel, entry);
+        if (base?.connection === 'degraded') {
+          const localMetrics = await ensureMetricsCollector(tel, entry).catch(() => null);
+          if (localMetrics) {
+            const upgraded = await localMetrics(input).catch(() => null);
+            if (upgraded && upgraded.connection === 'live') return upgraded;
+          }
+        }
       }
     }
     let usageSnap = null;

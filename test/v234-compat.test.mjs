@@ -2563,9 +2563,14 @@ test('Issue #374: AntigravityClient env LS discovery (loopback-only + stale fall
       detectedScopeKey: 'local',
       session: { closed: false },
     };
+    // Pre-seed shared local store returning live data to verify immediate upgrade without flashing degraded first frame
+    tel._lazyStore = {
+      client: { server: { mode: 'direct' } },
+      snapshot: async () => ({ connection: 'live', stale: false, groups: [{ label: 'Gemini Models' }], conversations: [] }),
+    };
     const collector = await tel.ensureMetricsCollector(entry);
     const snap = await collector({ conversationId: convId, force: true });
-    assert.equal(snap.connection, 'degraded');
+    assert.equal(snap.connection, 'live', 'local-verified degraded first frame must immediately upgrade to live local store');
     assert.equal(entry._usageScopeVerified, true, 'local disk-verified entry must unlock out of isolated proxy even when quota is degraded');
     assert.equal(tel._entryStores.has(entry), false, 'isolated entry store must be disposed once local scope is verified');
     daemon.stop?.();
