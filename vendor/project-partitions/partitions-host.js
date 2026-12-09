@@ -313,7 +313,8 @@
       const summaries = st?.trajectorySummaries?.summaries || st?.conversation?.summaries || {};
       for (const [cid, s] of Object.entries(summaries)) {
         if (!cid || !isVisibleConversation(s)) continue;
-        const matched = new Set(), directPid = s.projectId || s.workspaceId || '';
+        const matched = new Set(), tm = s.trajectoryMetadata, ann = s.annotations;
+        const directPid = s.projectId || s.workspaceId || tm?.projectId || tm?.workspaceId || '';
         if (directPid && map.has(directPid)) matched.add(directPid);
         for (const ws of isArr(s.workspaces) ? s.workspaces : []) {
           const uris = isStr(ws) ? [ws] : [ws?.workspaceFolderAbsoluteUri, ws?.gitRootAbsoluteUri, ws?.uri, ws?.path].filter(Boolean);
@@ -325,11 +326,11 @@
         if (matched.size === 0) continue;
         const item = {
           cascadeId: cid,
-          title: String(s.annotations?.title || s.summary || s.title || '').trim() || untitledLabel,
+          title: String(ann?.title || s.summary || s.title || '').trim() || untitledLabel,
           updatedAt: parseTsMs(s.lastModifiedTime) || parseTsMs(s.updatedAt) || parseTsMs(s.createdTime) || 0,
-          pinned: Boolean(s.annotations?.pinned),
-          unread: Boolean(s.annotations?.markedAsUnread),
-          conversationGroupId: String(s.annotations?.conversationGroupId || ''),
+          pinned: Boolean(ann?.pinned),
+          unread: Boolean(ann?.markedAsUnread),
+          conversationGroupId: String(ann?.conversationGroupId || ''),
           running: isRunningConversation(s),
         };
         for (const pid of matched) map.get(pid).push(item);

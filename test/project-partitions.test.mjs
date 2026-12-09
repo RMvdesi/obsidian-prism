@@ -1758,3 +1758,80 @@ test('native-parity hover actions on conversation rows (Archive + More), project
     globalThis.document = origD;
   }
 });
+
+test('Ch17 projectPartitions: folderless projects (e.g. default-cli-project) match conversations via trajectoryMetadata.projectId / workspaceId', () => {
+  const dom = createPartitionsMiniDom({
+    projects: [
+      { id: 'default-cli-project', name: 'CLI Project', projectResources: { resources: [] } },
+      { id: 'proj-meta-ws', name: 'Workspace Meta Project', projectResources: { resources: [] } },
+    ],
+    summaries: {
+      'conv-cli-1': {
+        summary: 'Global CLI Chat',
+        workspaces: [],
+        lastModifiedTime: 1700000100,
+        trajectoryMetadata: { projectId: 'default-cli-project' },
+      },
+      'conv-cli-2': {
+        annotations: { title: 'Settings Audit' },
+        workspaces: [],
+        lastModifiedTime: 1700000200,
+        trajectoryMetadata: { projectId: 'default-cli-project' },
+      },
+      'conv-meta-ws': {
+        summary: 'Meta Workspace Chat',
+        workspaces: [],
+        lastModifiedTime: 1700000300,
+        trajectoryMetadata: { workspaceId: 'proj-meta-ws' },
+      },
+      'conv-archived': {
+        summary: 'Archived CLI Chat',
+        archived: true,
+        workspaces: [],
+        lastModifiedTime: 1700000400,
+        trajectoryMetadata: { projectId: 'default-cli-project' },
+      },
+    },
+  });
+
+  const origW = globalThis.window;
+  const origD = globalThis.document;
+  globalThis.window = dom.win;
+  globalThis.document = dom.doc;
+  try {
+    const ctrl = partitionsFactory.createProjectPartitionsController({
+      win: dom.win,
+      doc: dom.doc,
+      config: { projectPartitions: 'on', language: 'en' },
+    });
+    ctrl.applyPersistedState({
+      version: 1,
+      partitions: [{ id: 'part-personal', name: 'Personal', collapsed: false }],
+      projectToPartition: {
+        'default-cli-project': 'part-personal',
+        'proj-meta-ws': 'part-personal',
+      },
+      expandedProjects: {
+        'default-cli-project': true,
+        'proj-meta-ws': true,
+      },
+    }, true);
+    ctrl.renderPartitions();
+
+    const cliNode = dom.sidebar.querySelector('.ag-prism-part-project[data-project-id="default-cli-project"]');
+    assert.ok(cliNode, 'default-cli-project must render inside partition');
+    const cliTitles = cliNode.querySelectorAll('.ag-prism-part-conv-title').map((n) => n.textContent);
+    assert.deepEqual(cliTitles, ['Settings Audit', 'Global CLI Chat']);
+    assert.equal(cliNode.querySelector('.ag-prism-part-empty'), null, 'must not show empty placeholder when matched via trajectoryMetadata.projectId');
+
+    const wsNode = dom.sidebar.querySelector('.ag-prism-part-project[data-project-id="proj-meta-ws"]');
+    assert.ok(wsNode, 'proj-meta-ws must render inside partition');
+    const wsTitles = wsNode.querySelectorAll('.ag-prism-part-conv-title').map((n) => n.textContent);
+    assert.deepEqual(wsTitles, ['Meta Workspace Chat']);
+
+    ctrl.destroy();
+  } finally {
+    globalThis.window = origW;
+    globalThis.document = origD;
+  }
+});
