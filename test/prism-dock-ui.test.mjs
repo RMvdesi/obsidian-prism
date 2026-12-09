@@ -118,6 +118,9 @@ test('2. dock-layout.css overlay/pinned geometry and dock-components.css stacked
   assert.match(layoutCss, /"head rail"\s+auto/, 'Overlay .prism-dock must size the head row with auto to match pinned mode without a 4px jump');
   assert.match(layoutCss, /data-dock-layout="pinned"[\s\S]*?grid-template-rows\s*:/, 'Pinned .prism-dock must configure grid-template-rows');
   assert.match(layoutCss, /:host\(\[data-dock-layout="pinned"\]\)\s*\.dock-rail\s*\{[^}]*padding-top:\s*calc\(var\(--dock-pin-inset,\s*var\(--dock-titlebar-inset,\s*36px\)\)\s*\+\s*12px\)/, 'Pinned .dock-rail top padding must match overlay 12px offset');
+  assert.match(layoutCss, /\.dock-search-wrap:focus-within\s*\{[^}]*box-shadow:/, '.dock-search-wrap:focus-within must render a rounded focus ring in dark mode too');
+  assert.match(layoutCss, /\.dock-search-input:focus-visible\s*\{\s*outline:\s*none;\s*\}/, '.dock-search-input:focus-visible must override global input:focus-visible rectangular outline');
+  assert.match(layoutCss, /\.dock-search-input::-webkit-search-cancel-button\s*\{[^}]*appearance:\s*none/, '.dock-search-input must hide native WebKit search cancel button to avoid duplicating .dock-search-clear');
 
   assert.equal(compCss.includes('.dot-core'), false, 'dock-components.css must remove all .dot-core rules');
   assert.ok(compCss.includes('.prism-row.is-stacked') && compCss.includes('.dock-row.is-stacked'), 'dock-components.css must style .prism-row.is-stacked and .dock-row.is-stacked');
