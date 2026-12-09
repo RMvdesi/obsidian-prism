@@ -126,6 +126,8 @@ test('2. dock-layout.css overlay/pinned geometry and dock-components.css stacked
   assert.ok(compCss.includes('.prism-row.is-stacked') && compCss.includes('.dock-row.is-stacked'), 'dock-components.css must style .prism-row.is-stacked and .dock-row.is-stacked');
   assert.match(compCss, /\.seg-btn,\s*\.prism-seg-btn,\s*\.dock-seg-btn[\s\S]*?white-space:\s*nowrap/, 'segment buttons must enforce white-space: nowrap');
   assert.ok(compCss.includes('.dock-reset-btn'), 'dock-components.css must style .dock-reset-btn');
+  assert.match(compCss, /\.wp-path-fold-body>\.prism-input\{[^}]*flex:1 1 0;width:auto;min-width:0/, '.wp-path-fold-body input must shrink in flex row instead of overflowing at 100% width');
+  assert.match(compCss, /\.wp-path-fold-body>button\{[^}]*flex:0 0 auto;white-space:nowrap/, '.wp-path-fold-body apply button must stay unclipped inside the fold card');
 });
 
 test('3. dock-store.js state bus: subscription, defaults, per-slot wallpaper state, and theme toggle priority', async () => {
@@ -5295,5 +5297,29 @@ test('Beta badges: mascot keeps primary System card + mascot tab header & first 
     assert.ok(cgBeta && cgBeta.classList.contains('is-warn'), 'context-guard card title must carry micro-badge.is-warn Beta badge');
   } finally {
     dock.destroy();
+  }
+});
+
+test('dock-shell preserves open <details> folds across in-place patchConfig rerenders', () => {
+  const { doc, sandbox } = loadDockScripts([
+    'dock-i18n-cjk.js', 'dock-i18n-latin.js', 'dock-i18n-v2-cjk.js', 'dock-i18n-v2-latin.js',
+    'dock-bridges.js', 'dock-store.js', 'dock-ui-kit.js', 'dock-host-trigger.js',
+    'dock-tab-appearance.js', 'dock-shell.js',
+  ]);
+  const shell = sandbox.__agPrismDock;
+  try {
+    shell.open({ tab: 'appearance' });
+    const hostEl = doc.querySelector('[data-testid="ag-prism-dock-host"]');
+    const sr = hostEl?.shadowRoot || hostEl;
+    const advBefore = sr?.querySelector('[data-testid="prism-dock-appearance-advanced"]');
+    assert.ok(advBefore, 'advanced <details> fold must render');
+    advBefore.open = true;
+    advBefore.setAttribute('open', '');
+    sr.querySelector('[data-testid="prism-dock-codeLigatures-switch"]').click();
+    const advAfter = sr.querySelector('[data-testid="prism-dock-appearance-advanced"]');
+    assert.ok(advAfter && advAfter !== advBefore, 'patchConfig must rebuild appearance DOM');
+    assert.equal(Boolean(advAfter.open || advAfter.hasAttribute('open')), true);
+  } finally {
+    shell.destroy();
   }
 });
