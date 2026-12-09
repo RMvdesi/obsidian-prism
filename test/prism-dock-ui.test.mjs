@@ -4952,3 +4952,39 @@ test('Issue #349: language="auto" ignores host <html lang="en"> and honors data-
   // 3) Explicit non-auto config.language always wins
   assert.equal(bridges.resolveLang({ config: { language: 'en' } }, doc, sandbox), 'en');
 });
+
+test('Issue #366: AI profile editor defaults timeoutMs to 60000ms to match llm-profiles-service backend', async () => {
+  const { doc, sandbox } = loadDockScripts([
+    'dock-i18n-cjk.js', 'dock-i18n-latin.js', 'dock-i18n-v2-cjk.js', 'dock-i18n-v2-latin.js',
+    'dock-bridges.js', 'dock-store.js', 'dock-ui-kit.js', 'dock-tab-ai-profiles.js',
+  ]);
+  const bridges = sandbox.__agPrismDockBridges;
+  const profilesMod = sandbox.__agPrismDockAiProfiles;
+  const modals = [];
+  const calls = [];
+  const ctx = {
+    doc, win: sandbox, lang: 'en', state: { lang: 'en', config: { language: 'en' } },
+    el: bridges.createEl(doc), t: bridges.createTranslator({ lang: 'en' }),
+    bridges, uiKit: sandbox.__agPrismDockUiKit, store: sandbox.__agPrismDockStore,
+    toast() {}, showHumanError() {}, registerDirtyGuard: () => () => {}, onTabCleanup: () => () => {},
+    openModal(o) { modals.push(o); return { close() {} }; },
+    callDock: async (action, payload) => { calls.push({ action, payload }); return { ok: true, models: [] }; },
+  };
+
+  // 1) New profile defaults to 60000ms and falls back to 60000ms when cleared before fetch/save
+  profilesMod.openProfileModal(ctx, null, () => {});
+  const body = modals[0].content;
+  const timeoutInp = body.querySelector('[data-dock-field="timeoutMs"]');
+  assert.equal(timeoutInp.value, '60000', 'New AI profile modal must default timeoutMs to 60000ms');
+  body.querySelector('[data-dock-field="baseUrl"]').value = 'https://api.example.com/v1';
+  body.querySelector('[data-dock-field="apiKey"]').value = 'sk-test-key';
+  timeoutInp.value = '';
+  timeoutInp.dispatchEvent({ type: 'input', target: timeoutInp });
+  body.querySelector('[data-dock-action="llm-fetch-models"]').click();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls.at(-1)?.payload?.timeoutMs, 60000, 'Cleared timeoutMs input must fall back to 60000ms');
+
+  // 2) Existing explicit timeoutMs is preserved
+  profilesMod.openProfileModal(ctx, { id: 'p1', name: 'Fast', protocol: 'openai-compat', baseUrl: 'https://api.example.com/v1', timeoutMs: 25000 }, () => {});
+  assert.equal(modals[1].content.querySelector('[data-dock-field="timeoutMs"]').value, '25000');
+});
