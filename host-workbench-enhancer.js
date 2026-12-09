@@ -280,6 +280,9 @@
     const hostStyleIndex = (win?.__agPrismHostStyleIndex || G.__agPrismHostStyleIndex)?.create?.(doc) || null;
     const middleAutoscroll = (win?.__agPrismMiddleAutoscroll || G.__agPrismMiddleAutoscroll)?.createMiddleAutoscrollController?.({ doc, win, isDestroyed: isDead }) || null;
     const sidebarMotion = (win?.__agPrismSidebarMotion || G.__agPrismSidebarMotion)?.create?.(doc, win, getConfig) || null;
+    const sidebarGroupToggle = (win?.__agPrismSidebarGroupToggle || G.__agPrismSidebarGroupToggle)?.create?.({
+      doc, win, getLang, normLang: normEnhLang, markOwn, mut, setA, qs, qa, ga, sa, ra, sched: schedNonDiffTimer,
+    }) || null;
 
     const clrA = (e, k) => { if (ha(e, k)) ra(e, k); };
     const togA = (e, k, on) => { if (on) setA(e, k, '1'); else clrA(e, k); };
@@ -1510,7 +1513,7 @@ if (isFull || flags.c || flags.l || flags.b || flags.r || flags.t || langChanged
   syncCodeBlocks(scanScopes, activeConv); syncNavRails(); syncAutoScrollFloorGuard();
 }
 if (isFull || flags.o || flags.c || flags.l || flags.b || flags.r || flags.t || langChanged) syncSubagentRunningAmbient(!!(isFull || flags.o), flags?.o ? null : scanScopes);
-if (isFull || flags.s || flags.r || flags.t || langChanged) syncSidebarOverflowTools();
+if (isFull || flags.s || flags.r || flags.t || langChanged) { syncSidebarOverflowTools(); sidebarGroupToggle?.sync?.(); }
 if (isFull || flags.o || flags.c || flags.b || flags.r) syncPermissionsMenuState();
 if (isFull || flags.g || flags.o || flags.r) syncSettingsDialogChrome(doc, mut, setA);
 if (isFull || flags.c || flags.l || flags.b || flags.r || flags.t || langChanged) {
@@ -1523,6 +1526,7 @@ if (localDestroyed) return;
 localDestroyed = true;
 try { hostStyleIndex?.destroy?.(); } catch {}
 try { sidebarMotion?.destroy?.(); } catch {}
+try { sidebarGroupToggle?.destroy?.(); } catch {}
 try { middleAutoscroll?.destroy?.(); } catch {}
 cancelFoldRaf(); cancelOpenOutlineRaf(); cancelHideOutlineTimer(); cancelScrollGlide();
 foldFeedbackTimer = cTO(foldFeedbackTimer);
