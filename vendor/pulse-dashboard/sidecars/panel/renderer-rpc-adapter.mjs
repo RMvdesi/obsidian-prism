@@ -41,6 +41,7 @@ function buildRendererRpcParams(method, body = {}) {
     }
   } else if (method === 'RetrieveUserQuotaSummary') {
     safeParams.forceRefresh = body?.forceRefresh === true;
+    if (body?.remote === true) safeParams.remote = true;
   } else if (method === 'GetAllCascadeTrajectories') {
     const rawMax = Number(body?.maxEntries);
     if (Number.isInteger(rawMax) && rawMax >= 1 && rawMax <= 4096) safeParams.maxEntries = rawMax;
@@ -106,6 +107,26 @@ const clearCachedLs = () => clearCachedRef('__agPrismLsRef');
 const saveCachedLs = (v) => saveCachedRef('__agPrismLsRef', v);
 const saveCachedStore = (st) => saveCachedRef('__agPrismStoreRef', st);
 const saveCachedAgentMgr = (mgr) => saveCachedRef('__agPrismAgentMgrRef', mgr);
+const rendererFiberRoot = () => {
+  const root = document.getElementById('root') || document.body;
+  const key = root && Object.keys(root).find((k) => k.startsWith('__reactContainer$') || k.startsWith('__reactFiber$'));
+  return key ? root[key] : null;
+};
+const findFiberMatch = (root, match) => {
+  if (!root) return null;
+  const queue = [root];
+  const seen = new Set();
+  for (let index = 0; index < queue.length && seen.size < fiberMax; index += 1) {
+    const fiber = queue[index];
+    if (!fiber || seen.has(fiber)) continue;
+    seen.add(fiber);
+    const found = match(fiber);
+    if (found) return found;
+    if (fiber.child) queue.push(fiber.child);
+    if (fiber.sibling) queue.push(fiber.sibling);
+  }
+  return null;
+};
 let usedCache = false;
 const findLs = (forceRescan = false) => {
   if (!forceRescan) {
@@ -118,27 +139,31 @@ const findLs = (forceRescan = false) => {
     } catch {}
   }
   usedCache = false;
-  const root = document.getElementById('root') || document.body;
+  const root = rendererFiberRoot();
   if (!root) return null;
-  const fk = Object.keys(root).find((k) => k.startsWith('__reactContainer$') || k.startsWith('__reactFiber$'));
-  if (!fk || !root[fk]) return null;
-  const q = [root[fk]];
-  let qi = 0;
-  const seen = new Set();
-  let visited = 0;
-  while (qi < q.length && visited < fiberMax) {
-    const f = q[qi++];
-    if (!f || seen.has(f)) continue;
-    seen.add(f);
-    visited += 1;
-    const v = f.memoizedProps && f.memoizedProps.value;
-    if (isLs(v)) { saveCachedLs(v); clearCachedRef('__agPrismLsMiss'); return v; }
-    if (f.child) q.push(f.child);
-    if (f.sibling) q.push(f.sibling);
+  const ls = findFiberMatch(root, (fiber) => {
+    const value = fiber.memoizedProps?.value;
+    return isLs(value) ? value : null;
+  });
+  if (ls) {
+    saveCachedLs(ls);
+    clearCachedRef('__agPrismLsMiss');
+    return ls;
   }
   try { if (g) g.__agPrismLsMiss = Date.now(); } catch {}
   return null;
 };
+// The native quota panel uses CloudCodeService on hosts that omit quota from the LS wrapper.
+const findHostQuotaService = (activeLs) => findFiberMatch(rendererFiberRoot(), (fiber) => {
+  const service = fiber.memoizedProps?.value?.core?.cloudCodeService;
+  if (typeof service?.retrieveUserQuotaSummary !== 'function') return null;
+  // The nearest LS provider keeps this read in the same window/account context.
+  for (let provider = fiber, depth = 0; provider && depth < 60; provider = provider.return, depth += 1) {
+    const value = provider.memoizedProps?.value;
+    if (isLs(value)) return value === activeLs ? service : null;
+  }
+  return null;
+});
 const ts = (v) => {
   if (v === undefined || v === null || v === '') return undefined;
   if (typeof v === 'string') return v;
@@ -675,7 +700,15 @@ const execWithLs = async (activeLs, retry = false) => {
     };
   }
   if (params.method === 'RetrieveUserQuotaSummary') {
-    const r = await activeLs.retrieveUserQuotaSummary(!retry && params.forceRefresh ? { forceRefresh: true } : {});
+    const forceRefresh = !retry && params.forceRefresh === true;
+    let r;
+    if (typeof activeLs.retrieveUserQuotaSummary === 'function') {
+      r = await activeLs.retrieveUserQuotaSummary(forceRefresh ? { forceRefresh: true } : {});
+    } else {
+      const service = isRemoteWin ? null : findHostQuotaService(activeLs);
+      if (!service) return { ok: false, error: 'Unsupported renderer RPC: RetrieveUserQuotaSummary' };
+      r = await service.retrieveUserQuotaSummary(forceRefresh);
+    }
     const root = (r && r.response) || r || {};
     const groups = Array.isArray(root.groups) ? root.groups.map((g) => ({
       displayName: g && g.displayName,
