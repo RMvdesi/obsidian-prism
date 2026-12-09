@@ -2671,18 +2671,36 @@ test('26. Phase 2 UI/UX closure: Ch22 Appearance controls, stale themeId fallbac
 });
 
 test('27. Dock Track 2 regressions: Appearance zoom/font/native bridge, AI clear-keys stale race, System hostLocalization gating, Shell/Trigger rollback & dirty rail guard', async () => {
-  // 1) Appearance: electronNative zoom controls sync percentage, uiFontSize writes patchConfig, native appearance button calls host-bridge-open-appearance
-  let zoomLevel = 0;
+  // 1) Appearance: electronNative zoom controls read webFrame zoomFactor, sync fire-and-forget IPC & resize events, uiFontSize writes patchConfig
+  let zoomFactor = 1;
   const zoomOps = [];
+  const winListeners = new Map();
+  const tabCleanups = [];
   const { doc: appDoc, sandbox: appWin } = loadDockScripts([
     'dock-i18n-cjk.js', 'dock-i18n-latin.js', 'dock-i18n-v2-cjk.js', 'dock-i18n-v2-latin.js',
     'dock-bridges.js', 'dock-store.js', 'dock-ui-kit.js', 'dock-tab-appearance.js',
   ], {
+    addEventListener: (ev, fn) => {
+      if (!winListeners.has(ev)) winListeners.set(ev, new Set());
+      winListeners.get(ev).add(fn);
+    },
+    removeEventListener: (ev, fn) => {
+      winListeners.get(ev)?.delete(fn);
+    },
     electronNative: {
-      getZoomLevel: async () => zoomLevel,
-      zoomIn: async () => { zoomLevel += 1; zoomOps.push('in'); },
-      zoomOut: async () => { zoomLevel -= 1; zoomOps.push('out'); },
-      resetZoom: async () => { zoomLevel = 0; zoomOps.push('reset'); },
+      getZoomLevel: () => zoomFactor,
+      zoomIn: () => {
+        zoomOps.push('in');
+        setTimeout(() => { zoomFactor = Math.pow(1.2, Math.round(Math.log(zoomFactor) / Math.log(1.2) * 2) / 2 + 0.5); }, 10);
+      },
+      zoomOut: () => {
+        zoomOps.push('out');
+        setTimeout(() => { zoomFactor = Math.pow(1.2, Math.round(Math.log(zoomFactor) / Math.log(1.2) * 2) / 2 - 0.5); }, 10);
+      },
+      resetZoom: () => {
+        zoomOps.push('reset');
+        setTimeout(() => { zoomFactor = 1; }, 10);
+      },
     },
   });
   const appBridges = appWin.__agPrismDockBridges;
@@ -2694,6 +2712,7 @@ test('27. Dock Track 2 regressions: Appearance zoom/font/native bridge, AI clear
     doc: appDoc, win: appWin, lang: 'zh-CN', uiKit: appWin.__agPrismDockUiKit, bridges: appBridges,
     store: appWin.__agPrismDockStore, el: appBridges.createEl(appDoc), t: appBridges.createTranslator(appState),
     state: appState, toast: () => {}, showHumanError: () => {},
+    onTabCleanup: (fn) => tabCleanups.push(fn),
     patchConfig: (p) => { appPatches.push(p); Object.assign(appState.config, p); return Promise.resolve({ ok: true }); },
     callDock: async (a, p) => { appDockCalls.push({ a, p }); return { ok: true }; },
   });
@@ -2704,22 +2723,33 @@ test('27. Dock Track 2 regressions: Appearance zoom/font/native bridge, AI clear
   const zoomIn = appHost.querySelector('[data-testid="prism-host-zoom-in"]');
   const zoomOut = appHost.querySelector('[data-testid="prism-host-zoom-out"]');
   assert.ok(zoomCtrl && zoomReset && zoomIn && zoomOut, 'Appearance must render hostZoom controls when electronNative exposes zoom APIs');
-  assert.equal(zoomReset.textContent, '100%');
+  assert.equal(zoomReset.textContent, '100%', 'zoomFactor=1 must display 100% (not 120%)');
+
+  const waitZoom = async (expected) => {
+    const deadline = Date.now() + 400;
+    while (zoomReset.textContent !== expected && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    return zoomReset.textContent;
+  };
 
   zoomIn.click();
-  await new Promise((r) => setTimeout(r, 15));
-  assert.equal(zoomReset.textContent, '120%', 'zoomIn must sync zoom percentage to 120%');
+  assert.equal(await waitZoom('110%'), '110%', 'zoomIn (+0.5 step) must sync async fire-and-forget zoomFactor to 110%');
 
   zoomOut.click();
-  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(await waitZoom('100%'), '100%', 'zoomOut (-0.5 step from 110%) must sync zoom percentage to 100%');
   zoomOut.click();
-  await new Promise((r) => setTimeout(r, 15));
-  assert.equal(zoomReset.textContent, '83%', 'zoomOut must sync zoom percentage to 83%');
+  assert.equal(await waitZoom('91%'), '91%', 'zoomOut (-0.5 step from 100%) must sync zoom percentage to 91%');
+
+  zoomFactor = 1 / 1.2;
+  for (const fn of winListeners.get('resize') || []) fn();
+  assert.equal(zoomReset.textContent, '83%', 'External shortcut zoom (resize event) must sync zoom percentage immediately');
 
   zoomReset.click();
-  await new Promise((r) => setTimeout(r, 15));
-  assert.equal(zoomReset.textContent, '100%', 'resetZoom must restore 100% display');
+  assert.equal(await waitZoom('100%'), '100%', 'resetZoom must restore 100% display');
   assert.deepEqual(zoomOps, ['in', 'out', 'out', 'reset']);
+  for (const fn of tabCleanups) fn();
+  assert.equal((winListeners.get('resize') || new Set()).size, 0, 'onTabCleanup must detach resize listener');
 
   appHost.querySelector('[data-testid="prism-dock-uiFontSize-14px"]').click();
   assert.equal(appPatches.some((p) => p.uiFontSize === '14px'), true, 'Switching uiFontSize must write to patchConfig');

@@ -63,10 +63,17 @@ function render(ct,x){
   const runD=(b,act,onOk,er)=>{if(b.disabled)return;const fail=(e)=>x.showHumanError?x.showHumanError(e||{code:er}):/* CH20_ELIDE_START */x.toast?.(t('statusOffline'),'err')/* CH20_ELIDE_END */;if(typeof x.callDock!=='function'){fail();return;}b.disabled=true;let pr;try{pr=Promise.resolve(x.callDock(act,{}));}catch(e){pr=Promise.reject(e);}void pr.then((r)=>{b.disabled=false;onOk(r,fail);},(e)=>{b.disabled=false;fail(e);});};
   const en=gEN(x);let zR=null;
   if(en){
-    const fZ=(v)=>`${Math.round(Math.pow(1.2,+v||0)*100)}%`,zB=(cl,s,al,id)=>M(x,'button',{type:'button',class:cl,text:s,...(al?{'aria-label':al}:null),'data-testid':id});
+    const fZ=(v)=>{const n=+v;return`${Number.isFinite(n)&&n>0?Math.round(n*100):100}%`;},zB=(cl,s,al,id)=>M(x,'button',{type:'button',class:cl,text:s,...(al?{'aria-label':al}:null),'data-testid':id});
     const zO=zB('dock-zoom-btn','\u2212','Zoom Out','prism-host-zoom-out'),zV=zB('dock-zoom-btn dock-zoom-val','100%',0,'prism-host-zoom-reset'),zI=zB('dock-zoom-btn','+','Zoom In','prism-host-zoom-in');
     zV.title=t('btnResetDefault');
-    const rd=()=>{try{const v=en.getZoomLevel();v?.then?void v.then((n)=>{zV.textContent=fZ(n);},()=>{}):(zV.textContent=fZ(v));}catch{}},ac=(fn)=>{try{const r=fn();r?.then?void r.then(rd,rd):rd();}catch{}};
+    const w=gW(x),zT=new Set(),clT=()=>{for(const id of zT)clearTimeout(id);zT.clear();};let zDead=0;
+    const setZ=(v)=>{if(zDead)return;const s=fZ(v);if(zV.textContent!==s)zV.textContent=s;};
+    const rd=()=>{if(zDead)return;try{const v=en.getZoomLevel();v?.then?void v.then(setZ,()=>{}):setZ(v);}catch{}};
+    const sc=()=>{clT();for(const ms of[60,200]){const id=setTimeout(()=>{zT.delete(id);rd();},ms);zT.add(id);}};
+    const ac=(fn)=>{try{const r=fn();if(r?.then)void r.then(()=>{rd();sc();},()=>{rd();sc();});else{rd();sc();}}catch{}};
+    const onRz=()=>rd();
+    w?.addEventListener?.('resize',onRz);
+    x.onTabCleanup?.(()=>{zDead=1;clT();w?.removeEventListener?.('resize',onRz);});
     zO.addEventListener('click',()=>ac(()=>en.zoomOut()));zV.addEventListener('click',()=>ac(()=>en.resetZoom()));zI.addEventListener('click',()=>ac(()=>en.zoomIn()));rd();
     zR=M(x,'div',{class:'ctrl-row','data-prism-control':'hostZoom','data-testid':'prism-dock-ctrl-hostZoom'},[M(x,'div',{class:'ctrl-label-wrap'},[M(x,'div',{class:'ctrl-label-line'},[M(x,'span',{class:'ctrl-label',text:t('appZoom')})])]),M(x,'div',{class:'ctrl-action'},[M(x,'div',{class:'dock-zoom-bar',role:'group','aria-label':t('appZoom')},[zO,zV,zI])])]);
   }
