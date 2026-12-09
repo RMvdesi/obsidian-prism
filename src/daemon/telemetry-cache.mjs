@@ -251,7 +251,7 @@ export async function ensureMetricsCollector(tel, entry = null) {
       ? await RPC_ROUTE_STORAGE.run({ owner: tel, preferredEntry: entry, scopeKey: 'local' }, () => store.snapshot(snapParams))
       : await store.snapshot(snapParams);
     if (isolated && !store.owned()) throw new Error('renderer_document_replaced');
-    if (isolated && scopeKey === 'local' && entry && entry._usageScopeVerified !== true && base?.connection === 'live' && resolveUsageScopeKey({ entry }) === 'local') {
+    if (isolated && scopeKey === 'local' && entry && entry._usageScopeVerified !== true && (base?.connection === 'live' || base?.connection === 'degraded') && resolveUsageScopeKey({ entry }) === 'local') {
       const ids = [safeId, ...(Array.isArray(base?.conversations) ? base.conversations.slice(0, 8).map((c) => c?.id) : [])]
         .filter((x) => typeof x === 'string' && GUID_RE.test(x))
         .map((x) => x.toLowerCase());
