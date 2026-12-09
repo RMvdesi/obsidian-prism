@@ -405,9 +405,14 @@ test('ui-runtime isolates telemetryModule="off": injects CSS override against st
     assert.ok(guardStyle, 'telemetryModule="off" must mount #ag-prism-telemetry-ext-guard to counteract style.css:169');
     assert.equal(guardStyle.getAttribute('data-ag-owned'), '1');
     assert.ok(
-      guardStyle.textContent.includes('html[data-ag-cs-style][data-ag-cs-telemetry="off"] :is(#ag-pulse-status-bar,[data-ag-pulse-bar="true"]):not([data-ag-prism-fallback="1"]):not([hidden]):not([data-ag-prism-hidden="1"]):not([data-layout="blocked"])') &&
+      guardStyle.textContent.includes('html[data-ag-cs-style][data-ag-cs-telemetry="off"] :is(#ag-pulse-status-bar,[data-ag-pulse-bar="true"]):not([data-ag-prism-fallback="1"]):not([hidden]):not([data-ag-prism-hidden="1"]):not([style*="display:none"])') &&
         guardStyle.textContent.includes('{display:inline-flex!important}'),
       'Guard CSS must have higher specificity than style.css:169 and restore external bars cleanly'
+    );
+    assert.equal(
+      guardStyle.textContent.includes(':not([data-layout="blocked"])'),
+      false,
+      'Issue #368: Guard CSS must NOT exclude [data-layout="blocked"] so external Dashboard bars stay measurable instead of deadlocking at 0x0'
     );
     assert.equal(env.footer.getAttribute('role'), null, 'off mode must NOT run healBlockedExternalPulseBar role mutation');
     assert.equal(env.win.resizeEvents, 0, 'off mode must NOT dispatch synthetic resize events for external bar');
