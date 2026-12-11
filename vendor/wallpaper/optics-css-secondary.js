@@ -29,11 +29,12 @@
   const CODE_SCOPE = ':is([data-testid="conversation-view"],[data-markdown-root],[data-testid="artifact-view"])';
   const MD_SCOPE = ':is([data-markdown-root],[data-testid="planner-response-text"],[data-testid="agent-response"],[data-testid="artifact-view"])';
   const MD_TBL_WRAP = ':is(.agy-md-table,.agy-md-table.md-table-frame,.md-table-frame,.md-table-host,.md-table-host>.md-table-scroll)';
+  const SCROLL_INSET_Y = ':is([data-step-index] .rounded-xl.border,[data-step-index] pre,.ag-prism-thought-overlay)';
   const SCROLL_INSET = ':is([data-step-index] .rounded-xl.border,[data-step-index] pre,.ag-prism-thought-overlay,.agy-md-table,.md-table-frame,.md-table-host,.md-table-host>.md-table-scroll)';
 
   const SECONDARY_CSS_RULES = [
     // T1.1: Bare message action toolbars & inset scrollable overscroll/hairline scrollbars
-    `${WP_1}{& ${MSG_TOOLBAR}{${NO_BOX}opacity:1 !important;}& ${SCROLL_INSET}{overscroll-behavior:contain;&::-webkit-scrollbar{width:4px;height:4px;}&::-webkit-scrollbar-track{background:transparent !important;}}}`,
+    `${WP_1}{& ${MSG_TOOLBAR}{${NO_BOX}opacity:1 !important;}& ${SCROLL_INSET_Y}{overscroll-behavior:contain;}& ${MD_TBL_WRAP}{overscroll-behavior-x:contain;overscroll-behavior-y:auto;}& ${SCROLL_INSET}{&::-webkit-scrollbar{width:4px;height:4px;}&::-webkit-scrollbar-track{background:transparent !important;}}}`,
     `${WP_D4}{` +
       `& ${MSG_TOOLBAR}{color:#CBD5E6 !important;opacity:1 !important;& :is(button,a,svg){color:#CBD5E6 !important;opacity:1 !important;text-shadow:${DARK_SHADOW} !important;}& :is(span,time,.text-muted-foreground){color:#B8C3D6 !important;opacity:1 !important;text-shadow:${DARK_SHADOW} !important;}& :is(button,a) :is(span,svg){color:inherit !important;opacity:1 !important;}& :is(button,a):hover{background:rgba(255,255,255,0.10) !important;color:#F2F6FC !important;opacity:1 !important;}}` +
       `& ${SEC_COLLAPSE} :is(span,div,button,.text-muted-foreground){color:#DCE3EE !important;opacity:1 !important;text-shadow:${DARK_SHADOW} !important;}` +

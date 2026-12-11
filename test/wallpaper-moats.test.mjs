@@ -1035,6 +1035,18 @@ test('wave-i-a2-timeline-b3-gallery-and-trough: secondary module registration, z
   ]) {
     assert.ok(WALLPAPER_CSS.includes(tblTok), `WALLPAPER_CSS must include T2 trough/scrollbar/table/inline-code token: ${tblTok}`);
   }
+  const t11Rule = SECONDARY_CSS_RULES[0] || '';
+  assert.ok(
+    t11Rule.includes(':is(.agy-md-table,.agy-md-table.md-table-frame,.md-table-frame,.md-table-host,.md-table-host>.md-table-scroll){overscroll-behavior-x:contain;overscroll-behavior-y:auto;}'),
+    'T1.1 must allow vertical scroll chaining (overscroll-behavior-y:auto) on Markdown table wrappers'
+  );
+  const containMatches = [...t11Rule.matchAll(/([^{}]+)\{[^{}]*overscroll-behavior\s*:\s*contain\b/g)];
+  assert.ok(containMatches.length > 0, 'T1.1 must retain overscroll-behavior:contain on vertically scrollable inset boxes');
+  for (const [, sel] of containMatches) {
+    for (const cls of ['.md-table-scroll', '.md-table-host', '.md-table-frame', '.agy-md-table']) {
+      assert.equal(sel.includes(cls), false, `T1.1 overscroll-behavior:contain must not trap ${cls}`);
+    }
+  }
   const darkPreCodeDedupe = SECONDARY_CSS_RULES.find(
     (r) => isDarkRule(r) && r.includes('pre :is(code,.ag-prism-thought-code)') && r.includes('background-color:transparent !important;')
   );
