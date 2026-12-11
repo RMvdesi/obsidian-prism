@@ -490,37 +490,22 @@ export async function applyAllChannelsToEntry(orch, entry) {
 
     const omniEnabledInit = orch.isChannelEnabled(orch.getRegisteredChannel('omni'), cfg);
     const sidebarEnabledInit = orch.isChannelEnabled(orch.getRegisteredChannel('sidebar'), cfg);
-    await Promise.all([
+    const bgServices = Promise.all([
       omniEnabledInit ? orch.ensureOmniServer().catch(() => null) : Promise.resolve(null),
       sidebarEnabledInit ? orch.ensureSidebarService().catch(() => null) : Promise.resolve(null),
     ]);
-
-    if (!orch.injectExpr) {
-      orch.rebuildBundle();
-    } else {
-      const curCfg = getCurrentCfg();
-      const chOpts = orch.getChannelCacheOpts(true);
-      let usedChCache = false;
-      for (const spec of PERSISTENT_SPECS) {
-        if (spec.id === 'omni' && !omniEnabledInit) { orch.setChannelExpr('omni', ''); continue; }
-        if (orch.getChannelExpr(spec.id)) continue;
-        if (spec.id === 'omni' && !orch.services.omniServer) continue;
-        const canBuild = isPersistentChannelEnabled(orch, spec, curCfg);
-        if (!canBuild) continue;
-        const built = orch.buildChannelExpr(spec, curCfg, chOpts);
-        if (chOpts && built) usedChCache = true;
-      }
-      if (usedChCache && orch.isRunning()) orch.scheduleBundleCacheFlush();
-    }
+    if (!orch.injectExpr) orch.rebuildBundle({ ch1Only: true });
     if (!orch._lastBroadcastCfg) {
       const snapCfg = getCurrentCfg();
       if (snapCfg) orch._lastBroadcastCfg = cloneConfigSnapshot(snapCfg);
     }
 
-    // Tier 1：Ch1 样式与运行期主框架优先注入
-    await replaceEntryNewDocScript(entry, 'scriptId', orch.injectExpr);
+    // Tier 1：Ch1 样式与运行期主框架零等待优先注入（与 newDoc 注册并发，不阻塞在后端服务/非首屏通道上）
     const sidebarDocument = entry.sidebarDocument;
-    const mainRes = await entry.session.evaluate(orch.injectExpr);
+    const [, mainRes] = await Promise.all([
+      replaceEntryNewDocScript(entry, 'scriptId', orch.injectExpr),
+      entry.session.evaluate(orch.injectExpr),
+    ]);
     orch.sessionRegistry.markSidebarHostVerified(entry, sidebarDocument, mainRes?.status === 'ok');
     const ch1Outcome = recordEntryCh1Outcome(entry, mainRes, sidebarDocument);
 
@@ -538,6 +523,13 @@ export async function applyAllChannelsToEntry(orch, entry) {
       entry.verifyDirty = false;
       entry.lastVerifiedCodeHash = orch.codeHash || '';
       return mainRes;
+    }
+
+    // Ch1 外观已上屏，收口后台服务并按需编译/错峰注入 Tier 2/3（保留上游防 t=0 阻塞节奏）
+    await bgServices;
+    if (!omniEnabledInit) orch.setChannelExpr('omni', '');
+    else if (!orch.getChannelExpr('omni') && orch.services.omniServer) {
+      orch.buildChannelExpr('omni', getCurrentCfg());
     }
 
     // Tier 2/3：关闭通道跳过清理，启用通道错峰分批（每批2个，让出32–40ms防t=0阻塞）

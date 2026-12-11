@@ -12,7 +12,7 @@ import { HOST_FSM_STATES, ENTRY_FSM_STATES, transitionEntryState } from './sessi
 import { evalFireAndForgetSafe } from './channel-sync-engine.mjs';
 import { isAutomatedTestRuntime } from './pid-lock.mjs';
 import { cleanupAllSceneWindows } from './wallpaper-scene-ledger.mjs';
-import { DEFAULT_COMPILE_CACHE_CLEANUP_DELAY_MS, resolveDefaultCompileCacheDir, scheduleCompileCacheMaintenance } from './compile-cache-guard.mjs';
+import { DEFAULT_COMPILE_CACHE_CLEANUP_DELAY_MS, cancelEarlyCompileCacheFlush, resolveDefaultCompileCacheDir, scheduleCompileCacheMaintenance } from './compile-cache-guard.mjs';
 
 const require = createRequire(import.meta.url);
 const runInBgRecovery = require('../platform/run-in-bg-recovery.cjs');
@@ -391,6 +391,7 @@ export class DaemonLoop {
       const prevSessionCount = reg.sessions.size;
       const canSyncShortcuts = Boolean(this.timer || isFn(rg._relaunchHooks?.syncShortcuts));
       let forcedSync = false;
+      const deferBootHousekeeping = prevSessionCount === 0 && !portChanged;
       if (portChanged) {
         rg.resetShortcutBackoff(`port-changed:${prevActivePort}->${port}`);
         if (canSyncShortcuts) {
@@ -398,12 +399,12 @@ export class DaemonLoop {
           rg.maybeSyncShortcuts(true, { hasActivePort: true });
         }
         try { upd.checkDiskCoreDriftAndRestart?.({ force: true, reason: 'port-changed-core-drift' }); } catch {}
-      } else if (this.timer) {
+      } else if (this.timer && !deferBootHousekeeping) {
         rg.maybeSyncShortcuts(false, { hasActivePort: true });
         try { upd.checkDiskCoreDriftAndRestart?.({ force: false, reason: 'core-runtime-upgrade' }); } catch {}
       }
 
-      if (this.timer) void reg.ensureBrowserDiscovery(port);
+      if (this.timer && !deferBootHousekeeping) void reg.ensureBrowserDiscovery(port);
 
       const eligible = rawPages.filter((t) => reg.isEligibleDaemonTarget(t));
       const activeUrls = new Set(eligible.map((t) => t.webSocketDebuggerUrl));
@@ -433,7 +434,7 @@ export class DaemonLoop {
         }
       }
 
-      if (!ch.injectExpr) this._rebuildBundle();
+      if (!ch.injectExpr) this._rebuildBundle({ ch1Only: prevSessionCount === 0 });
 
       await Promise.allSettled(
         eligible.map((target) => (
@@ -442,6 +443,13 @@ export class DaemonLoop {
             : this._verifyAndHealEntry(reg.sessions.get(target.webSocketDebuggerUrl))
         )),
       );
+
+      // 首轮冷启将快捷方式扫描、核心漂移巡检与 Browser/Swarm 发现延后至主窗首次附着之后，避免抢占首屏 I/O 与 CDP 带宽
+      if (this.timer && deferBootHousekeeping) {
+        void reg.ensureBrowserDiscovery(port);
+        rg.maybeSyncShortcuts(false, { hasActivePort: true });
+        try { upd.checkDiskCoreDriftAndRestart?.({ force: false, reason: 'core-runtime-upgrade' }); } catch {}
+      }
 
       const attachedCount = reg.sessions.size;
       reg.hostFsmState = attachedCount > 0 ? HOST_FSM_STATES.ATTACHED : HOST_FSM_STATES.DISCOVERING;
@@ -487,7 +495,7 @@ export class DaemonLoop {
     if (watchFiles && claimPid && !fs.existsSync(path.join(rootDir, '.git'))) {
       try { this._getCdp?.()?.ensureConfigExists?.(); } catch {}
     }
-    this._rebuildBundle();
+    this._rebuildBundle({ ch1Only: true });
     const bootCfg = this._getCdp?.()?.readConfig?.() || {};
     this._lastWallpaperFeatureEnabled = bootCfg?.features?.wallpaper !== false;
     if (!this._lastWallpaperFeatureEnabled) {
@@ -570,7 +578,7 @@ export class DaemonLoop {
                 this._scheduleNextPollTimer();
                 return;
               }
-              this._rebuildBundle();
+              this._rebuildBundle({ ch1Only: true });
               const activeItems = [...reg.sessions.values()].filter((e) => e && !e.session.closed);
               await Promise.allSettled(activeItems.map((entry) => this._applyToEntry(entry)));
             } catch {}
@@ -629,6 +637,7 @@ export class DaemonLoop {
     this.running = false;
     this._compileCacheMaint?.cancel?.();
     this._compileCacheMaint = null;
+    cancelEarlyCompileCacheFlush();
     upd.stopTimers();
     this._clearTimer('timer');
     this._clearTimer('_reloadTimer');

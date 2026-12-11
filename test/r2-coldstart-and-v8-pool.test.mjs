@@ -834,3 +834,80 @@ test('Wave P3-D: compile-cache governance gates short-lived CLI/tests, prunes ol
     fs.rmSync(tmpBase, { recursive: true, force: true });
   }
 });
+
+test('Cold-start Opt 3 & 4: early compile-cache activation (with symlink + flush) and ch1Only fast boot path', async () => {
+  const {
+    isDaemonEntryArgv,
+    tryEnableEarlyDaemonCompileCache,
+  } = await import('../src/daemon/compile-cache-guard.mjs');
+
+  const realMain = path.join(ROOT, 'sidecars', 'daemon', 'main.mjs');
+  assert.equal(isDaemonEntryArgv(realMain), true, 'must recognize sidecars/daemon/main.mjs');
+  assert.equal(isDaemonEntryArgv(path.join(ROOT, 'inject.js')), false, 'must reject non-daemon scripts');
+
+  const tmpBase = mkTmp('prism-coldstart-opt-');
+  try {
+    // Symlink entrypoint check (gracefully skipped if OS disallows symlink creation)
+    const linkEntry = path.join(tmpBase, 'prism-link.mjs');
+    try {
+      fs.symlinkSync(realMain, linkEntry);
+      assert.equal(isDaemonEntryArgv(linkEntry), true, 'must resolve symlink pointing to daemon main.mjs');
+    } catch {}
+
+    let enableCalls = 0;
+    let flushCalls = 0;
+    const enableFn = (d) => { enableCalls += 1; return { status: 1, directory: d }; };
+    const flushFn = () => { flushCalls += 1; };
+
+    // Blocked for short-lived CLI, test env, and non-daemon script
+    assert.equal(tryEnableEarlyDaemonCompileCache({ argv: ['node', realMain, '--once'], execArgv: [], env: {}, homeDir: tmpBase, enableFn, flushFn }), null);
+    assert.equal(tryEnableEarlyDaemonCompileCache({ argv: ['node', realMain], execArgv: [], env: { NODE_TEST_CONTEXT: 'child' }, homeDir: tmpBase, enableFn, flushFn }), null);
+    assert.equal(tryEnableEarlyDaemonCompileCache({ argv: ['node', path.join(ROOT, 'inject.js')], execArgv: [], env: {}, homeDir: tmpBase, enableFn, flushFn }), null);
+    assert.equal(enableCalls, 0);
+
+    // Enabled for real daemon entrypoint + fires delayed flushCompileCache()
+    const handle = tryEnableEarlyDaemonCompileCache({
+      argv: ['node', realMain],
+      execArgv: [],
+      env: {},
+      homeDir: tmpBase,
+      flushDelayMs: 25,
+      enableFn,
+      flushFn,
+    });
+    assert.ok(handle && handle.enabled === true);
+    assert.equal(enableCalls, 1);
+    await new Promise((r) => setTimeout(r, 70));
+    assert.equal(flushCalls, 1, 'delayed flushCompileCache must fire so Windows JobObject exit retains bytecode');
+
+    // cancelFlush prevents timer execution
+    const handle2 = tryEnableEarlyDaemonCompileCache({
+      argv: ['node', realMain],
+      execArgv: [],
+      env: {},
+      homeDir: tmpBase,
+      flushDelayMs: 60,
+      enableFn,
+      flushFn,
+    });
+    handle2.cancelFlush();
+    await new Promise((r) => setTimeout(r, 90));
+    assert.equal(flushCalls, 1, 'cancelFlush() must cancel pending compile-cache flush timer');
+
+    // ch1Only boot skips precompiling non-Ch1 channels while preserving full rebuildBundle() default
+    const daemon = new PrismDaemon({
+      rootDir: ROOT,
+      bundleCachePath: false,
+      silent: true,
+      enableAutoUpdateTimer: false,
+      enableStorageGuardTimer: false,
+    });
+    const expr = daemon.rebuildBundle({ ch1Only: true });
+    assert.ok(typeof expr === 'string' && expr.length > 100000, 'ch1Only must still produce Ch1 injectExpr');
+    assert.equal(daemon.channelOrchestrator.getChannelExpr('hostI18n'), '', 'ch1Only must defer non-Ch1 channels');
+    assert.equal(daemon.channelOrchestrator.getChannelExpr('mascot'), '', 'ch1Only must defer mascot');
+    await daemon.stop(false, { skipAutoArchive: true });
+  } finally {
+    fs.rmSync(tmpBase, { recursive: true, force: true });
+  }
+});

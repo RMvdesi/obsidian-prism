@@ -476,7 +476,7 @@ export class ChannelOrchestrator {
     return this.setChannelExpr('settings', typeof expr === 'string' ? expr : '');
   }
 
-  rebuildBundle({ forceReloadCdp = false, deferDiskCacheWrite = false } = {}) {
+  rebuildBundle({ forceReloadCdp = false, deferDiskCacheWrite = false, ch1Only = false } = {}) {
     this._clientFileExistsCache?.clear?.();
     const cdpPath = path.join(this._rootDir, 'cdp.js');
     const nextSig = this.readCdpFileSig();
@@ -513,9 +513,9 @@ export class ChannelOrchestrator {
     const m = typeof this.injectExpr === 'string' ? this.injectExpr.match(/"codeHash":"([^"]+)"/) : null;
     this.codeHash = m ? m[1] : '';
 
-    // 表驱动统一预编译全部 precompileOnBoot 通道（14 条），按需通道（swarmI18n / settings）清空延后编译
+    // 表驱动统一预编译全部 precompileOnBoot 通道；ch1Only 首屏快启模式延后至 Tier 1 Ch1 上屏后再按需编译
     for (const spec of CHANNEL_STATIC_SPECS) {
-      if (!spec.precompileOnBoot) {
+      if (ch1Only || !spec.precompileOnBoot) {
         if (spec.id === 'swarmI18n') this.swarmManager.resetCompiledCache();
         else this.setChannelExpr(spec.id, '');
         continue;
