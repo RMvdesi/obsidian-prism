@@ -69,6 +69,10 @@ export function fallbackQuotaFromUserStatus(user, now = Date.now()) {
     const rawFrac = qi.remainingFraction ?? qi.remaining?.remainingFraction ?? qi.remaining;
     const fracNum = typeof rawFrac === 'number' || (typeof rawFrac === 'string' && rawFrac.trim() !== '') ? Number(rawFrac) : NaN;
     if (!Number.isFinite(fracNum) || fracNum < 0 || fracNum > 1) continue;
+    const resetTime = toIsoResetTime(qi.resetTime ?? qi.resetAt);
+    // Proto3 / protobuf-es deserializes an empty quotaInfo: {} as remainingFraction=0 without resetTime.
+    // Real exhausted (0%) quotas carry a resetTime; skip unpopulated placeholders so they don't overwrite valid pool quotas.
+    if (fracNum === 0 && !resetTime && qi.remainingAmount === undefined) continue;
     const label = String(cfg.label || cfg.displayName || cfg.modelOrAlias?.model || cfg.model || cfg.id || '').trim();
     const modelId = String(cfg.modelOrAlias?.model || cfg.model || cfg.id || '').trim();
     const hay = `${label} ${modelId}`.toLowerCase();
@@ -79,7 +83,6 @@ export function fallbackQuotaFromUserStatus(user, now = Date.now()) {
     else if (/gemini|google|carbon|hydrogen/.test(hay)) { family = 'gemini'; displayName = 'Gemini'; }
     else if (modelId || label) { family = (modelId || label).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'model'; }
     const winKey = typeof qi.window === 'string' && /week|7d|7_days/i.test(qi.window) ? 'weekly' : '5h';
-    const resetTime = toIsoResetTime(qi.resetTime ?? qi.resetAt);
     const bucket = {
       bucketId: `${family}-${winKey}`,
       window: winKey,
