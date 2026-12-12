@@ -307,7 +307,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     id: 'workbenchEnhancer', channelNumber: 15, order: 150, tier: 'runtime', topLevelPack: true, staticRuntimePack: true,
     label: 'Workbench Deep-Surface Enhancer',
     configKeys: ['sidebarNavFold', 'scrollBottomMotion', 'sidebarRestyle', 'motionLevel'],
-    files: ['src/runtime/host-style-index.js', 'src/runtime/sidebar-motion.js', 'src/runtime/middle-autoscroll.js', 'host-workbench-enhancer.js'], mountGlobal: '__agPrismHostEnhancer',
+    files: ['src/runtime/host-style-index.js', 'src/runtime/sidebar-motion.js', 'src/runtime/middle-autoscroll.js', 'src/runtime/sidebar-group-toggle.js', 'host-workbench-enhancer.js'], mountGlobal: '__agPrismHostEnhancer',
     respectSkippedByLiveCfg: true, budgetBytes: 72 * 1024,
     probeLines: stdProbe('hasWorkbenchEnhancer', 'workbenchEnhancerCodeHash', '__agPrismHostEnhancer'),
     defaultShouldEnable: shouldEnableWorkbenchEnhancer,
