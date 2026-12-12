@@ -81,8 +81,10 @@
       if (w === 'extra' || w === 'extrahigh' || w === 'extra high') return 'xhigh';
       if (w === 'med') return 'medium';
       if (w === '超高' || w === '极高' || w === '超深') return 'xhigh';
+      if (w === '最高' || w === '最大') return 'max';
       if (w === '中' || w === '中等' || w === '中思考') return 'medium';
-      if (w === '低' || w === '低思考' || w === '极低' || w === '最低') return 'low';
+      if (w === '极低' || w === '最低') return 'minimal';
+      if (w === '低' || w === '低思考') return 'low';
       if (w === '关闭') return 'off';
       if (w === '高' || w === '高思考' || w === '深度思考' || w === '思考中' || w === '思考') return 'high';
       return EFFORT_VALID_MAP[w] ? w : '';
@@ -105,7 +107,7 @@
         if (em) {
           clean = clean.slice(0, em.index).trim();
         } else {
-          var bare = /\s+(extra\s+high|xhigh|extra|max|high|medium|med|low|minimal|off)\s*$/i.exec(clean);
+          var bare = /\s+(extra\s+high|xhigh|extra|max|high|medium|med|low|minimal|off|超高|极高|超深|最高|最大|高|中等|中|低|极低|最低|关闭|自动|自适应|深度思考)\s*$/i.exec(clean);
           if (bare) clean = clean.slice(0, bare.index).trim();
         }
       }

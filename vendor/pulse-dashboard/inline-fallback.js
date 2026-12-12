@@ -459,7 +459,8 @@
       if (c && c.cid === ck && nw - c.at < 5000) return c.snap;
       let model = 'Gemini 4', ch = 0;
       cTry(() => {
-        const tr = qs(sc, MS_S) || qs(D, MS_S), lb = gA(tr, 'aria-label') || tr?.textContent?.trim();
+        const tr = qs(sc, MS_S) || qs(D, MS_S), rawLb = gA(tr, 'aria-label') || tr?.textContent?.trim();
+        const lb = rawLb ? rawLb.replace(/\s+(?:超高|极高|超深|最高|最大|中等|极低|最低|关闭|自动|自适应|深度思考|高|中|低)\s*$/, '').trim() : '';
         if (lb) model = lb;
         const vw = sc && sc !== D ? sc : qs(D, CV_S);
         const ts = qsa(vw, tids('planner-response-text|agent-response|user-message-bubble'));
