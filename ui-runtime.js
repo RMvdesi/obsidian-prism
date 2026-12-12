@@ -425,6 +425,7 @@ msRoot?.[K_PE]?.removeChild(msRoot);
 const hadCrabAttr = ha(de(), 'data-ag-cs-has-crab');
 ra(msAnc, A_CA); tA(de(), 'data-ag-cs-has-crab', false);
 msRoot = msRig = msAnc = msOrch = queuedCrabAnchor = null;
+syncTypingListeners();
 msLastTier = undefined; msLastHostSleep = hasTt = false; lastQueuedRoofH = 48; prevRoofKind = '';
 if (hadCrabAttr) notifyComposerGeomDirty('mascot-unmount');
 };
@@ -516,9 +517,11 @@ const rigMod = gMod('__agDualMascotRig'), mountFn = rigMod && (rigMod.mountDualM
 if (msRig && rigMod && (msRig.__r !== rigMod || (rigHash && msRig.__h !== rigHash))) {
 safe(() => (msRig.dispose || msRig.destroy)?.call(msRig));
 msRig = null; if (msRoot) msRoot.textContent = '';
+syncTypingListeners();
 }
 if (!msRig && mountFn && canMountRealCanvas(msRoot)) {
 try { msRig = mountFn(msRoot, nextState); if (msRig) { msRig.__r = rigMod; msRig.__h = rigHash; } } catch { msRig = null; }
+syncTypingListeners();
 } else {
 safe(() => msRig?.setState?.(nextState));
 if (reattached) syncRigPwr();
@@ -570,7 +573,15 @@ return resolveManagedCtl(hsMod, 'createHomeStudioPanelController', homeStudioFal
 };
 const homeStudioCtl = mkDel(resolveHomeStudioCtl, HS_KS);
 const refUsage = () => homeStudioCtl.scheduleUsageRollupRefresh(1800);
-const rippleCtl = mkCtl(homeRippleMod?.createHomeRippleController, { rippleCore, isAllowed: () => cfg.homeRipple !== false && cfg.homeLayout !== 'off', isGlowAllowed: () => cfg.homeGlow !== false && cfg.homeLayout !== 'off', isConvAllowed: () => cfg.convRipple !== 'off', getConvLevel: () => cfg.convRipple, isConvRunning, getAmbientIntensity: getAmbientFloat, getAccentTone, getEffPal, onPointerPressMascot: (x) => { if (msRig && msRoot) safe(() => { const mr = rc(msRoot); if (mr) notifyMascot('ripple', { x: x - mr.left }); }); } }, {});
+let lastRippleGazeAt = 0;
+const notifyMascotRipple = (x) => {
+if (!msRig || !msRoot || !isF(x)) return;
+const now = pNow();
+if (now - lastRippleGazeAt < 60) return;
+lastRippleGazeAt = now;
+safe(() => { const mr = rc(msRoot); if (mr) notifyMascot('ripple', { x: x - mr.left }); });
+};
+const rippleCtl = mkCtl(homeRippleMod?.createHomeRippleController, { rippleCore, isAllowed: () => cfg.homeRipple !== false && cfg.homeLayout !== 'off', isGlowAllowed: () => cfg.homeGlow !== false && cfg.homeLayout !== 'off', isConvAllowed: () => cfg.convRipple !== 'off', getConvLevel: () => cfg.convRipple, isConvRunning, getAmbientIntensity: getAmbientFloat, getAccentTone, getEffPal, onPointerPressMascot: (x) => notifyMascotRipple(x) }, {});
 const convAuraCtl = mkCtl(convAuraMod?.createConvAuraController, { isHomeRippleEnabled: () => getAmbientFloat() > 0, isMotionStandardOrUltra, getAmbientIntensity: getAmbientFloat, getSpectrumMode: resolveAuraSpectrumMode, isWindowFocused: () => (isFn(D.hasFocus) ? D.hasFocus() : !D.hidden), extPane: true, rippleCore }, { advancePhase: () => 'off' });
 const HE_KS = 'sync|onThemeChange|destroy';
 const hostEnhancerFallback = {};
@@ -589,7 +600,7 @@ const modelGlyphCtl = mkCtl(modelGlyphMod?.createModelGlyphCrystalController, { 
 
 prismRimCtl = mkCtl(prismRimMod?.createPrismRimCanvasController, {
 getActiveCrystalTrack: () => modelGlyphCtl.getActiveCrystalTrack?.(), setCrystalPointerClient: (x, y) => modelGlyphCtl.setCrystalPointerClient?.(x, y),
-onPointerActivity: (now) => { if (now - msActAt >= 2500) { msActAt = now; notifyMascot('activity', {}); } },
+onPointerActivity: (now) => { if (now - msActAt >= 2500) { msActAt = now; notifyMascot('activity', { passive: true }); } },
 onComposerRimUpdate: (info) => safe(() => msRig?.setRimLight?.(info)),
 }, { getLastPointerPos: () => ({ x: -9999, y: -9999 }) });
 
@@ -791,6 +802,7 @@ const syncSnowEnh = () => {
 const cur = wp('SnowEnhancer');
 if (destroyed) return cur && (dstr(cur), delete W.__agPrismSnowEnhancer);
 cur && cur.getStatus?.().status !== 'destroyed' ? cur.syncState?.() : (W.__agPrismSnowEnhancer = gMod('__agPrismSnowEnhancerFactory')?.mountHolidaySnowEnhancer?.({ root: W, doc: D, getDomBus: () => getDomBus(), onVisibilityChange: () => { if (!destroyed) { dirtyFlags.c = true; scheduleSync(); } } }));
+syncTypingListeners();
 };
 const getThemeKey = () => `${getEffPal()}|${getLightPreset()}|${isDarkTheme() ? 'd' : 'l'}|${thOv()}|${getAccentTone()}|${cfg.ambientIntensity || '100'}|${cfg.darkAura}|${cfg.darkAuraStyle}|${getCornerStyle()}`;
 const CS_BASE_S = 'style|theme|theme-override|palette|light-preset|motion|perf-mode|target-fps|telemetry|telemetry-quota|effort-slider|effort-memory|thought-translate|accent|corners|scroll-bottom|code-font|ligatures|ambient|dark-aura|dark-aura-style|home|composer|logo-ink|sidebar|sidebar-compact|sb-fold|lang|telemetry-metrics|telemetry-speed-card|telemetry-card-order';
@@ -2143,6 +2155,7 @@ return cv;
   });
 
   const onWinFocusIn = (ev) => safe(() => { if (!destroyed) trackActivePaneFromTarget(ev?.target, true); });
+  const BG_IGN_SEL = `aside,[data-side-panel-body],${S_OVL},.aux-drawer-popup,${S_DLG},#ag-prism-periodic-picker-root,.ag-cs-dual-stage,.ag-v2-mascot-stage,${S_IB},${S_CC},${S_CE},.monaco-editor,.ag-cs-home-panel,button,a,input,textarea,select,label,summary,p,pre,code,li,h1,h2,h3,h4,h5,h6,blockquote,table,img,svg`;
   const onDocPointerDown = (ev) => safe(() => {
     wakeWinBlur();
     const t = ev?.target, sc = scCtl;
@@ -2173,7 +2186,18 @@ return cv;
         }
       }
     }
-    notifyMascot('activity', {});
+    const inMascot = !!(msRoot && (t === msRoot || hasIn(msRoot, t) || cl(t, '.ag-cs-dual-stage,.ag-v2-mascot-stage')));
+    if (!inMascot) {
+      notifyMascot('activity', {});
+      if (ev.button === 0 && msRig && msRoot && t?.closest && isF(ev.clientX)) {
+        const rm = rippleCtl.getMount?.();
+        const rippleActive = !!(rm && !rm.parked && !isWpOn() && !motionReduced() && getAmbientFloat() > 0.001 && (rm.root === t || hasIn(rm.root, t)) && !(rm.mode === 'conv' && isConvRunning(true)));
+        if (!rippleActive && cl(t, `${S_HM},${S_CV},[data-main-content-body],.agy-sheet`)) {
+          const role = ga(cl(t, '[role]'), 'role') || '';
+          if (!/^(?:dialog|button|textbox|menu|listbox|menuitem|tab|switch)$/.test(role) && !cl(t, BG_IGN_SEL)) notifyMascotRipple(ev.clientX);
+        }
+      }
+    }
     if (cl(t, S_IB)) safe(() => wp('SnowEnhancer')?.markInteraction?.());
     if (isCaretOn() && cl(t, S_IB)) qCaret(false);
   });
@@ -2377,13 +2401,23 @@ const DOC_LISTENERS = [
 ['transitionend', onDocTransitionEnd, CAP_PASSIVE],
 ['visibilitychange', onDocVisibilityChange, true],
 ];
-let caretListenersBound = false;
+const onDocTypingEvent = (ev) => safe(() => { const tg = ev?.target; if (cl(tg, S_IB)) queueMascotUserType(ev, tg); });
+const TYPING_LISTENERS = [['input', onDocTypingEvent, true], ['compositionend', onDocTypingEvent, true]];
+let caretListenersBound = false, typingListenersBound = false;
+const syncTypingListeners = () => {
+const want = !!(!destroyed && lcStarted && !caretListenersBound && ((msRig && isMascotEnabled()) || wp('SnowEnhancer')));
+if (want === typingListenersBound) return;
+typingListenersBound = want;
+evOp(D, want, TYPING_LISTENERS);
+};
 const syncCaretListeners = (enabled) => {
 const want = !!(enabled && !destroyed && lcStarted);
-if (want === caretListenersBound) return;
+if (want !== caretListenersBound) {
 caretListenersBound = want;
 evOp(D, want, CARET_LISTENERS);
 if (!want && !destroyed) smoothCaretCtl.teardown?.();
+}
+syncTypingListeners();
 };
 const P_PASS = { passive: true };
 const WIN_LISTENERS = [

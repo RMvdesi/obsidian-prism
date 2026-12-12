@@ -456,13 +456,13 @@
       if (ev.button !== 0 || mRed() || ambScale() <= 0.001 || hP() || isStr()) return;
       const c = isC();
       if (c && isIgnC(ev.target, true)) return;
-      if (!cv) { if (!c) onPointerPressMascot?.(ev.clientX); return; }
+      if (!cv) { onPointerPressMascot?.(ev.clientX); return; }
       const cp = c ? CP[st.convLevel] || CP.medium : null, now = nowOf(), r = rectAt(now), wasA = wv.active();
       if (slp) prev = now;
       wv.disturb(floor((ev.clientX - r.left) / CW), floor((ev.clientY - r.top) / CH), cp && st.convLevel !== 'full' ? { amplitudeScale: cp[3], radiusScale: 0.72 + 0.28 * cp[3], duration: cp[9], loadWeight: cp[10] } : undefined);
       if (!wasA) fl.invalidate();
       wake();
-      if (!c) onPointerPressMascot?.(ev.clientX);
+      onPointerPressMascot?.(ev.clientX);
     };
 
     const onVis = () => {

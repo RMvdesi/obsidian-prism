@@ -46,6 +46,11 @@ function createCodexMockDom() {
         return false;
       },
       get firstChild() { return children[0] || null; },
+      getRootNode() {
+        let cur = this;
+        while (cur.parentNode) cur = cur.parentNode;
+        return cur === documentElement ? doc : cur;
+      },
       classList: {
         contains: (c) => String(node.className || '').split(/\s+/).includes(c),
         add: (c) => {
@@ -186,7 +191,14 @@ function createCodexMockDom() {
     },
   };
 
-  return { doc, win, localStorageMock, winListeners, docListeners };
+  const createShadowRoot = (hostEl) => {
+    const sr = makeEl('#shadow-root');
+    sr.nodeType = 11;
+    sr.host = hostEl;
+    return sr;
+  };
+
+  return { doc, win, localStorageMock, winListeners, docListeners, createShadowRoot };
 }
 
 test('mascot-bond-i18n supports 11 locales with 0 CJK in non-CJK locales, 0 yue, 0 forbidden terms, 0 HTML sinks & ASCII CSS', () => {
@@ -206,7 +218,9 @@ test('mascot-bond-i18n supports 11 locales with 0 CJK in non-CJK locales, 0 yue,
   assert.equal(bondI18n.normalizeLocale('auto'), 'en');
 
   const keys = Object.keys(bondI18n.TABLE);
-  assert.ok(keys.includes('mascotCodexBtn') && keys.includes('mc_chroma_cat_clue') && keys.includes('mascotCodexClose'));
+  for (const reqKey of ['mascotCodexBtn', 'mc_chroma_cat_clue', 'mascotCodexClose', 'mascotCodexFilterAll', 'mascotCodexFilterUnlocked', 'mascotCodexFilterLocked', 'mascotCodexEmpty']) {
+    assert.ok(keys.includes(reqKey), `Missing required i18n key: ${reqKey}`);
+  }
   for (const k of keys) {
     assert.equal(bondI18n.TABLE[k].length, 11, `TABLE.${k} must have 11 locale columns`);
   }
@@ -220,6 +234,15 @@ test('mascot-bond-i18n supports 11 locales with 0 CJK in non-CJK locales, 0 yue,
         assert.equal(CJK_RE.test(dict[k]), false, `CJK leak in ${loc}.${k}: ${dict[k]}`);
       }
     }
+    // Accurate 11-locale achievement hint checks
+    assert.equal(dict.mc_feed_donut_h.includes('/donut'), false, `${loc}.mc_feed_donut_h must not mention /donut`);
+    assert.equal(dict.mc_feed_coffee_h.includes('/coffee'), false, `${loc}.mc_feed_coffee_h must not mention /coffee`);
+    assert.ok(dict.mc_feed_coffee_h.includes('Alt'), `${loc}.mc_feed_coffee_h must mention Alt + click`);
+    assert.equal(/\/(?:dance|flip|coffee)\b/i.test(dict.mc_slash_theater_h), false, `${loc}.mc_slash_theater_h must not list nonexistent slash commands`);
+    assert.ok(dict.mc_slash_theater_h.includes('/boost') && dict.mc_slash_theater_h.includes('/plan'), `${loc}.mc_slash_theater_h must list real slash commands`);
+    assert.equal(/双击|雙擊|double-click|double-cliquez|ダブルクリック|더블클릭|doble clic|doppelklick|çift tıklay|nhấp đúp|duplo clique/i.test(dict.mc_chroma_cat_h), false, `${loc}.mc_chroma_cat_h must not say double-click`);
+    assert.ok(dict.mc_chroma_cat_h.includes('4'), `${loc}.mc_chroma_cat_h must document 4 rapid clicks`);
+    assert.ok(/0[.,]4/.test(dict.mc_pet_h), `${loc}.mc_pet_h must mention ~0.4s hold alongside cursor sweep`);
   }
 
   for (const [rel, maxLines, maxBytes] of [
@@ -248,6 +271,11 @@ test('mascot-bond-i18n supports 11 locales with 0 CJK in non-CJK locales, 0 yue,
   const css = styleEl.textContent;
   assert.equal(/[^\x09\x0a\x20-\x7e]/.test(css), false, 'CODEX_CSS must be 100% ASCII');
   assert.equal(/:has\s*\(/.test(css), false, 'CODEX_CSS must have 0 :has(');
+  assert.ok(css.includes('container-type:inline-size'), 'CODEX_CSS must use CSS container queries');
+  assert.ok(css.includes('@container (max-width:560px)'), 'CODEX_CSS must adapt via @container (max-width:560px)');
+  assert.equal(/@media\s*\(\s*max-width/.test(css), false, 'CODEX_CSS must replace viewport @media with @container');
+  assert.ok(css.includes('.ag-cs-codex-cat[hidden]'), 'CODEX_CSS must hide empty categories via [hidden]');
+  assert.ok(css.includes('--hairline-strong') && css.includes('--recessed') && css.includes('--group-bg') && css.includes('--ok-soft'), 'CODEX_CSS must align with Prism Dock OKLCH tokens');
   for (const m of css.matchAll(/(--[A-Za-z0-9_-]+)/g)) {
     assert.equal(m[1].startsWith('--_'), false, `Forbidden --_* var: ${m[1]}`);
     assert.ok(m[1].length - 2 > 4, `Forbidden <=4-char CSS var: ${m[1]}`);
@@ -299,19 +327,53 @@ test('mountCodexPanel: Lv.1-5 cards, pet filter, secret masking, live event sync
     // Secret chroma_cat masked before discovery
     const chroma = p1.el.querySelector('[data-ag-codex-entry="chroma_cat"]');
     assert.equal(chroma.getAttribute('data-discovered'), '0');
+    assert.equal(chroma.getAttribute('data-secret'), '1');
     assert.ok(chroma.textContent.includes('???'));
-    assert.equal(chroma.textContent.includes('双击 Gemini 猫'), false);
+    assert.equal(chroma.textContent.includes('连续快点 4 次'), false);
 
-    // Pet filtering via click & programmatic API
+    // All Pets view keeps global xCount pill; species dots carry localized tooltips
+    const pokeAllPill = p1.el.querySelector('[data-ag-codex-entry="poke"]').querySelector('.ag-cs-codex-entry-pill');
+    assert.equal(pokeAllPill.textContent, '×3');
+    const pokeCrabDot = p1.el.querySelector('[data-ag-codex-entry="poke"]').querySelector('[data-ag-codex-entry-sp="clawd"]');
+    const pokeCatDot = p1.el.querySelector('[data-ag-codex-entry="poke"]').querySelector('[data-ag-codex-entry-sp="cat"]');
+    assert.equal(pokeCrabDot.getAttribute('data-unlocked'), '1');
+    assert.ok(pokeCrabDot.getAttribute('title').includes('Claude 蟹') && pokeCrabDot.getAttribute('title').includes('已解锁'));
+    assert.equal(pokeCrabDot.getAttribute('aria-label'), pokeCrabDot.getAttribute('title'));
+    assert.equal(pokeCatDot.getAttribute('data-unlocked'), '0');
+    assert.ok(pokeCatDot.getAttribute('title').includes('Gemini 猫') && pokeCatDot.getAttribute('title').includes('未解锁'));
+
+    // Status filter pills (All / Unlocked / Locked) + no inline style.display on categories
+    p1.el.querySelector('[data-ag-codex-status="unlocked"]').click();
+    assert.equal(p1.getStatusFilter(), 'unlocked');
+    assert.equal(p1.el.querySelectorAll('[data-ag-codex-entry]').length, 1);
+    assert.equal(p1.el.querySelector('[data-ag-codex-cat="workflow"]').hidden, true);
+    assert.equal(p1.el.querySelector('[data-ag-codex-cat="workflow"]').style.display, '', 'category visibility must rely on hidden attr, not inline style.display');
+    assert.equal(p1.el.querySelector('[data-ag-codex-summary-count="1"]').textContent, '1/18');
+
+    p1.el.querySelector('[data-ag-codex-status="locked"]').click();
+    assert.equal(p1.getStatusFilter(), 'locked');
+    assert.equal(p1.el.querySelectorAll('[data-ag-codex-entry]').length, 17);
+    p1.el.querySelector('[data-ag-codex-status="all"]').click();
+    assert.equal(p1.getStatusFilter(), 'all');
+
+    // Pet filtering via click & programmatic API + single-pet pill shows check instead of misleading global x3
     p1.el.querySelector('[data-ag-codex-pet="clawd"]').click();
     assert.equal(p1.getSelectedPet(), 'clawd');
     assert.equal(p1.el.querySelectorAll('[data-ag-codex-entry]').length, 17);
-    assert.equal(p1.el.querySelector('[data-ag-codex-entry="poke"]').getAttribute('data-discovered'), '1');
+    const pokeClawd = p1.el.querySelector('[data-ag-codex-entry="poke"]');
+    assert.equal(pokeClawd.getAttribute('data-discovered'), '1');
+    assert.equal(pokeClawd.querySelector('.ag-cs-codex-entry-pill').textContent, '✓', 'single-pet filter must display check instead of global xCount');
+    assert.equal(pokeClawd.querySelector('[data-ag-codex-entry-sp="clawd"]').getAttribute('data-focus'), '1');
 
+    // Empty state shown when pet has 0 unlocked entries in Unlocked filter
     p1.setSelectedPet('cat');
     assert.equal(p1.getSelectedPet(), 'cat');
     assert.equal(p1.el.querySelectorAll('[data-ag-codex-entry]').length, 18);
     assert.equal(p1.el.querySelector('[data-ag-codex-entry="poke"]').getAttribute('data-discovered'), '0');
+    p1.setStatusFilter('unlocked');
+    assert.equal(p1.el.querySelectorAll('[data-ag-codex-entry]').length, 0);
+    assert.equal(p1.el.querySelector('[data-ag-codex-empty="1"]').hidden, false);
+    p1.setStatusFilter('all');
 
     p1.el.querySelector('[data-ag-codex-filter="all"]').click();
     assert.equal(p1.getSelectedPet(), null);
@@ -330,6 +392,7 @@ test('mountCodexPanel: Lv.1-5 cards, pet filter, secret masking, live event sync
     const chromaAfter = p1.el.querySelector('[data-ag-codex-entry="chroma_cat"]');
     assert.equal(chromaAfter.getAttribute('data-discovered'), '1');
     assert.ok(chromaAfter.textContent.includes('七彩星虹猫'));
+    assert.ok(chromaAfter.textContent.includes('连续快点 4 次'), 'unlocked chroma_cat must show accurate 4-gate description');
     assert.equal(p1.el.querySelector('[data-ag-codex-pet-lv="cat"]').textContent, 'Lv.2');
     assert.equal(p1.el.querySelector('[data-ag-codex-summary-count="1"]').textContent, '2/18');
 
@@ -379,6 +442,7 @@ test('openCodex supports openModal callback, inline container, and standalone ac
       });
       assert.equal(h.ok, true);
       assert.equal(h.mode, 'modal-callback');
+      assert.equal(modalCfg.wide, true, 'openCodex Mode 1 must request wide: true from host openModal');
       assert.ok(modalCfg && modalCfg.title.includes('羁绊'));
       assert.equal(modalCfg.content.querySelectorAll('[data-ag-codex-entry]').length, 18);
       assert.equal(winListeners.get(codexUiMod.EVENT_NAME)?.size, 1);
@@ -389,6 +453,55 @@ test('openCodex supports openModal callback, inline container, and standalone ac
       assert.equal(doc.getElementById(codexUiMod.STYLE_ID), null);
       h.close(); // idempotent
       assert.equal(modalClosedCalls, 0);
+    }
+
+    // Mode 1b: Shadow DOM style injection (explicit shadowRoot + post-mount resolveShadowRoot + ref-counted cleanup)
+    {
+      const { doc, win, createShadowRoot } = createCodexMockDom();
+      const shadowHost = doc.createElement('div');
+      doc.body.appendChild(shadowHost);
+      const shadowRoot = createShadowRoot(shadowHost);
+      const modalLayer = doc.createElement('div');
+      shadowRoot.appendChild(modalLayer);
+
+      // Case A: openModal mounts detached contentEl into ShadowRoot WITHOUT explicit opts.shadowRoot
+      let cfgA = null;
+      const hA = codexUiMod.openCodex({
+        doc,
+        win,
+        getLang: () => 'en',
+        openModal(cfg) {
+          cfgA = cfg;
+          modalLayer.appendChild(cfg.content);
+          return { close() { cfg.onClose?.(); } };
+        },
+      });
+      assert.equal(cfgA.wide, true);
+      assert.ok(shadowRoot.querySelector(`#${codexUiMod.STYLE_ID}`), 'post-mount ShadowRoot must receive #ag-prism-mascot-codex-css');
+
+      // Case B: second openCodex WITH explicit opts.shadowRoot shares ref-count cleanly (no duplicate <style>)
+      let cfgB = null;
+      const hB = codexUiMod.openCodex({
+        doc,
+        win,
+        shadowRoot,
+        getLang: () => 'en',
+        openModal(cfg) {
+          cfgB = cfg;
+          modalLayer.appendChild(cfg.content);
+          return { close() { cfg.onClose?.(); } };
+        },
+      });
+      assert.equal(shadowRoot.querySelectorAll(`#${codexUiMod.STYLE_ID}`).length, 1, 'ShadowRoot must contain only 1 style tag');
+
+      // Disposing hA keeps style for hB; closing hB removes style from both ShadowRoot and doc.head
+      hA.panel.dispose();
+      assert.ok(shadowRoot.querySelector(`#${codexUiMod.STYLE_ID}`), 'Style must remain in ShadowRoot while hB is mounted');
+      cfgB.onClose();
+      assert.equal(shadowRoot.querySelector(`#${codexUiMod.STYLE_ID}`), null, 'ShadowRoot style must be removed when ref count hits 0');
+      assert.equal(doc.getElementById(codexUiMod.STYLE_ID), null);
+      hA.close();
+      hB.close();
     }
 
     // Mode 2: inline container mount

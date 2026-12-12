@@ -326,11 +326,13 @@ test('static frame cache & adaptive heartbeat: skips redundant clearRect + style
     assert.equal(snapDoze.dozing, true);
     assert.equal(snapDoze.perf.timerIntervalMs, 400, 'Dozing state must widen heartbeat timer to 400ms');
 
-    // 鼠标靠近舞台 -> 0ms 立即唤醒恢复 100ms 灵敏心跳！
+    // 鼠标经过舞台不提前打断打盹（保留点击唤醒起床气 sleep_wake）；显式活动通知则 0ms 立即唤醒恢复 100ms 灵敏心跳！
     host.dispatch('pointerenter');
+    assert.equal(stage.getLayoutSnapshot().dozing, true, 'Passive pointerenter must not preempt grumpy sleep-wake');
+    stage.notify('activity');
     const snapWoke = stage.getLayoutSnapshot();
     assert.equal(snapWoke.dozing, false);
-    assert.equal(snapWoke.perf.timerIntervalMs, 100, 'Pointer approach must restore 100ms heartbeat in 0ms');
+    assert.equal(snapWoke.perf.timerIntervalMs, 100, 'Explicit activity must restore 100ms heartbeat in 0ms');
 
     // 再次进入打盹，验证打字同样瞬间唤醒 100ms
     stage.triggerDemo('doze');
@@ -3552,12 +3554,14 @@ test('MRI Top 5: focused quiet-idle prunes redundant skeletal/lighting evals (ev
     await new Promise((r) => setTimeout(r, 240));
     assert.equal(h.stage.getLayoutSnapshot().actors[0].tick, tickAtQuiet, 'Zero ticks may fire during focused quiet sleep');
 
-    // 3) Event wake-up #1: pointerenter wakes in 0ms
+    // 3) Event wake-up #1: passive pointerenter preserves dozing (for grumpy click); explicit activity wakes in 0ms
     h.host.dispatch('pointerenter');
+    assert.equal(h.stage.getLayoutSnapshot().dozing, true, 'Passive pointerenter must preserve quiet sleep so clicking mascot can trigger sleep_wake');
+    h.stage.notify('activity');
     const sPointerWake = h.stage.getLayoutSnapshot();
     assert.equal(sPointerWake.dozing, false);
     assert.equal(sPointerWake.perf.quietPaused, false);
-    assert.equal(sPointerWake.perf.timerIntervalMs, 100, 'pointerenter must wake from quiet sleep to 100ms in 0ms');
+    assert.equal(sPointerWake.perf.timerIntervalMs, 100, 'Explicit activity must wake from quiet sleep to 100ms in 0ms');
 
     // 4) Event wake-up #2: AI streaming setState({ streaming: true }) wakes from quiet sleep in 0ms
     h.stage.triggerDemo('doze');
@@ -4026,15 +4030,19 @@ test('Issue #132 regression: single-pet (r:c1) hover under subtle/performance/do
     assert.equal(snapAfterHover.actors[0].x, clawd0.x, 'Hovering single pet in subtle mode must never shift actor.x');
     assert.equal(actorEl.style.transform, initialTransform, 'Hovering single pet in subtle mode must preserve translate3d transform');
 
-    // Also verify hover-wake from dozing state keeps actor.x and translate3d X pinned in place
+    // Also verify hover while dozing and explicit wake keep actor.x and translate3d X pinned in place
     stage.triggerDemo('doze');
     assert.equal(stage.getLayoutSnapshot().dozing, true);
     hostEl.dispatchEvent({ type: 'pointerenter', clientX: clawd0.x + 48, clientY: 40 });
     hostEl.dispatchEvent({ type: 'pointermove', clientX: clawd0.x + 48, clientY: 40 });
+    assert.equal(stage.getLayoutSnapshot().dozing, true, 'Passive hover over dozing single pet must keep dozing intact');
+    assert.equal(stage.getLayoutSnapshot().actors[0].x, clawd0.x, 'Hovering dozing single pet must keep actor.x unchanged');
+    assert.equal(actorEl.style.transform, initialTransform, 'Hovering dozing single pet must keep translate3d unchanged');
+    stage.notify('activity');
     const snapAfterWake = stage.getLayoutSnapshot();
-    assert.equal(snapAfterWake.dozing, false, 'Hovering should wake dozing single pet');
-    assert.equal(snapAfterWake.actors[0].x, clawd0.x, 'Waking single pet on hover must keep actor.x unchanged');
-    assert.equal(actorEl.style.transform, initialTransform, 'Waking single pet on hover must keep translate3d unchanged');
+    assert.equal(snapAfterWake.dozing, false, 'Explicit activity should wake dozing single pet');
+    assert.equal(snapAfterWake.actors[0].x, clawd0.x, 'Waking single pet must keep actor.x unchanged');
+    assert.equal(actorEl.style.transform, initialTransform, 'Waking single pet must keep translate3d unchanged');
   } finally {
     stage.dispose();
   }
@@ -4398,6 +4406,585 @@ test('window blur during mid-air flight keeps transition active until grounded a
       await new Promise((r) => setTimeout(r, 30));
     }
     assert.equal(landed, true, 'Airborne mascot must land to y=0 before win-blur pauses heartbeat');
+  } finally {
+    stage.dispose();
+  }
+});
+
+test('Achievement fix #1 (pet): hover back-and-forth sweep AND 360ms hold trigger pet with guards, cooldown, and clean listener unbind', async () => {
+  const mascotBond = require('../src/runtime/mascot-bond-core.js');
+  const store = new Map();
+  const localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(String(k), String(v)); },
+    removeItem: (k) => { store.delete(String(k)); },
+  };
+  const trackedListeners = new Map();
+  const makeElem = (tag, docRef) => {
+    const attrs = new Map(), listeners = new Map(), children = [];
+    const el = {
+      tagName: String(tag).toUpperCase(), ownerDocument: docRef, clientWidth: 720, width: 96, height: 84,
+      className: '', dataset: {}, style: {}, children,
+      get firstChild() { return children[0] || null; },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      removeAttribute(k) { attrs.delete(k); },
+      appendChild(ch) { children.push(ch); return ch; },
+      removeChild(ch) { const i = children.indexOf(ch); if (i >= 0) children.splice(i, 1); return ch; },
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 96, bottom: 84, width: 720, height: 84 }),
+      addEventListener(t, f) { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t).add(f); },
+      removeEventListener(t, f) { listeners.get(t)?.delete(f); },
+      _listeners: listeners,
+      dispatch(t, evt = {}) { for (const fn of [...(listeners.get(t) || [])]) fn({ type: t, button: 0, buttons: 0, pointerId: 1, preventDefault() {}, stopPropagation() {}, ...evt }); },
+      getContext: (k) => k === '2d' ? { save() {}, restore() {}, setTransform() {}, clearRect() {}, beginPath() {}, rect() {}, clip() {}, translate() {}, scale() {}, rotate() {}, fillRect() {}, drawImage() {} } : null,
+    };
+    trackedListeners.set(el, listeners);
+    return el;
+  };
+  const mockWin = {
+    devicePixelRatio: 1, localStorage, matchMedia: () => ({ matches: false }),
+    __agPrismMascotBond: mascotBond,
+    addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+  };
+  const mockDoc = {
+    hidden: false, defaultView: mockWin,
+    createElement(tag) { return makeElem(tag, mockDoc); },
+    addEventListener() {}, removeEventListener() {},
+  };
+  const host = makeElem('div', mockDoc);
+  const stage = rig.mountDualMascotStage(host, { mascot: 'crab', camp: 'gemini', miniPileEnabled: false, reducedMotion: false });
+  try {
+    const catEl = host.children.find((c) => c.getAttribute?.('data-mascot-id') === 'cat');
+    const clawdEl = host.children.find((c) => c.getAttribute?.('data-mascot-id') === 'clawd');
+    assert.ok(catEl && clawdEl);
+
+    // 1) Monotonic pass-through & tiny micro-jitter must NOT trigger pet
+    for (const x of [460, 470, 480, 490, 500]) catEl.dispatch('pointermove', { clientX: x, clientY: 40 });
+    assert.equal(stage.getBondState()?.codex?.pet, undefined, 'Monotonic pass-through must not trigger pet');
+    catEl.dispatch('pointerleave');
+    for (const x of [480, 482, 480, 482, 480, 482, 480]) catEl.dispatch('pointermove', { clientX: x, clientY: 40 });
+    assert.equal(stage.getBondState()?.codex?.pet, undefined, 'Sub-6px micro-jitter must not trigger pet');
+    catEl.dispatch('pointerleave');
+
+    // 2) pointerleave resets accumulated reversals
+    for (const x of [470, 480, 470, 480]) catEl.dispatch('pointermove', { clientX: x, clientY: 40 });
+    catEl.dispatch('pointerleave');
+    for (const x of [470, 480, 470]) catEl.dispatch('pointermove', { clientX: x, clientY: 40 });
+    assert.equal(stage.getBondState()?.codex?.pet, undefined, 'pointerleave must reset partial hover-pet reversals');
+
+    // 3) Sleeping mascot must NOT be petted or woken by hover sweep
+    stage.triggerDemo('doze');
+    assert.equal(stage.getLayoutSnapshot().dozing, true);
+    for (const x of [470, 474, 478, 474, 470, 474, 478, 474, 470]) catEl.dispatch('pointermove', { clientX: x, clientY: 40 });
+    assert.equal(stage.getLayoutSnapshot().dozing, true, 'Hovering sleeping mascot must not wake dozing');
+    assert.equal(stage.getBondState()?.codex?.pet, undefined, 'Hovering sleeping mascot must not trigger pet');
+
+    // 4) Fine-grained back-and-forth hover sweep (3px steps, 3 reversals, >= 24px span) triggers pet
+    stage.notify('activity');
+    for (const x of [470, 473, 476, 479, 476, 473, 470, 473, 476, 479, 476, 473, 470]) {
+      catEl.dispatch('pointermove', { clientX: x, clientY: 40 });
+    }
+    const snapAfterHoverPet = stage.getLayoutSnapshot();
+    const catSnap = snapAfterHoverPet.actors.find((a) => a.id === 'cat');
+    assert.equal(catSnap.pose, 'pet', 'Back-and-forth hover sweep must start pet clip');
+    assert.equal(catSnap.sym, 'heart', 'Back-and-forth hover sweep must emit heart symbol');
+    const bond1 = stage.getBondState();
+    assert.equal(bond1.codex.pet?.n, 1, 'Hover sweep must record pet achievement');
+    assert.ok(bond1.codex.pet?.p.includes('cat'), 'Hover sweep must credit cat species');
+    assert.ok(bond1.pets.cat.xp >= 6, 'Hover sweep must grant pet XP');
+
+    // 5) Local ~2500ms cooldown prevents immediate re-trigger spam
+    for (const x of [470, 482, 470, 482, 470, 482, 470]) catEl.dispatch('pointermove', { clientX: x, clientY: 40 });
+    assert.equal(stage.getBondState().codex.pet.n, 1, 'Local cooldown must prevent back-to-back hover pet spam');
+
+    // 6) Existing 360ms stationary left-button hold STILL triggers pet
+    clawdEl.dispatch('pointerdown', { pointerId: 9, button: 0, buttons: 1, clientX: 200, clientY: 40 });
+    await new Promise((r) => setTimeout(r, 400));
+    clawdEl.dispatch('pointerup', { pointerId: 9, button: 0, buttons: 0, clientX: 200, clientY: 40 });
+    const bond2 = stage.getBondState();
+    assert.equal(bond2.codex.pet.n, 2, '360ms stationary hold must still trigger pet');
+    assert.ok(bond2.codex.pet.p.includes('clawd'), '360ms stationary hold must credit clawd species');
+
+    // 7) dispose() cleanly unbinds pointerleave and pointermove listeners
+    stage.dispose();
+    assert.equal(catEl._listeners.get('pointerleave')?.size || 0, 0, 'dispose() must remove pointerleave listener');
+    assert.equal(catEl._listeners.get('pointermove')?.size || 0, 0, 'dispose() must remove pointermove listener');
+  } finally {
+    stage.dispose();
+  }
+});
+
+test('Achievement fixes #2/#3/#4 (ui-runtime E2E): sleep_wake capture-phase race, typing_punct with smoothCaret=false, and ripple_gaze under wallpaper & conv background', () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const cdp = require(path.join(rootDir, 'cdp.js'));
+  const uiMainFactory = require(path.join(rootDir, 'ui-runtime.js'));
+  const i18nCore = require(path.join(rootDir, 'i18n-core.js'));
+  const i18nLocales = require(path.join(rootDir, 'i18n-locales.js'));
+  const mascotBond = require(path.join(rootDir, 'src', 'runtime', 'mascot-bond-core.js'));
+
+  const makeStyle = () => {
+    const props = new Map();
+    return new Proxy({
+      setProperty: (k, v) => props.set(String(k), String(v)),
+      getPropertyValue: (k) => props.get(String(k)) || '',
+      removeProperty: (k) => props.delete(String(k)),
+    }, {
+      get: (t, p) => (p in t ? t[p] : props.get(String(p)) || ''),
+      set: (_t, p, v) => { if (v == null || v === '') props.delete(String(p)); else props.set(String(p), String(v)); return true; },
+    });
+  };
+  const matchSimple = (el, raw) => {
+    let s = raw.trim();
+    if (!s) return false;
+    if (s === '*') return true;
+    const tm = s.match(/^([a-zA-Z0-9_-]+)/);
+    if (tm) { if (el.tagName !== tm[1].toUpperCase()) return false; s = s.slice(tm[0].length); }
+    for (const m of s.matchAll(/#([a-zA-Z0-9_-]+)/g)) if (el.id !== m[1]) return false;
+    for (const m of s.matchAll(/\.([a-zA-Z0-9_-]+)/g)) if (!el.classList.contains(m[1])) return false;
+    for (const m of s.matchAll(/\[([^\]=*~^$|]+)(?:([*^$|~]?=)"([^"]*)")?\]/g)) {
+      const [, k, op, val] = m;
+      if (!op) { if (!el.hasAttribute(k)) return false; }
+      else {
+        const g = el.getAttribute(k);
+        if (g === null) return false;
+        if (op === '=' && g !== val) return false;
+        if (op === '*=' && !g.includes(val)) return false;
+        if (op === '^=' && !g.startsWith(val)) return false;
+        if (op === '$=' && !g.endsWith(val)) return false;
+      }
+    }
+    return true;
+  };
+  const matchSel = (el, sel) => String(sel || '').split(',').some((part) => {
+    const parts = part.trim().split(/\s+/).filter(Boolean);
+    if (!parts.length || !matchSimple(el, parts[parts.length - 1])) return false;
+    let cur = el.parentElement;
+    for (let i = parts.length - 2; i >= 0; i--) {
+      let ok = false;
+      while (cur) { if (matchSimple(cur, parts[i])) { ok = true; cur = cur.parentElement; break; } cur = cur.parentElement; }
+      if (!ok) return false;
+    }
+    return true;
+  });
+
+  const makeNode = (tag, attrs = {}, rect = null, docRef = null) => {
+    const attrMap = new Map(Object.entries(attrs).map(([k, v]) => [k, String(v)]));
+    const listeners = [];
+    const node = {
+      nodeType: 1, tagName: String(tag || 'DIV').toUpperCase(), ownerDocument: docRef,
+      children: [], parentElement: null, parentNode: null, hidden: false,
+      clientWidth: rect?.width ?? 720, clientHeight: rect?.height ?? 600, width: 96, height: 84,
+      dataset: {}, _text: '', _rect: rect || { left: 0, top: 0, width: 720, height: 600, right: 720, bottom: 600 },
+      get id() { return attrMap.get('id') || ''; }, set id(v) { attrMap.set('id', String(v)); },
+      get className() { return attrMap.get('class') || ''; }, set className(v) { attrMap.set('class', String(v)); },
+      get textContent() { return this.children.length && !this._text ? this.children.map((c) => c.textContent).join('') : this._text; },
+      set textContent(v) { this._text = String(v ?? ''); this.children = []; },
+      get firstChild() { return this.children[0] || null; },
+      get firstElementChild() { return this.children[0] || null; },
+      get childNodes() { return this.children; },
+      get isConnected() { let c = this; while (c.parentElement) c = c.parentElement; return c.tagName === 'HTML'; },
+      get classList() {
+        const g = () => new Set((attrMap.get('class') || '').split(/\s+/).filter(Boolean));
+        const sv = (s) => attrMap.set('class', [...s].join(' '));
+        return { contains: (c) => g().has(c), add: (...cs) => { const s = g(); cs.forEach((c) => s.add(c)); sv(s); }, remove: (...cs) => { const s = g(); cs.forEach((c) => s.delete(c)); sv(s); } };
+      },
+      getAttribute: (k) => (attrMap.has(k) ? attrMap.get(k) : null),
+      setAttribute(k, v) { attrMap.set(k, String(v)); if (k === 'hidden') this.hidden = true; },
+      removeAttribute(k) { attrMap.delete(k); if (k === 'hidden') this.hidden = false; },
+      hasAttribute: (k) => attrMap.has(k),
+      appendChild(ch) { if (!ch) return ch; ch.parentElement?.removeChild?.(ch); ch.parentElement = ch.parentNode = this; this.children.push(ch); return ch; },
+      insertBefore(ch, ref) {
+        if (!ch) return ch;
+        ch.parentElement?.removeChild?.(ch);
+        ch.parentElement = ch.parentNode = this;
+        const idx = ref ? this.children.indexOf(ref) : -1;
+        if (idx >= 0) this.children.splice(idx, 0, ch); else this.children.push(ch);
+        return ch;
+      },
+      removeChild(ch) { const i = this.children.indexOf(ch); if (i >= 0) { this.children.splice(i, 1); ch.parentElement = ch.parentNode = null; } return ch; },
+      remove() { this.parentElement?.removeChild?.(this); },
+      contains(o) { let c = o; while (c) { if (c === this) return true; c = c.parentElement; } return false; },
+      matches(sel) { return matchSel(this, sel); },
+      closest(sel) { let c = this; while (c) { if (matchSel(c, sel)) return c; c = c.parentElement; } return null; },
+      querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+      querySelectorAll(sel) { const out = []; const walk = (n) => { for (const c of n.children) { if (matchSel(c, sel)) out.push(c); walk(c); } }; walk(this); return out; },
+      getBoundingClientRect() { return { ...this._rect }; },
+      getClientRects() { return [this.getBoundingClientRect()]; },
+      addEventListener(t, fn, opt) { const cap = typeof opt === 'boolean' ? opt : Boolean(opt?.capture); if (!listeners.some((x) => x.t === t && x.fn === fn && x.cap === cap)) listeners.push({ t, fn, cap }); },
+      removeEventListener(t, fn, opt) { const cap = typeof opt === 'boolean' ? opt : Boolean(opt?.capture); const i = listeners.findIndex((x) => x.t === t && x.fn === fn && x.cap === cap); if (i >= 0) listeners.splice(i, 1); },
+      _listeners: listeners,
+      getContext(k) {
+        if (k !== '2d') return null;
+        return { save() {}, restore() {}, setTransform() {}, clearRect() {}, beginPath() {}, rect() {}, clip() {}, translate() {}, scale() {}, rotate() {}, fillRect() {}, drawImage() {} };
+      },
+    };
+    node.style = makeStyle();
+    return node;
+  };
+
+  let now = 10000;
+  const docListeners = [];
+  const winListeners = [];
+  const docListenerCount = (type) => docListeners.filter((x) => x.t === type).length;
+  const fakeDoc = {
+    hidden: false, documentElement: null, head: null, body: null, activeElement: null, defaultView: null,
+    hasFocus: () => true,
+    createElement: (t) => makeNode(t, {}, null, fakeDoc),
+    getElementById: (id) => fakeDoc.documentElement.querySelector(`#${id}`),
+    querySelector: (s) => fakeDoc.documentElement.querySelector(s),
+    querySelectorAll: (s) => fakeDoc.documentElement.querySelectorAll(s),
+    addEventListener(t, fn, opt) { const cap = typeof opt === 'boolean' ? opt : Boolean(opt?.capture); if (!docListeners.some((x) => x.t === t && x.fn === fn && x.cap === cap)) docListeners.push({ t, fn, cap }); },
+    removeEventListener(t, fn, opt) { const cap = typeof opt === 'boolean' ? opt : Boolean(opt?.capture); const i = docListeners.findIndex((x) => x.t === t && x.fn === fn && x.cap === cap); if (i >= 0) docListeners.splice(i, 1); },
+  };
+  const html = makeNode('html', {}, { left: 0, top: 0, width: 1200, height: 800, right: 1200, bottom: 800 }, fakeDoc);
+  const head = makeNode('head', {}, null, fakeDoc);
+  const body = makeNode('body', {}, { left: 0, top: 0, width: 1200, height: 800, right: 1200, bottom: 800 }, fakeDoc);
+  html.appendChild(head); html.appendChild(body);
+  fakeDoc.documentElement = html; fakeDoc.head = head; fakeDoc.body = body;
+
+  // Build home + composer DOM (will later swap to conv view)
+  const mainShell = makeNode('div', { 'data-main-content-body': '1' }, { left: 0, top: 0, width: 900, height: 760, right: 900, bottom: 760 }, fakeDoc);
+  const homeRoot = makeNode('div', { class: 'agy-home' }, { left: 0, top: 0, width: 900, height: 760, right: 900, bottom: 760 }, fakeDoc);
+  const homeBlank = makeNode('div', { class: 'home-blank' }, { left: 0, top: 0, width: 900, height: 300, right: 900, bottom: 300 }, fakeDoc);
+  const inputBox = makeNode('div', { 'data-testid': 'agent-input-box' }, { left: 100, top: 520, width: 720, height: 140, right: 820, bottom: 660 }, fakeDoc);
+  const composerCard = makeNode('div', { class: 'surface-composer-card' }, { left: 100, top: 520, width: 720, height: 140, right: 820, bottom: 660 }, fakeDoc);
+  const editor = makeNode('div', { contenteditable: 'true' }, { left: 120, top: 540, width: 640, height: 60, right: 760, bottom: 600 }, fakeDoc);
+  composerCard.appendChild(editor); inputBox.appendChild(composerCard);
+  homeRoot.appendChild(homeBlank); homeRoot.appendChild(inputBox);
+  mainShell.appendChild(homeRoot); body.appendChild(mainShell);
+
+  // Full capture -> target -> bubble event dispatcher matching real browser DOM phase ordering
+  const dispatchDom = (target, type, extra = {}) => {
+    let stopped = false;
+    const ev = {
+      type, button: 0, buttons: 0, pointerId: 1, target, currentTarget: null,
+      preventDefault() {}, stopPropagation() { stopped = true; }, ...extra,
+    };
+    const pathNodes = [];
+    for (let c = target; c; c = c.parentElement) pathNodes.push(c);
+    // 1) Capture phase: window -> document -> ancestors
+    for (const x of [...winListeners]) if (x.t === type && x.cap && !stopped) { ev.currentTarget = sb; x.fn(ev); }
+    for (const x of [...docListeners]) if (x.t === type && x.cap && !stopped) { ev.currentTarget = fakeDoc; x.fn(ev); }
+    for (let i = pathNodes.length - 1; i >= 1 && !stopped; i--) {
+      for (const x of [...pathNodes[i]._listeners]) if (x.t === type && x.cap && !stopped) { ev.currentTarget = pathNodes[i]; x.fn(ev); }
+    }
+    // 2) Target phase
+    if (!stopped) {
+      for (const x of [...target._listeners]) if (x.t === type && !stopped) { ev.currentTarget = target; x.fn(ev); }
+    }
+    // 3) Bubble phase
+    for (let i = 1; i < pathNodes.length && !stopped; i++) {
+      for (const x of [...pathNodes[i]._listeners]) if (x.t === type && !x.cap && !stopped) { ev.currentTarget = pathNodes[i]; x.fn(ev); }
+    }
+    if (!stopped) for (const x of [...docListeners]) if (x.t === type && !x.cap && !stopped) { ev.currentTarget = fakeDoc; x.fn(ev); }
+    if (!stopped) for (const x of [...winListeners]) if (x.t === type && !x.cap && !stopped) { ev.currentTarget = sb; x.fn(ev); }
+    return ev;
+  };
+
+  let capturedRimOpts = null;
+  let capturedRig = null;
+  const rigNotifyLog = [];
+  let rigUserTypeCount = 0;
+  let caretQueueCount = 0;
+  const storeMap = new Map();
+  const rafs = [];
+
+  const sb = {
+    window: null, globalThis: null, document: fakeDoc,
+    location: { pathname: '/home', href: 'http://localhost/home' },
+    performance: { now: () => now },
+    devicePixelRatio: 1, innerWidth: 1200, innerHeight: 800,
+    localStorage: { getItem: (k) => (storeMap.has(k) ? storeMap.get(k) : null), setItem: (k, v) => { storeMap.set(String(k), String(v)); }, removeItem: (k) => { storeMap.delete(String(k)); } },
+    getComputedStyle: () => ({ borderTopLeftRadius: '10px', getPropertyValue: () => '' }),
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    addEventListener(t, fn, opt) { const cap = typeof opt === 'boolean' ? opt : Boolean(opt?.capture); if (!winListeners.some((x) => x.t === t && x.fn === fn && x.cap === cap)) winListeners.push({ t, fn, cap }); },
+    removeEventListener(t, fn, opt) { const cap = typeof opt === 'boolean' ? opt : Boolean(opt?.capture); const i = winListeners.findIndex((x) => x.t === t && x.fn === fn && x.cap === cap); if (i >= 0) winListeners.splice(i, 1); },
+    dispatchEvent() {},
+    MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } },
+    ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+    requestAnimationFrame: (fn) => { rafs.push(fn); return rafs.length; },
+    cancelAnimationFrame: () => {},
+    setTimeout, clearTimeout, setInterval: () => 1, clearInterval: () => {},
+    __agCsI18nCore: i18nCore, __agCsLocales: i18nLocales,
+    __agMotionEngine: { glideIndicator() {}, bindMicroInteractions: () => ({ unbind() {} }) },
+    __agAnimatedIcons: { renderIcon: () => '' },
+    __agPrismMascotBond: mascotBond,
+    __agPrismRimCanvas: {
+      createPrismRimCanvasController(opts) {
+        capturedRimOpts = opts;
+        return { getLastPointerPos: () => ({ x: 0, y: 0 }), markDirty() {}, cancelPendingRaf() {}, teardown() {} };
+      },
+    },
+    Set, WeakSet, Map, WeakMap, Array, Object, Number, Math, String, Boolean, JSON, Promise, Date, RegExp, Error,
+  };
+  sb.window = sb; sb.globalThis = sb; fakeDoc.defaultView = sb;
+
+  vm.runInNewContext(fs.readFileSync(path.join(rootDir, 'smooth-caret.js'), 'utf8'), sb);
+  const origCreateCaret = sb.__agPrismSmoothCaret.createSmoothCaretController;
+  sb.__agPrismSmoothCaret.createSmoothCaretController = (opts) => {
+    const real = origCreateCaret(opts);
+    return { ...real, queue(...a) { caretQueueCount += 1; return real.queue(...a); } };
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(rootDir, 'ripple-core.js'), 'utf8'), sb);
+  vm.runInNewContext(fs.readFileSync(path.join(rootDir, 'home-ripple-host.js'), 'utf8'), sb);
+  vm.runInNewContext(fs.readFileSync(path.join(rootDir, 'dual-mascot-rig.js'), 'utf8'), sb);
+  const origMountRig = sb.__agDualMascotRig.mountDualMascotStage;
+  sb.__agDualMascotRig.mountDualMascotStage = (hostEl, st) => {
+    const inst = origMountRig(hostEl, st);
+    const origNotify = inst.notify.bind(inst);
+    const origOnUserType = inst.onUserType.bind(inst);
+    inst.notify = (ev, pl) => { rigNotifyLog.push({ ev, pl }); return origNotify(ev, pl); };
+    inst.onUserType = (txt) => { rigUserTypeCount += 1; return origOnUserType(txt); };
+    capturedRig = inst;
+    return inst;
+  };
+
+  vm.runInNewContext(`(${uiMainFactory.toString()})(${JSON.stringify({ ...cdp.DEFAULT_CONFIG, mascot: 'crab', smoothCaret: false, homeRipple: true, convRipple: 'off', motionLevel: 'standard' })})`, sb);
+  try {
+    assert.ok(capturedRig, 'ui-runtime must mount dual mascot rig on composer card');
+    const msRoot = composerCard.querySelector('.ag-cs-dual-stage');
+    const clawdEl = msRoot.querySelector('[data-mascot-id="clawd"]');
+    assert.ok(msRoot && clawdEl, 'Mascot stage and clawd actor must be mounted in DOM');
+
+    // === A) Bug #2: sleep_wake race condition across window pointermove + host hover + capture-phase doc pointerdown ===
+    capturedRig.triggerDemo('doze');
+    assert.equal(capturedRig.getLayoutSnapshot().dozing, true);
+    now += 3000;
+    capturedRimOpts.onPointerActivity(now);
+    assert.equal(capturedRig.getLayoutSnapshot().dozing, true, 'Window pointer activity must NOT wake dozing mascot');
+    dispatchDom(msRoot, 'pointerenter', { clientX: 200, clientY: 500 });
+    dispatchDom(msRoot, 'pointermove', { clientX: 210, clientY: 500 });
+    assert.equal(capturedRig.getLayoutSnapshot().dozing, true, 'Hovering over mascot stage must NOT wake dozing mascot');
+
+    // Real capture-then-target click on sleeping clawdEl: onDocPointerDown runs BEFORE clawdEl onDown!
+    dispatchDom(clawdEl, 'pointerdown', { clientX: 220, clientY: 500, buttons: 1 });
+    dispatchDom(clawdEl, 'pointerup', { clientX: 220, clientY: 500, buttons: 0 });
+    const afterWake = capturedRig.getLayoutSnapshot();
+    assert.equal(afterWake.dozing, false, 'Clicking sleeping mascot must clear dozing');
+    assert.equal(afterWake.lastInteraction.type, 'sleepWakeGrumpy', 'Capture-phase onDocPointerDown must NOT preempt sleepWakeGrumpy');
+    assert.equal(capturedRig.getBondState()?.codex?.sleep_wake?.n, 1, 'sleep_wake achievement must unlock through real capture-phase click');
+
+    // Clicking OUTSIDE mascot stage still wakes dozing cleanly
+    capturedRig.triggerDemo('doze');
+    assert.equal(capturedRig.getLayoutSnapshot().dozing, true);
+    dispatchDom(body, 'pointerdown', { clientX: 20, clientY: 20 });
+    assert.equal(capturedRig.getLayoutSnapshot().dozing, false, 'Explicit click outside mascot stage should still wake dozing');
+
+    // === B) Bug #3: typing_punct decoupled from smoothCaret ===
+    assert.equal(docListenerCount('input'), 1, 'Standalone typing listener must bind input even when smoothCaret=false');
+    assert.equal(docListenerCount('compositionend'), 1, 'Standalone typing listener must bind compositionend even when smoothCaret=false');
+    assert.equal(docListenerCount('selectionchange'), 0, 'Caret-only listeners must remain unbound when smoothCaret=false');
+    fakeDoc.activeElement = editor;
+    now += 100;
+    dispatchDom(editor, 'input', { data: '?', inputType: 'insertText' });
+    assert.equal(caretQueueCount, 0, 'smoothCaret=false must invoke 0 caret queue calls');
+    assert.equal(capturedRig.getBondState()?.codex?.typing_punct?.n, 1, 'input punctuation must unlock typing_punct when smoothCaret=false');
+
+    now += 100;
+    dispatchDom(editor, 'compositionend', { data: '太棒了！' });
+    assert.equal(capturedRig.getBondState()?.codex?.typing_punct?.n, 2, 'IME compositionend punctuation must unlock typing_punct when smoothCaret=false');
+
+    // Enabling smoothCaret=true must NOT duplicate input/compositionend listeners or onUserType calls
+    sb.window.__agPrism.saveSettingsBatch({ smoothCaret: true });
+    assert.equal(docListenerCount('input'), 1, 'Enabling smoothCaret=true must keep exactly 1 input listener (0 duplicates)');
+    assert.equal(docListenerCount('compositionend'), 1, 'Enabling smoothCaret=true must keep exactly 1 compositionend listener');
+    const typeBefore = rigUserTypeCount;
+    now += 100;
+    dispatchDom(editor, 'input', { data: '!', inputType: 'insertText' });
+    assert.equal(rigUserTypeCount - typeBefore, 1, 'Typing with smoothCaret=true must invoke onUserType exactly once');
+
+    // Disabling both smoothCaret and mascot unbinds typing listeners to 0
+    sb.window.__agPrism.saveSettingsBatch({ smoothCaret: false, mascot: 'off' });
+    assert.equal(docListenerCount('input'), 0, 'Disabling smoothCaret + mascot must unbind standalone input listener');
+    assert.equal(docListenerCount('compositionend'), 0, 'Disabling smoothCaret + mascot must unbind standalone compositionend listener');
+
+    // Re-enable mascot for ripple_gaze verification
+    sb.window.__agPrism.saveSettingsBatch({ mascot: 'crab' });
+    sb.window.__agPrism.sync();
+    assert.ok(capturedRig, 'Re-enabling mascot must remount rig');
+
+    // === C) Bug #4: ripple_gaze in conversation background & under Wallpaper Studio / ripple parked ===
+    // 1) Home mode with active ripple: single click must fire ripple ONCE (no double-fire)
+    rigNotifyLog.length = 0;
+    now += 200;
+    dispatchDom(homeBlank, 'pointerdown', { button: 0, clientX: 300, clientY: 120 });
+    assert.equal(rigNotifyLog.filter((x) => x.ev === 'ripple').length, 1, 'Active home ripple click must fire ripple exactly once (no double-fire)');
+
+    // 2) Switch to Conversation View with convRipple='off' AND Wallpaper Studio ON (ripple parked!)
+    homeRoot.remove();
+    const convView = makeNode('div', { 'data-testid': 'conversation-view' }, { left: 0, top: 0, width: 900, height: 760, right: 900, bottom: 760 }, fakeDoc);
+    const convBlank = makeNode('div', { class: 'conv-blank' }, { left: 0, top: 0, width: 900, height: 400, right: 900, bottom: 400 }, fakeDoc);
+    const msgP = makeNode('p', {}, { left: 40, top: 40, width: 300, height: 24, right: 340, bottom: 64 }, fakeDoc);
+    const actionBtn = makeNode('button', {}, { left: 40, top: 80, width: 80, height: 28, right: 120, bottom: 108 }, fakeDoc);
+    convView.appendChild(convBlank); convView.appendChild(msgP); convView.appendChild(actionBtn); convView.appendChild(inputBox);
+    mainShell.appendChild(convView);
+    html.setAttribute('data-ag-prism-wallpaper', 'on');
+    sb.window.__agPrism.sync();
+
+    rigNotifyLog.length = 0;
+    now += 200;
+    dispatchDom(msgP, 'pointerdown', { button: 0, clientX: 120, clientY: 50 });
+    dispatchDom(actionBtn, 'pointerdown', { button: 0, clientX: 80, clientY: 90 });
+    assert.equal(rigNotifyLog.filter((x) => x.ev === 'ripple').length, 0, 'Clicking message text or button must NOT trigger ripple_gaze fallback');
+
+    now += 200;
+    dispatchDom(convBlank, 'pointerdown', { button: 0, clientX: 420, clientY: 180 });
+    assert.equal(rigNotifyLog.filter((x) => x.ev === 'ripple').length, 1, 'Clicking empty conversation background under wallpaper/convRipple=off must trigger ripple');
+    assert.ok((capturedRig.getBondState()?.codex?.ripple_gaze?.n || 0) >= 1, 'ripple_gaze achievement must unlock under wallpaper / conv background');
+  } finally {
+    sb.window.__agPrism?.destroy?.();
+  }
+});
+
+test('Comprehensive 18/18 CODEX_CATALOG achievement unlock verification via realistic paths & intact 4-gate chroma_cat', async () => {
+  const mascotBond = require('../src/runtime/mascot-bond-core.js');
+  const store = new Map();
+  const localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(String(k), String(v)); },
+    removeItem: (k) => { store.delete(String(k)); },
+  };
+  let rafSeq = 0;
+  let rafNow = performance.now();
+  const rafQueue = [];
+  const flushRafs = (maxSteps = 400) => {
+    let steps = 0;
+    while (rafQueue.length && steps < maxSteps) {
+      rafNow += 16.6667;
+      const batch = rafQueue.splice(0, rafQueue.length);
+      for (const fn of batch) fn(rafNow);
+      steps += 1;
+    }
+  };
+  const winListeners = new Map();
+  const mockWin = {
+    devicePixelRatio: 1, localStorage, matchMedia: () => ({ matches: false }),
+    __agPrismMascotBond: mascotBond,
+    requestAnimationFrame(fn) { rafQueue.push(fn); return ++rafSeq; },
+    cancelAnimationFrame() {},
+    addEventListener(t, f) { if (!winListeners.has(t)) winListeners.set(t, new Set()); winListeners.get(t).add(f); },
+    removeEventListener(t, f) { winListeners.get(t)?.delete(f); },
+    dispatch(t, evt = {}) { for (const fn of [...(winListeners.get(t) || [])]) fn({ type: t, button: 0, pointerId: 1, preventDefault() {}, stopPropagation() {}, ...evt }); },
+    dispatchEvent() {},
+  };
+  const makeElem = (tag, docRef) => {
+    const attrs = new Map(), listeners = new Map(), children = [];
+    return {
+      tagName: String(tag).toUpperCase(), ownerDocument: docRef, clientWidth: 720, width: 96, height: 84,
+      className: '', dataset: {}, style: {}, children,
+      get firstChild() { return children[0] || null; },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      removeAttribute(k) { attrs.delete(k); },
+      appendChild(ch) { children.push(ch); return ch; },
+      removeChild(ch) { const i = children.indexOf(ch); if (i >= 0) children.splice(i, 1); return ch; },
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 96, bottom: 84, width: 720, height: 84 }),
+      addEventListener(t, f) { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t).add(f); },
+      removeEventListener(t, f) { listeners.get(t)?.delete(f); },
+      dispatch(t, evt = {}) { for (const fn of [...(listeners.get(t) || [])]) fn({ type: t, button: 0, buttons: 0, pointerId: 1, preventDefault() {}, stopPropagation() {}, ...evt }); },
+      getContext: (k) => k === '2d' ? { save() {}, restore() {}, setTransform() {}, clearRect() {}, beginPath() {}, rect() {}, clip() {}, translate() {}, scale() {}, rotate() {}, fillRect() {}, drawImage() {} } : null,
+    };
+  };
+  const mockDoc = {
+    hidden: false, defaultView: mockWin,
+    createElement(tag) { return makeElem(tag, mockDoc); },
+    addEventListener() {}, removeEventListener() {},
+  };
+  const host = makeElem('div', mockDoc);
+  const stage = rig.mountDualMascotStage(host, { mascot: 'quad-minis', camp: 'gemini', miniPileEnabled: true, reducedMotion: false });
+  const findActorEl = (id) => host.children.find((c) => c.getAttribute?.('data-mascot-id') === id);
+  const findMiniEl = (id) => {
+    const group = host.children.find((c) => c.className === 'ag-v2-mini-pile');
+    return group?.children.find((c) => c.dataset?.miniCrab === id) || null;
+  };
+  const clickEl = (el, x = 200, y = 40) => {
+    el.dispatch('pointerdown', { pointerId: 11, button: 0, buttons: 1, clientX: x, clientY: y });
+    el.dispatch('pointerup', { pointerId: 11, button: 0, buttons: 0, clientX: x, clientY: y });
+  };
+  try {
+    const clawdEl = findActorEl('clawd');
+    const catEl = findActorEl('cat');
+    const dragonEl = findActorEl('dragon');
+    const whaleEl = findActorEl('whale');
+    const miniEl = findMiniEl('cowboy');
+    assert.ok(clawdEl && catEl && dragonEl && whaleEl && miniEl, 'All 4 main pets + mini crab must mount in quad-minis');
+
+    // Verify chroma_cat hardcore 4-gate guard: 4 taps while stacked BEFORE tuned+forged must NOT unlock chroma_cat
+    assert.equal(stage.stackOnto('cat', 'clawd'), true);
+    for (let i = 0; i < 4; i++) clickEl(catEl, 200, 30);
+    assert.equal(stage.getBondState()?.codex?.chroma_cat, undefined, 'chroma_cat must remain locked until tuned AND forged gates are satisfied');
+    stage.triggerDemo('unstack');
+
+    // 1) poke (pointer click on clawd)
+    clickEl(clawdEl, 180, 40);
+    // 2) pet (hover back-and-forth sweep on cat)
+    for (const x of [300, 312, 300, 312, 300]) catEl.dispatch('pointermove', { clientX: x, clientY: 40 });
+    // 3) feed_donut (right-click contextmenu on dragon)
+    dragonEl.dispatch('contextmenu', { button: 2, clientX: 420, clientY: 40 });
+    // 4) feed_coffee (Alt + left-click on whale)
+    whaleEl.dispatch('pointerdown', { pointerId: 12, button: 0, buttons: 1, altKey: true, clientX: 540, clientY: 40 });
+    // 5) sleep_wake (doze -> hover does not wake -> click clawd triggers sleepWakeGrumpy)
+    stage.triggerDemo('doze');
+    host.dispatch('pointerenter', { clientX: 180, clientY: 40 });
+    assert.equal(stage.getLayoutSnapshot().dozing, true);
+    clickEl(clawdEl, 180, 40);
+    assert.equal(stage.getLayoutSnapshot().lastInteraction.type, 'sleepWakeGrumpy');
+    // 6) tower_stack (stack cat onto clawd)
+    assert.equal(stage.stackOnto('cat', 'clawd'), true);
+    // 7) toss_angry (3 pointer drag-tosses on dragon with ballistic landing)
+    for (let t = 0; t < 3; t++) {
+      dragonEl.dispatch('pointerdown', { pointerId: 20 + t, button: 0, buttons: 1, clientX: 420, clientY: 60 });
+      mockWin.dispatch('pointermove', { pointerId: 20 + t, button: 0, buttons: 1, clientX: 440, clientY: 20 });
+      mockWin.dispatch('pointerup', { pointerId: 20 + t, button: 0, buttons: 0, clientX: 440, clientY: 20 });
+      flushRafs();
+    }
+    // 8) typing_punct
+    stage.onUserType('all good?');
+    // 9) send_salute
+    stage.notify('send');
+    // 10) slash_theater
+    stage.notify('slash-cmd', { cmd: 'plan' });
+    // 11) camp_handoff (also sets chromaGates.tuned = true via model-shift)
+    stage.notify('model-shift');
+    // 12) code_copied (also sets chromaGates.forged = true)
+    stage.notify('code-copied');
+    // 13) ripple_gaze
+    stage.notify('ripple', { x: 260 });
+    // 14) task_complete
+    stage.notify('streamDone', { error: false });
+    // 15) files_changed
+    stage.notify('files-changed');
+    // 16) chroma_cat (now towerLen >= 2 AND chromaGates.tuned && chromaGates.forged -> 4 rapid clicks on cat)
+    assert.equal(stage.getLayoutSnapshot().chromaResonance.tuned, true);
+    assert.equal(stage.getLayoutSnapshot().chromaResonance.forged, true);
+    for (let i = 0; i < 4; i++) clickEl(catEl, 200, 20);
+    assert.equal(stage.getLayoutSnapshot().chromaResonance.active, true, '4 rapid clicks on stacked cat after tuned+forged must awaken Chroma Resonance');
+    // 17) drag_social (drag whale past dragon on ground)
+    stage.triggerDemo('unstack');
+    const snapBeforeSocial = stage.getLayoutSnapshot();
+    const dragonX = snapBeforeSocial.actors.find((a) => a.id === 'dragon').x;
+    const whaleX = snapBeforeSocial.actors.find((a) => a.id === 'whale').x;
+    whaleEl.dispatch('pointerdown', { pointerId: 30, button: 0, buttons: 1, clientX: whaleX + 48, clientY: 60 });
+    mockWin.dispatch('pointermove', { pointerId: 30, button: 0, buttons: 1, clientX: dragonX + 56, clientY: 60 });
+    mockWin.dispatch('pointerup', { pointerId: 30, button: 0, buttons: 0, clientX: dragonX + 56, clientY: 60 });
+    flushRafs();
+    // 18) mini_crabs (pointer click on mini crab)
+    clickEl(miniEl, 60, 60);
+
+    const finalBond = stage.getBondState();
+    assert.equal(mascotBond.CODEX_CATALOG.length, 18, 'CODEX_CATALOG must contain 18 entries');
+    const missing = [];
+    for (const item of mascotBond.CODEX_CATALOG) {
+      const rec = finalBond.codex[item.id];
+      if (!rec || rec.n < 1 || !Array.isArray(rec.p) || rec.p.length < 1) {
+        missing.push(item.id);
+      }
+    }
+    assert.deepEqual(missing, [], `All 18 achievements must unlock cleanly (missing: ${missing.join(', ')})`);
+    assert.deepEqual(finalBond.codex.chroma_cat.p, ['cat'], 'chroma_cat must be exclusively credited to cat');
+    for (const sp of ['clawd', 'cat', 'dragon', 'whale']) {
+      assert.ok(finalBond.pets[sp].xp > 0, `Expected positive XP for ${sp}, got ${finalBond.pets[sp].xp}`);
+    }
   } finally {
     stage.dispose();
   }

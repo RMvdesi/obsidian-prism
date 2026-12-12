@@ -3486,6 +3486,8 @@
       const mini = isMiniEnt(ent), domNode = mini ? ent.canvas : ent.el, dragThreshold = mini ? 2.5 : 7;
       let downX = 0, downY = 0, startX = 0, startY = 0, cachedA = 0, cachedB = 680;
       let lastMoveT = 0, moved = false, petTimer = 0, petTriggered = false, pid = null, lastEv = null;
+      const doPet = () => { startClip(ent, 'pet', 1100, { sym: 'heart' }); rb('pet', ent.kind); renderAllFrames(); };
+      const clrPet = () => gB()?.pet?.(ent);
       const bad = (e) => pid != null && e?.pointerId != null && e.pointerId !== pid;
       const endP = (p) => {
         const id = pid ?? p;
@@ -3498,6 +3500,7 @@
         if (yieldMode === 'peek' || sbYield || evt.button !== 0 || (mini && !miniPileEnabled)) return;
         if (isPtOverScrollBottom(evt.clientX, evt.clientY)) { setSbYield(true); return; }
         evt.preventDefault(); evt.stopPropagation();
+        clrPet();
         if (!mini && evt.altKey) { feedActor(ent, 'coffee'); return; }
         if (lastMoveT) onEnd();
         const downNow = nowMs();
@@ -3535,11 +3538,15 @@
         markActivity(); rstEnt(ent);
         if (!mini) {
           clearTimeout(petTimer);
-          petTimer = setTimeout(() => { if (!moved && !disposed) { petTriggered = true; startClip(ent, 'pet', 1100, { sym: 'heart' }); rb('pet', ent.kind); renderAllFrames(); } }, 360);
+          petTimer = setTimeout(() => { if (!moved && !disposed) { petTriggered = true; doPet(); } }, 360);
         }
       };
       const onMove = (evt) => {
-        if (!lastMoveT || evt === lastEv || bad(evt)) return;
+        if (!lastMoveT) {
+          if (!mini && !disposed && gB()?.pet?.(ent, evt, yieldMode === 'peek' || sbYield || isActorSleepingPose(ent))) { markActivity(); doPet(); }
+          return;
+        }
+        if (evt === lastEv || bad(evt)) return;
         lastEv = evt;
         if (evt.buttons != null && !(evt.buttons & 1)) { onEnd(); return; }
         const dxTotal = evt.clientX - downX, dyTotal = evt.clientY - downY;
@@ -3610,7 +3617,7 @@
       dragReleaseHooks.push(onEnd);
       const onContextMenu = (evt) => { if (!mini && yieldMode !== 'peek') { evt.preventDefault(); evt.stopPropagation(); feedActor(ent, 'donut'); } };
       const ptrEvs = [['pointerdown', onDown], ...winEvs, ['lostpointercapture', onEnd]];
-      if (!mini) ptrEvs.push(['contextmenu', onContextMenu]);
+      if (!mini) ptrEvs.push(['contextmenu', onContextMenu], ['pointerleave', clrPet, { passive: true }]);
       bindEvs(ent.el, ptrEvs, true);
       const unbind = () => {
         endP();
@@ -3760,8 +3767,9 @@
       });
       renderAllFrames();
     }
-    function markActivity() {
+    function markActivity(passive) {
       if (!isAttrB()) wb = false;
+      if (passive && dozing) return;
       lastActivityAt = nowMs();
       if (dozing && !isHostSleeping() && !isWindowBlurred()) wakeUp(); else syncHeartbeat();
     }
@@ -4107,11 +4115,11 @@
         if (event === 'roof-land' && !reducedMotion && !dozing && yieldMode !== 'peek' && !isVramSleepState()) renderAllFrames();
         return;
       }
-      const wasDozing = dozing; markActivity();
-      if (event === 'activity') { if (wasDozing) renderAllFrames(); return; }
+      const wasDozing = dozing; markActivity(event === 'activity' && !!pl.passive);
+      if (event === 'activity') { if (wasDozing && !dozing) renderAllFrames(); return; }
       fn(pl); renderAllFrames();
     };
-    const onApproach = () => { if (yieldMode !== 'peek' && !sbYield && (dozing || nowMs() - lastActivityAt >= 1000)) markActivity(); };
+    const onApproach = () => { if (!dozing && yieldMode !== 'peek' && !sbYield && nowMs() - lastActivityAt >= 1000) markActivity(true); };
     regEvs(hostEl, [['pointerenter', onApproach, { passive: true }], ['pointermove', onApproach, { passive: true }]]);
     const onSbPointer = (evt) => { if (!disposed) setSbYield(isPtOverScrollBottom(evt?.clientX, evt?.clientY)); };
     const clearSbYield = () => { if (!disposed) setSbYield(false); };

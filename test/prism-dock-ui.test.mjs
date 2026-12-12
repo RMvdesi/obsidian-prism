@@ -3955,16 +3955,18 @@ test('30. Wave A+B Track B wiring: 13 store defaults, Appearance fonts/customCss
   assert.ok(dockCalls.some((c) => c.action === 'llm-save-bindings' && c.payload?.bindings?.promptEnhancer?.enabled === true && c.payload.bindings.promptEnhancer.profileId === 'p1'));
   assert.equal(aiMod.getSearchItems(makeCtx()).some((i) => i.id === 'ai-prompt-enhancer'), true);
 
-  // 4) Mascot: Bond & Interaction Codex summary, live event update, openCodex + unavailable fallback
+  // 4) Mascot: Bond & Interaction Codex summary, live event update, openCodex (forwarding shadowRoot) + unavailable fallback
   const masMod = sandbox.__agPrismDockModules.mascot;
   const masHost = doc.createElement('div');
-  masMod.render(masHost, makeCtx());
+  const fakeShadow = { host: masHost, appendChild() {}, querySelector: () => null };
+  masMod.render(masHost, makeCtx({ shadow: fakeShadow }));
   const cdxSum = masHost.querySelector('[data-testid="prism-mascot-codex-summary"]');
   assert.ok(cdxSum && cdxSum.textContent.includes('Lv.3') && cdxSum.textContent.includes('2/18'), `unexpected codex summary: ${cdxSum?.textContent}`);
   sandbox.dispatchEvent({ type: 'ag-prism:mascot-bond-updated', detail: { snapshot: { pets: { clawd: { xp: 220 } }, codex: { a: { n: 1 }, b: { n: 1 }, c: { n: 1 } } } } });
   assert.ok(cdxSum.textContent.includes('Lv.4') && cdxSum.textContent.includes('3/18'));
   masHost.querySelector('[data-testid="prism-mascot-codex-open"]').click();
   assert.equal(codexOpens.length, 1);
+  assert.equal(codexOpens[0].shadowRoot, fakeShadow, 'dock-tab-mascot must forward ctx.shadow as shadowRoot to openCodex');
   delete sandbox.__agPrismMascotCodexUi;
   masHost.querySelector('[data-testid="prism-mascot-codex-open"]').click();
   assert.ok(toasts.some((t) => t.tone === 'info'));
@@ -4892,9 +4894,34 @@ test('dock-bridges createEl isolates non-factory children as text nodes while pr
   }, { doc, win: sandbox, el, state: { lang: 'en' } });
   const card = modalLayer.querySelector('.dock-modal-card');
   assert.ok(card);
+  assert.equal(card.classList.contains('is-wide'), false);
   assert.equal(card.querySelector('.dock-modal-title').textContent, '<svg onload=alert(1)>');
   assert.equal(card.querySelector('.ext-content'), extContent);
   modalP.close();
+
+  // 2b) Wide modal (wide: true and size: 'lg') adds .is-wide & wraps external content in .dock-modal-scroll without stringifying
+  for (const wideOpt of [{ wide: true }, { size: 'lg' }]) {
+    const wideContent = doc.createElement('div');
+    wideContent.className = 'ag-cs-codex-modal-body';
+    wideContent.textContent = 'WideCodexBody';
+    const wp = bridges.openModal(modalLayer, {
+      ...wideOpt,
+      title: 'Mascot Bond & Codex',
+      content: wideContent,
+      actions: [{ label: 'Close', variant: 'primary' }],
+    }, { doc, win: sandbox, el, state: { lang: 'en' } });
+    const wCard = modalLayer.querySelector('.dock-modal-card');
+    assert.ok(wCard && wCard.classList.contains('is-wide'), 'wide modal must carry .dock-modal-card.is-wide');
+    const scrollWrap = wCard.querySelector('.dock-modal-scroll');
+    assert.ok(scrollWrap, 'wide modal with DOM content must wrap content in .dock-modal-scroll');
+    assert.equal(scrollWrap.querySelector('.ag-cs-codex-modal-body'), wideContent, 'external DOM content must be mounted cleanly inside .dock-modal-scroll');
+    wp.close();
+  }
+  const compCss = fs.readFileSync(path.join(DOCK_DIR, 'dock-components.css'), 'utf8');
+  assertCssHygiene(compCss, 'dock-components.css');
+  assert.ok(compCss.includes('.dock-modal-card.is-wide{width:min(740px,calc(100vw - 32px));'));
+  const compCssClean = compCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.equal(/(?:^|[\s,{>+~])\*(?=[\s,{.:#[])/.test(compCssClean), false, 'dock-components.css must have 0 universal * selector');
 
   // 3) showToast renders exception/HTML strings strictly via textContent
   const toastLayer = doc.createElement('div');

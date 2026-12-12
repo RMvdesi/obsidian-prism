@@ -865,10 +865,10 @@ test('Issue #63 conv pointer filtering, streaming 0fps guard, 1200ms idle sleep,
       assert.equal(mascotPressCalls, 0);
     }
 
-    // 2) Clicking blank area triggers restrained wave without firing onPointerPressMascot
+    // 2) Clicking blank area triggers restrained wave AND notifies mascot ripple gaze
     layoutDom.mainBody.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 240, clientY: 240, target: layoutDom.panes[0].blank });
     assert.equal(m.waves.active(), true, 'blank area click should trigger restrained conv wave');
-    assert.equal(mascotPressCalls, 0, 'conv click must never trigger home mascot press');
+    assert.equal(mascotPressCalls, 1, 'conv blank area click must notify mascot ripple gaze');
 
     // 3) Streaming protection (isConvRunning=true) forces 0fps static backdrop immediately
     convRunning = true;

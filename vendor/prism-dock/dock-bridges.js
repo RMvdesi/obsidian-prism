@@ -103,9 +103,12 @@ function opM(a,b,c={}){
     const eb=e('div',{class:'dock-modal-error dock-inline-status is-err',role:'alert',hidden:true});
     const sE=(m)=>{const he=fmtE(m,cg.state||{},doc,cg.win);eb.textContent=String(he.message||he.what||t('er.gen.w'));eb.hidden=false;},cE=()=>{eb.textContent='';eb.hidden=true;};
     let card;
-    if(Fn(raw)){card=e('div',{class:'dock-modal-card',role:'dialog','aria-modal':'true',tabindex:'-1'});try{raw(card,cls);}catch(er){sE(er);card.appendChild(eb);}}
+    const isW=o.wide===true||o.size==='lg'||cg.wide===true||cg.size==='lg',cCls=isW?'dock-modal-card is-wide':'dock-modal-card';
+    if(Fn(raw)){card=e('div',{class:cCls,role:'dialog','aria-modal':'true',tabindex:'-1'});try{raw(card,cls);}catch(er){sE(er);card.appendChild(eb);}}
     else{
-      const bd0=isDomNode(o.content)?o.content:e('div',{class:'dock-modal-body',text:String(o.body||'')}),ar=e('div',{class:'dock-modal-actions'});
+      let bd0=isDomNode(o.content)?o.content:e('div',{class:'dock-modal-body',text:String(o.body||'')});
+      if(isW&&isDomNode(o.content)){const sc=e('div',{class:'dock-modal-scroll'});sc.appendChild(bd0);bd0=sc;}
+      const ar=e('div',{class:'dock-modal-actions'});
       if(Array.isArray(o.actions)&&o.actions.length){
         const ab=[],sd=(f)=>{for(const x of ab)x.disabled=f;};
         for(const ac of o.actions)if(O(ac)){
@@ -118,7 +121,7 @@ function opM(a,b,c={}){
         const okB=e('button',{type:'button',class:o.danger?'dock-btn is-danger':'dock-btn is-primary',text:o.confirmText||t('confirmOk'),onClick:async()=>{if(dn||bs)return;if(!Fn(o.onConfirm))return fin(true,false);bs=1;cE();okB.disabled=true;try{const r=await o.onConfirm(cls);if(dn||!isCur())return;if(r===false){bs=0;okB.disabled=false;return;}fin(true,false);}catch(er){bs=0;if(dn||!isCur())return;okB.disabled=false;sE(er);}}});
         ar.appendChild(okB);
       }
-      card=e('div',{class:'dock-modal-card',role:'dialog','aria-modal':'true',tabindex:'-1'});
+      card=e('div',{class:cCls,role:'dialog','aria-modal':'true',tabindex:'-1'});
       if(o.title)card.appendChild(e('h3',{class:'dock-modal-title',text:String(o.title)}));
       card.appendChild(bd0);card.appendChild(eb);card.appendChild(ar);
     }
