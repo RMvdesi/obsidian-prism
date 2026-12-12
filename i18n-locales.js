@@ -31,8 +31,8 @@
   const UI_TABLE = {
     sectionTitle: ['Obsidian Prism · 黑曜棱镜', 'Obsidian Prism · 黑曜稜鏡', 'Obsidian Prism', 'Obsidian Prism · 黒曜プリズム', 'Obsidian Prism · 흑요석 프리즘', 'Obsidian Prism', 'Obsidian Prism', 'Obsidian Prism'],
     sectionSubtitle: [
-      'Clean UI & Productivity Suite for Antigravity',
-      'Clean UI & Productivity Suite for Antigravity',
+      'Antigravity 光学界面与效率增强套件',
+      'Antigravity 光學介面與效率增強套件',
       'Clean UI & Productivity Suite for Antigravity',
       'Clean UI & Productivity Suite for Antigravity',
       'Clean UI & Productivity Suite for Antigravity',

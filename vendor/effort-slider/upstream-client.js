@@ -12,6 +12,22 @@ if (!_MS && typeof require === "function") try { _MS = require("./model-sync-hel
 var _A_HP = "data-ces-hide-panel", _A_EG = "data-ces-effort-group-item", _A_HI = "data-ces-has-icon", _A_L2 = "data-ag-cs-orch-l2", _A_L3 = "data-ag-cs-orch-l3", _A_SUB = "data-ag-cs-model-submenu", _A_OR = "data-ces-orch-row", _A_SEL = "data-ces-model-selected", _A_OT = "data-ces-orch-tunable", PANEL_SHELL_ATTR = "data-ces-panel-shell", _S_MP = '[data-testid="model-selector-panel"]', _S_EG = '[data-testid="model-selector-effort-group"]', _S_ER = '[data-testid="model-selector-effort-group-row"]', _S_EH = '[data-testid="model-selector-effort-header"]', _S_EOPT = '[data-testid="model-selector-effort-option"]', _S_MI = '[data-testid="model-selector-item"]', _S_MO = '[data-testid="model-selector-orchestrator"]';
 var AG_EFFORT_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 var AG_EFFORT_LABELS = { off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" };
+var AG_EFFORT_LABELS_ZH = { off: "关闭", minimal: "极低", low: "低", medium: "中", high: "高", xhigh: "超高", max: "最高", auto: "自动", adaptive: "自适应", thinking: "深度思考" };
+function _isZhEff(d) {
+var root = (d || _doc())?.documentElement;
+if (!root || typeof root.getAttribute !== "function") return false;
+if (root.getAttribute("data-ag-prism-host-i18n") !== "active") return false;
+var lang = String(root.getAttribute("data-ag-cs-lang") || "").toLowerCase();
+return !lang || lang === "zh-cn" || lang === "auto";
+}
+function _dispEffLabel(raw, d) {
+var s = String(raw == null ? "" : raw);
+if (!s.trim() || !_isZhEff(d)) return s;
+var k = _normEffTxt(s), mapped = k && AG_EFFORT_LABELS_ZH[k];
+if (!mapped) return s;
+var tr = s.trim(), idx = s.indexOf(tr);
+return s.slice(0, idx) + mapped + s.slice(idx + tr.length);
+}
 var AG_MODEL_LABEL_RE = /^(.*?)\s*\((off|minimal|low|medium|high|xhigh|extra(?:\s+high)?|max)(?:\s+thinking)?\)\s*$/i;
 var _EFF_ALIAS = Object.create(null);
 "xhigh:xhigh|extra|extra high|超高|极高|極高|特高|很高;high:high|高;medium:medium|med|中|中等;low:low|低;minimal:minimal|极低|極低|最小|最低|极简|極簡;max:max|最高|最大|极限|極限;off:off|关闭|關閉|关|關|不推理|无|無|none|disabled;auto:auto|自动|自動;adaptive:adaptive|自适应|自適應;thinking:thinking|深度思考|思考中|思考;fixed:fixed|固定".split(";").forEach(function (g) {
@@ -609,11 +625,18 @@ return { stop: () => { clr(); ac?.(); ac = null; evs.forEach((e) => d.removeEven
 var INFERENCE_LABELS = ["推理等级", "Reasoning effort", "Reasoning Effort", "Thinking effort", "推理强度"];
 function parseModelLabel(label) {
 if (!label || typeof label !== "string") return null;
-var match = AG_MODEL_LABEL_RE.exec(label.trim());
-if (!match) return null;
+var s = label.trim(), match = AG_MODEL_LABEL_RE.exec(s);
+if (match) {
 var base = match[1].trim(), effort = match[2].toLowerCase().replace(/\s+/g, " ");
 if (effort === "extra" || effort === "extra high") effort = "xhigh";
 return { base: base, effort: effort, effortLabel: AG_EFFORT_LABELS[effort] || match[2] };
+}
+var zhM = /^(.*?)\s*[\(\uff08]([^()\uff08\uff09]+)[\)\uff09]\s*$/.exec(s);
+if (zhM) {
+var ze = _normEffTxt(zhM[2]);
+if (ze && AG_EFFORT_LABELS[ze]) return { base: zhM[1].trim(), effort: ze, effortLabel: AG_EFFORT_LABELS[ze] };
+}
+return null;
 }
 var _AG_TRIG_SEL = '[data-testid="model-selector-trigger"],button[aria-label^="Select model"]';
 var _AG_PANE_SEL = '[data-testid="agent-input-box"],[data-testid="conversation-view"],.surface-composer-card,[data-tiling-pane]';
@@ -1086,10 +1109,10 @@ if (valEl) {
 var had = typeof valEl.__cesLastLabel === "string", curVal = valEl.textContent || "", eff = levelItem && levelItem.effort;
 var nk = _normEffTxt(label) || _normEffTxt(eff) || String(label || eff || "").trim().toLowerCase();
 var chg = Boolean(label) && !(had && (_sameEffTxt(valEl.__cesLastLabel, label) || (valEl.__cesLastKey && nk && valEl.__cesLastKey === nk)));
-var ka = _normEffTxt(curVal);
-if (chg || (label && (!curVal.trim() || (ka && !_sameEffTxt(curVal, label))))) {
+var ka = _normEffTxt(curVal), dispLbl = _dispEffLabel(label, doc);
+if (chg || (label && (!curVal.trim() || curVal.trim() !== dispLbl.trim() || (ka && !_sameEffTxt(curVal, label))))) {
 valEl.__cesLastLabel = label; valEl.__cesLastKey = nk;
-if (!_sameEffTxt(curVal, label)) valEl.textContent = label;
+if (curVal.trim() !== dispLbl.trim()) valEl.textContent = dispLbl;
 if (had && chg && !isPrismMotionOff(doc, win)) _reAnim(valEl, ["ces-text-rise", "is-claude-changing"], "_c", 260);
 }
 var vColor = snap.locked ? "" : valueColorFor(label, safeIdx, count, isMax, snap.hasOffFirst, snap.isClaude, resolvePrismAccentTone(doc, win)) || "";
@@ -1515,11 +1538,13 @@ else if (!el.children?.length) el.textContent = txt;
 }
 function _setEffTxtNode(el, s, fd) {
 if (!el) return;
-var txt = String(s == null ? "" : s), cur = el.textContent || "", ka = _normEffTxt(cur), kb = _normEffTxt(txt);
+var targetDoc = el.ownerDocument || fd, raw = String(s == null ? "" : s), txt = _dispEffLabel(raw, targetDoc), cur = el.textContent || "", ka = _normEffTxt(cur), kb = _normEffTxt(txt);
 if (!txt.trim()) { el.__cesLastText = txt; if (cur !== txt) _setTxtNode(el, txt, fd); return; }
-if (cur.trim() && ((ka && kb && ka === kb) || (el.__cesLastText === txt && !(ka && kb && ka !== kb)))) { el.__cesLastText = txt; return; }
+if (cur.trim() && cur === txt) { el.__cesLastText = txt; return; }
+if (!_isZhEff(targetDoc) && cur.trim() && ((ka && kb && ka === kb) || (el.__cesLastText === txt && !(ka && kb && ka !== kb)))) { el.__cesLastText = txt; return; }
 el.__cesLastText = txt;
 _setTxtNode(el, txt, fd);
+try { var hi = (fd?.defaultView || _win())?.__agPrismHostI18n; if (hi && typeof hi.syncTriggerEffort === "function") hi.syncTriggerEffort(); } catch {}
 }
 function installAntigravityObserver(options) {
 var opts = options || {}, doc = opts.document || _doc();

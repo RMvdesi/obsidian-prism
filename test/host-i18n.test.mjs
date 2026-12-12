@@ -399,15 +399,15 @@ function createTestEnv(initialTime = 1000) {
   };
 }
 
-test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4842 exact + 469 patterns, zero private terms, compact JSON, and safe regexes', () => {
+test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4925 exact + 472 patterns, zero private terms, compact JSON, and safe regexes', () => {
   const dictPath = path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json');
   const raw = fs.readFileSync(dictPath, 'utf8');
   assert.equal(raw.includes('\n  '), false, 'zh-CN.json must be compact JSON without pretty-print indentation');
 
   const dict = JSON.parse(raw);
   const exactKeys = Object.keys(dict.exact || {});
-  assert.equal(exactKeys.length, 4842);
-  assert.equal((dict.patterns || []).length, 469);
+  assert.equal(exactKeys.length, 4925);
+  assert.equal((dict.patterns || []).length, 472);
   assert.equal(dict.exact.Uninstall, '卸载');
   assert.equal(dict.exact['You said'], '你说');
   assert.equal(dict.exact['Unlock the power of agent swarms.'], '解锁智能体 Swarm 协作的强大能力。');
@@ -462,6 +462,11 @@ test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4842 exact + 469 patte
   assert.equal(eng.translate('Banked resets vault'), '储备重置金库');
   assert.equal(trEng238.translate('Pin Project'), 'Projeyi Sabitle');
   assert.equal(trEng238.translate('Banked resets vault'), 'Birikmiş sıfırlama kasası');
+  // Remote automations, network secrets, environment variables & greeting pattern parity
+  assert.equal(eng.translate('Network secrets'), '网络密钥');
+  assert.equal(eng.translate('Environment variables'), '环境变量');
+  assert.equal(eng.translate('Configure in chat'), '在对话中配置');
+  assert.equal(eng.translate("What's up next, Alice?"), '接下来做什么，Alice？');
 
   const privRe = /ema-persona|emoji_emma|C:\\Users\\Administrator|\/Users\/|\/home\/|\.hermes|obsidian-prism/i;
   for (const k of exactKeys) {
@@ -1823,7 +1828,8 @@ function createBruteForceReferenceTranslator(dictData) {
   }
 
   return function bruteTranslate(rawStr) {
-    if (!rawStr || typeof rawStr !== 'string' || rawStr.length > 512) return null;
+    if (!rawStr || typeof rawStr !== 'string') return null;
+    if (rawStr.length > 512) return rawStr.length <= 1024 && hasOwn.call(exactDict, rawStr) ? exactDict[rawStr] : null;
     const normalized = rawStr.replace(/\s+/g, ' ').trim();
     if (!normalized) return null;
     if (hasOwn.call(exactDict, normalized)) return exactDict[normalized];
@@ -4376,7 +4382,7 @@ test('Model selector panel whitelist (ces-ag-panel-enhanced exemption, badges, t
     assert.equal(autoTag.textContent, 'Auto');
     assert.equal(name3.textContent, 'GPT-OSS 120B (Medium)');
     assert.equal(orchLabel.textContent, 'Orchestrator');
-    assert.equal(highLabel.textContent, 'High');
+    assert.equal(highLabel.textContent, '高');
     assert.equal(effortSettingText.textContent, 'Save');
     assert.equal(otherCesSpan.textContent, 'Model', 'Non-exempt ces-* Prism controls remain isolated');
 
@@ -6043,7 +6049,7 @@ test('Issue #401 + v2.39.0: code/file-preview & diff allowlist blocks identifier
     'zh-CN': {
       'hide snow': '隐藏飘雪',
       'Hide snow': '隐藏飘雪',
-      'Forked from': '派生自',
+      'Forked from': '分支自',
       'Request Review': '请求审查',
       'Customize Sidebar': '自定义侧栏',
       'Personal Gemini API Keys': '个人 Gemini API 密钥',
@@ -6169,7 +6175,7 @@ test('Issue #401 + v2.39.0: code/file-preview & diff allowlist blocks identifier
   assert.equal(btnReqReview.textContent, '请求审查');
   assert.equal(btnHideSnow.textContent, '隐藏飘雪');
   assert.equal(lblGeminiKeys.textContent, '个人 Gemini API 密钥');
-  assert.equal(lblForked.textContent, '派生自');
+  assert.equal(lblForked.textContent, '分支自');
   assert.equal(lblCustSidebar.textContent, '自定义侧栏');
 
   inst.destroy();
