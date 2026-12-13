@@ -686,3 +686,87 @@ test('Wave 4-B: vRootRo caches measured height for 0-offsetHeight syncVirtualCan
     dnd.e();
   }
 });
+
+test('Antigravity 2.40.0 sticky main-section-header (no translateY): mounts before-canvas as peer section without virtual shift or collapse-hiding', () => {
+  const { doc, win } = createMiniDom();
+  const listEl = doc.createElement('div');
+  listEl.setAttribute('data-testid', 'conversation-list-sidebar');
+  const canvas = doc.createElement('div');
+  canvas.className = 'w-full relative';
+  canvas.style.setProperty = function (k, v) { this[k] = String(v); };
+  canvas.style.removeProperty = function (k) { delete this[k]; };
+
+  const stickyHdrWrap = doc.createElement('div');
+  stickyHdrWrap.setAttribute('data-sidebar-section-drop-id', 'main-section-header');
+  stickyHdrWrap.setAttribute('style', 'position: sticky; top: 0px; z-index: 10; width: 100%;');
+  const stickyHdr = doc.createElement('div');
+  stickyHdr.setAttribute('data-testid', 'section-header');
+  stickyHdr.setAttribute('data-section-id', 'main-section-header');
+  stickyHdr.setAttribute('data-title', 'Projects');
+  stickyHdr.setAttribute('data-collapsed', 'true');
+  const h2 = doc.createElement('h2');
+  const toggleBtn = doc.createElement('button');
+  toggleBtn.setAttribute('aria-expanded', 'false');
+  const titleSpan = doc.createElement('span');
+  titleSpan.className = 'truncate';
+  titleSpan.textContent = 'Projects';
+  toggleBtn.appendChild(titleSpan);
+  h2.appendChild(toggleBtn);
+  stickyHdr.appendChild(h2);
+  stickyHdrWrap.appendChild(stickyHdr);
+
+  const projRow = doc.createElement('div');
+  projRow.setAttribute('data-sidebar-section-drop-id', 'proj-1');
+  projRow.setAttribute('style', 'position: absolute; top: 0px; transform: translateY(26px);');
+  canvas.appendChild(stickyHdrWrap);
+  canvas.appendChild(projRow);
+  listEl.appendChild(canvas);
+  doc.body.appendChild(listEl);
+
+  const ctl = partitionsFactory.createProjectPartitionsController({
+    win, doc, dnd: dndMod, getLang: () => 'zh-CN',
+    hostStore: { getState: () => ({ conversations: { summaries: {} } }), subscribe: () => () => {} },
+    hostServices: {
+      core: {
+        projectManagementService: {
+          projectsStateProvider: {
+            getState: () => [
+              { id: 'proj-a', name: 'Alpha', path: '/a', projectResources: { resources: [] } },
+              { id: 'proj-b', name: 'Beta', path: '/b', projectResources: { resources: [] } },
+              { id: 'proj-c', name: 'Gamma', path: '/c', projectResources: { resources: [] } },
+            ],
+          },
+        },
+      },
+    },
+    initialState: {
+      version: 1,
+      partitions: [{ id: 'part-1', name: 'Auto', collapsed: false }],
+      projectToPartition: { 'proj-a': 'part-1' },
+      expandedProjects: {},
+    },
+    hasPersistedState: true,
+  });
+
+  const rootEl = doc.querySelector('.ag-prism-partitions-root');
+  assert.ok(rootEl, 'partitions root must mount');
+  assert.equal(rootEl.getAttribute('data-ag-part-anchor'), 'before-canvas');
+  assert.equal(rootEl.parentNode, listEl, 'must mount in normal flow before virtualized canvas');
+  assert.equal(rootEl.nextSibling, canvas);
+  assert.equal(rootEl.hidden, false, 'collapsing native Projects must NOT hide peer custom partitions');
+  assert.equal(canvas.getAttribute('data-ag-pp-virtual-host'), null, 'must NOT apply virtual canvas margin-top shift');
+  assert.equal(projRow.getAttribute('data-ag-pp-shift-item'), null, 'must NOT shift virtual rows');
+
+  // Peer header parity on native Projects header
+  assert.equal(stickyHdr.getAttribute('data-ag-pp-peer-header'), '1');
+  assert.ok(toggleBtn.querySelector('.ag-pp-nat-icon'), 'native Projects header must receive peer icon');
+  assert.equal(toggleBtn.querySelector('.ag-pp-nat-count')?.textContent, '2', 'ungrouped count must equal total(3) - assigned(1)');
+  assert.ok(rootEl.querySelector('.ag-prism-part-sec-icon'), 'custom partition header must render icon');
+  assert.equal(rootEl.querySelector('.ag-prism-part-sec-count')?.textContent, '1', 'custom partition count must render 1');
+
+  // Cleanup on destroy removes peer header markers & injected badges
+  ctl.destroy();
+  assert.equal(stickyHdr.getAttribute('data-ag-pp-peer-header'), null);
+  assert.equal(toggleBtn.querySelector('.ag-pp-nat-icon'), null);
+  assert.equal(toggleBtn.querySelector('.ag-pp-nat-count'), null);
+});
