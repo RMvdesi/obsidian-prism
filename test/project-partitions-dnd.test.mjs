@@ -686,3 +686,56 @@ test('Wave 4-B: vRootRo caches measured height for 0-offsetHeight syncVirtualCan
     dnd.e();
   }
 });
+
+test('S1 virtual anchor: sticky main-section-header without translateY anchors at offsetTop + height (or pinnedBottom + height) so restyled 33px rows never overlap partitions', () => {
+  const { doc } = createMiniDom();
+  const listEl = doc.createElement('div');
+  listEl.setAttribute('data-testid', 'conversation-list-sidebar');
+  const canvas = doc.createElement('div');
+  canvas.style.setProperty = function (k, v) { this[k] = String(v); };
+  canvas.style.removeProperty = function (k) { delete this[k]; };
+
+  // Case 1: no Pinned section; sticky Projects header at top: 0px without translateY (offsetHeight = 23)
+  const stickyHdr = doc.createElement('div');
+  stickyHdr.setAttribute('data-sidebar-section-drop-id', 'main-section-header');
+  stickyHdr.setAttribute('style', 'position: sticky; top: 0px; z-index: 10; width: 100%;');
+  stickyHdr.offsetHeight = 23;
+  stickyHdr.offsetTop = 0;
+
+  const proj1 = doc.createElement('div');
+  proj1.setAttribute('data-sidebar-section-drop-id', 'proj-1');
+  proj1.setAttribute('style', 'position: absolute; top: 0px; transform: translateY(23px);');
+  proj1.offsetHeight = 33;
+
+  const proj2 = doc.createElement('div');
+  proj2.setAttribute('data-sidebar-section-drop-id', 'proj-2');
+  proj2.setAttribute('style', 'position: absolute; top: 0px; transform: translateY(56px);');
+  proj2.offsetHeight = 33;
+
+  canvas.appendChild(stickyHdr);
+  canvas.appendChild(proj1);
+  canvas.appendChild(proj2);
+  listEl.appendChild(canvas);
+  doc.body.appendChild(listEl);
+
+  const rootEl = doc.createElement('div');
+  rootEl.className = 'ag-prism-partitions-root';
+  rootEl.offsetHeight = 120;
+
+  const kind = dndMod.mountPartitionsRoot(listEl, rootEl);
+  assert.equal(kind, 'virtual-after-projects');
+  assert.equal(rootEl.style.top, '23px', 'sticky header at top 0 must anchor partitions right below 23px header, not hardcoded 60px');
+  assert.equal(canvas.style['--ag-pp-shift-y'], '124px');
+  assert.equal(proj1.getAttribute('data-ag-pp-shift-item'), '1', 'first ungrouped row at 23px must shift below partitions');
+  assert.equal(proj2.getAttribute('data-ag-pp-shift-item'), '1', 'second restyled row at 56px must shift below partitions without overlapping');
+
+  // Case 2: Pinned block precedes sticky main-section-header (without translateY)
+  const pinnedEl = doc.createElement('div');
+  pinnedEl.setAttribute('data-sidebar-section-drop-id', 'pinned');
+  pinnedEl.setAttribute('style', 'position: absolute; top: 0px; transform: translateY(0px);');
+  pinnedEl.offsetHeight = 40;
+  canvas.insertBefore(pinnedEl, stickyHdr);
+
+  dndMod.mountPartitionsRoot(listEl, rootEl);
+  assert.equal(rootEl.style.top, '63px', 'when Pinned block precedes sticky header, anchor must use pinnedBottom (40) + header height (23)');
+});

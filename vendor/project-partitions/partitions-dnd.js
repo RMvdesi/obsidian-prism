@@ -106,7 +106,7 @@
       const ty = parseTranslateY(ch);
       const h = Number(ch.offsetHeight) || Number(ch.getBoundingClientRect?.().height) || 23;
       if (drop === 'main-section-header') {
-        projBottom = Math.round((ty !== null ? ty : 37) + h);
+        projBottom = Math.round((ty !== null ? ty : (pinnedBottom !== null ? pinnedBottom : (Number(ch.offsetTop) || 0))) + h);
         break;
       }
       if (drop === 'pinned' || ch.querySelector?.('[data-testid="pinned-section-header"]')) {
