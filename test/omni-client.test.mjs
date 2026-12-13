@@ -2695,3 +2695,114 @@ test('Wave 4-B: omni-client dynamically binds mousemove only when highlights > 0
   }
   assert.equal(mousemoveAdds - mousemoveRemoves, 0, 'destroy() must leave 0 leaked mousemove listeners');
 });
+
+test('Omni Aux Overlay: prevents HTML preview hijack on Markdown/Plan artifacts referencing index.html, multi-artifact Fiber lists, and async artifact hydration', async () => {
+  const env = createFakeDomEnvironment({
+    onRpc(req) {
+      if (req.action === 'resolvePath') return { ok: true, exists: true, size: 2048 };
+      return { ok: true };
+    },
+  });
+  const { window, document } = env;
+  mountMockHostRoot(document, { withBrowserCtx: true, withV2: true });
+
+  const strip = document.createElement('div');
+  strip.setAttribute('data-side-panel-strip', 'true');
+  const overflowBtn = document.createElement('button');
+  overflowBtn.setAttribute('data-testid', 'more-actions-overflow');
+  strip.appendChild(overflowBtn);
+  document.body.appendChild(strip);
+
+  const auxSplit = document.createElement('div');
+  auxSplit.setAttribute('data-testid', 'aux-pane-split');
+  document.body.appendChild(auxSplit);
+
+  // 1) Plan / Markdown view with commentable-content + nested index.html entity-pill & artifact-card refs
+  const planShell = document.createElement('div');
+  planShell.className = 'relative h-full w-full';
+  const commentBody = document.createElement('div');
+  commentBody.setAttribute('data-testid', 'commentable-content');
+  const mdBody = document.createElement('div');
+  mdBody.className = 'markdown-body';
+  const pillRef = document.createElement('span');
+  pillRef.setAttribute('data-testid', 'entity-pill');
+  pillRef.setAttribute('data-uri', 'file:///projects/demo/index.html');
+  pillRef.textContent = 'index.html';
+  const cardRef = document.createElement('div');
+  cardRef.setAttribute('data-testid', 'artifact-card');
+  cardRef.setAttribute('data-file-uri', 'file:///projects/demo/index.html');
+  mdBody.appendChild(pillRef);
+  mdBody.appendChild(cardRef);
+  commentBody.appendChild(mdBody);
+  planShell.appendChild(commentBody);
+  auxSplit.appendChild(planShell);
+
+  // 2) Artifact tab whose shared ancestor Fiber holds multiple artifactUris starting with .html
+  const multiArtShell = document.createElement('div');
+  multiArtShell.className = 'relative h-full w-full';
+  multiArtShell.__reactFiber$host = {
+    return: {
+      memoizedProps: {
+        tab: { content: { type: 'artifactView' } },
+        artifactUris: [
+          'file:///projects/demo/index.html',
+          'file:///C:/brain/1/implementation_plan.md',
+        ],
+      },
+    },
+  };
+  auxSplit.appendChild(multiArtShell);
+
+  // 3) Async hydration shell: starts as plain html fileShell, then hydrates into commentable-content
+  const asyncShell = document.createElement('div');
+  asyncShell.className = 'relative h-full w-full';
+  asyncShell.__reactFiber$host = {
+    return: {
+      memoizedProps: { fileUri: 'file:///projects/demo/async-target.html' },
+    },
+  };
+  auxSplit.appendChild(asyncShell);
+
+  // 4) Control: ordinary .html fileView shell must still auto-preview cleanly
+  const normalHtmlShell = document.createElement('div');
+  normalHtmlShell.className = 'relative h-full w-full';
+  normalHtmlShell.__reactFiber$host = {
+    return: {
+      memoizedProps: {
+        tab: { content: { type: 'fileView' } },
+        fileUri: 'file:///projects/demo/site/index.html',
+      },
+    },
+  };
+  const editorNode = document.createElement('div');
+  editorNode.className = 'monaco-editor-host';
+  normalHtmlShell.appendChild(editorNode);
+  auxSplit.appendChild(normalHtmlShell);
+
+  const client = omniMod.createOmniClient({ window, document });
+  try {
+    client.sync({ omniModule: 'on' }, { baseUrl: 'http://127.0.0.1:46820', token: 'tok_plan_guard' });
+    await flushMicrotasks();
+
+    let layers = document.querySelectorAll('#ag-prism-aux-portal [data-testid="ag-omni-aux-layer"]');
+    let paths = Array.from(layers).map((el) => el.getAttribute('data-wb-path'));
+    assert.equal(paths.includes('/projects/demo/index.html'), false, 'Plan markdown nested entity-pill/artifact-card must never trigger HTML overlay');
+    assert.equal(paths.includes('/projects/demo/site/index.html'), true, 'Normal .html fileView must still auto-preview');
+    assert.equal(paths.includes('/projects/demo/async-target.html'), true, 'Initial plain html shell mounts before artifact hydration');
+
+    // Hydrate asyncShell with commentable-content -> reconcile must immediately unmount the stale HTML overlay
+    const lateComment = document.createElement('div');
+    lateComment.setAttribute('data-testid', 'commentable-content');
+    asyncShell.appendChild(lateComment);
+    client._scanRoot(auxSplit);
+    await flushMicrotasks();
+
+    layers = document.querySelectorAll('#ag-prism-aux-portal [data-testid="ag-omni-aux-layer"]');
+    paths = Array.from(layers).map((el) => el.getAttribute('data-wb-path'));
+    assert.equal(paths.includes('/projects/demo/async-target.html'), false, 'Async artifact hydration must unmount stale HTML overlay');
+    assert.equal(paths.length, 1, 'Only the genuine .html fileView layer should remain mounted');
+    assert.equal(paths[0], '/projects/demo/site/index.html');
+  } finally {
+    client.destroy();
+  }
+});

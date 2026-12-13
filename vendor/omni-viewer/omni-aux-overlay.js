@@ -13,9 +13,12 @@
   const AUTO_DATA_EXTS = new Set(['json', 'jsonc', 'yaml', 'yml']);
   const ARTIFACT_OPT_IN_EXTS = new Set(['svg', 'json', 'jsonc', 'yaml', 'yml', 'png', 'jpg', 'jpeg', 'webp', 'gif']);
   const AUX_NON_FILE_SEL = '[data-testid="conversation-view"],[data-testid="subagent-tab-conversation"],[data-testid="side-question-panel"],[data-testid="autoscroll-viewport"],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="overview-panel"],[data-testid="overview-panel-host"],aside,.agy-home,.ag-omni-menu,.xterm';
+  const ARTIFACT_SHELL_SEL = '[data-testid="artifact-view"], [data-testid="commentable-content"]';
+  const AUX_SUB_REF_IGNORE_SEL =
+    'a, button, .ag-omni-pill, .inline-pill, [data-testid="entity-pill"], [data-testid="artifact-card"], [data-testid="bubble-artifact-card"], [data-testid="artifact-row"], [data-testid="user-message-document-chip"], [data-testid="commentable-content"], .markdown-body';
   const ALLOWED_AUX_TAB_TYPES = new Set(['fileView', 'artifactView', 'virtualFileView']);
 
-  function isAllowedAuxFiberTab(startEl) {
+  function readAuxFiberTabType(startEl) {
     let cur = startEl;
     for (let depth = 0; cur && depth < 6; cur = cur.parentElement, depth++) {
       let fk = '';
@@ -30,10 +33,15 @@
       for (let hops = 0; fib && hops < 16; fib = fib.return, hops++) {
         const mp = fib.memoizedProps;
         const tabType = mp?.tab?.content?.type || mp?.content?.type;
-        if (typeof tabType === 'string' && tabType) return ALLOWED_AUX_TAB_TYPES.has(tabType);
+        if (typeof tabType === 'string' && tabType) return tabType;
       }
     }
-    return true;
+    return '';
+  }
+
+  function isAllowedAuxFiberTab(startEl) {
+    const tabType = readAuxFiberTabType(startEl);
+    return !tabType || ALLOWED_AUX_TAB_TYPES.has(tabType);
   }
 
   function createOmniAuxOverlay(ctx) {
@@ -69,9 +77,13 @@
         const fromParent = readFiberFileHint(viewEl.parentElement, 20);
         if (fromParent) return fromParent;
       }
-      const subNode = viewEl.querySelector?.('[data-file-uri]:not(a):not(.ag-omni-pill):not(.inline-pill), [data-uri]:not(a):not(.ag-omni-pill):not(.inline-pill)');
-      const subAttr = firstAttr(subNode, ['data-file-uri', 'data-uri']);
-      if (subAttr) return subAttr;
+      const subNodes = viewEl.querySelectorAll?.('[data-file-uri], [data-uri]') || [];
+      for (let i = 0; i < subNodes.length; i++) {
+        const node = subNodes[i];
+        if (!node || findClosest(node, AUX_SUB_REF_IGNORE_SEL)) continue;
+        const subAttr = firstAttr(node, ['data-file-uri', 'data-uri']);
+        if (subAttr) return subAttr;
+      }
       return '';
     }
 
@@ -147,7 +159,9 @@
     }
 
     function isArtifactShell(shell) {
-      return Boolean(findClosest(shell, '[data-testid="artifact-view"]') || shell?.querySelector?.('[data-testid="artifact-view"]'));
+      if (!shell) return false;
+      if (findClosest(shell, ARTIFACT_SHELL_SEL) || shell.querySelector?.(ARTIFACT_SHELL_SEL)) return true;
+      return readAuxFiberTabType(shell) === 'artifactView';
     }
 
     function isAutoPreviewFilePath(filePath, isArt) {
@@ -465,13 +479,14 @@
         const curRaw = extractAuxFileRef(rec.hostEl) || extractAuxFileRef(rec.viewEl);
         if (!curRaw) { if (!hostUnsupported) unmountSingleAuxSwitch(rec); continue; }
         const curPath = parseFileUriToPath(curRaw).filePath;
-        if (curPath && curPath !== rec.filePath) {
-          const nextExt = getFileExt(curPath);
-          const isArt = isArtifactShell(rec.hostEl);
+        const isArt = isArtifactShell(rec.hostEl);
+        if ((curPath && curPath !== rec.filePath) || isArt !== rec.isArtifact) {
+          const nextPath = curPath || rec.filePath;
+          const nextExt = getFileExt(nextPath);
           const keepUnsupported = Boolean(nextExt && AUX_SWITCHABLE_EXTS.has(nextExt) && hostUnsupported);
-          const keepDual = Boolean(nextExt && isDualSwitchFilePath(curPath, isArt) && isAutoPreviewAuxShell(rec.hostEl));
+          const keepDual = Boolean(nextExt && isDualSwitchFilePath(nextPath, isArt) && isAutoPreviewAuxShell(rec.hostEl));
           if (keepUnsupported || keepDual) {
-            rec.filePath = curPath;
+            rec.filePath = nextPath;
             rec.isArtifact = isArt;
             rec.userToggled = false;
             rec.sizeBlocked = false;
