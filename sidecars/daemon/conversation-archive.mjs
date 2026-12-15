@@ -1938,6 +1938,7 @@ export async function executeCli(argv = process.argv.slice(2), deps = {}) {
   const archiveDir = deps.archiveDir || getDefaultArchiveDir();
   const defaultWinGateCheck = () => evaluateWindowsHostExitGateSync().running;
   defaultWinGateCheck.__allowLoopThrottle = true;
+  defaultWinGateCheck.__loopIntervalMs = 3000;
   const checkRunning = typeof deps.isRunning === 'function' ? deps.isRunning : process.platform === 'win32' ? defaultWinGateCheck : isLanguageServerRunning;
   const waitExitFn = typeof deps.waitExit === 'function' ? deps.waitExit : (ms) => waitForLanguageServerExit(ms, cliLang);
   const logOut = typeof deps.log === 'function' ? deps.log : console.log;

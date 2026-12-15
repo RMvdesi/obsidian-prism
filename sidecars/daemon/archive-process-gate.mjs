@@ -642,11 +642,13 @@ export function evaluateWindowsFastLoopGuardSync(opts = {}) {
       if (lsCheckState.lastCheckedAt && now >= lsCheckState.lastCheckedAt && now - lsCheckState.lastCheckedAt < lsCheckIntervalMs) {
         return { running: false, blockers: [], ignoredAcp: [], ignoredSidecars: [] };
       }
-      lsCheckState.lastCheckedAt = now;
     }
     const rawCsv = tasklistCsv !== null && tasklistCsv !== undefined
       ? tasklistCsv
-      : exec('tasklist.exe', ['/FI', 'IMAGENAME eq language_server*', '/NH', '/FO', 'CSV'], { encoding: 'buffer', windowsHide: true, timeout: 3000, maxBuffer: 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+      : exec('tasklist.exe', ['/FI', 'IMAGENAME eq language_server*', '/NH', '/FO', 'CSV'], { encoding: 'buffer', windowsHide: true, timeout: 10000, maxBuffer: 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+    if (lsCheckState && typeof lsCheckState === 'object' && lsCheckIntervalMs > 0 && (tasklistCsv === null || tasklistCsv === undefined)) {
+      lsCheckState.lastCheckedAt = nowFn();
+    }
     const csvText = decodeWindowsConsoleOutput(rawCsv);
     for (const rawLine of String(csvText || '').split(/\r?\n/)) {
       const fields = parseCsvFields(rawLine);
@@ -656,7 +658,7 @@ export function evaluateWindowsFastLoopGuardSync(opts = {}) {
     }
     return { running: false, blockers: [], ignoredAcp: [], ignoredSidecars: [] };
   } catch (err) {
-    return { running: true, blockers: [{ imageName: `<probe-error:${String(err?.code || 'ERR')}>`, pid: 0 }], ignoredAcp: [], ignoredSidecars: [] };
+    return { running: true, blockers: [{ imageName: `<probe-error:${formatProbeErrorCode(err)}>`, pid: 0 }], ignoredAcp: [], ignoredSidecars: [] };
   }
 }
 
