@@ -5734,3 +5734,34 @@ test('Issue #429: Dock System tab enables hostLocalization control for zh-TW (ex
     assert.notEqual(hlSeg.getAttribute('aria-disabled'), 'true', `hostLocalization must be enabled for ${JSON.stringify(caseSpec)}`);
   }
 });
+
+test('dock-shell ignores outside clicks during and spanning ag-th-sw theme ViewTransition', () => {
+  const { doc, sandbox } = loadDockScripts([
+    'dock-i18n-cjk.js', 'dock-i18n-latin.js', 'dock-i18n-v2-cjk.js', 'dock-i18n-v2-latin.js',
+    'dock-bridges.js', 'dock-store.js', 'dock-ui-kit.js', 'dock-host-trigger.js', 'dock-shell.js',
+  ]);
+  const docLs = { pointerdown: new Set(), click: new Set() };
+  doc.addEventListener = (t, fn) => { docLs[t]?.add(fn); };
+  doc.removeEventListener = (t, fn) => { docLs[t]?.delete(fn); };
+  const fireDoc = (t) => { for (const fn of docLs[t]) fn({ type: t, target: doc.documentElement, composedPath: () => [doc.documentElement, doc] }); };
+  const shell = sandbox.__agPrismDock;
+  try {
+    shell.open({ tab: 'appearance' });
+    assert.equal(shell.getState().open, true);
+    // Click fully inside ag-th-sw transition
+    doc.documentElement.classList.add('ag-th-sw');
+    fireDoc('click');
+    assert.equal(shell.getState().open, true, 'overlay dock must stay open during ag-th-sw theme transition');
+    // pointerdown during ag-th-sw followed by click after ag-th-sw ends (cross-boundary rapid toggle)
+    fireDoc('pointerdown');
+    doc.documentElement.classList.remove('ag-th-sw');
+    fireDoc('click');
+    assert.equal(shell.getState().open, true, 'overlay dock must stay open when pointerdown started during ag-th-sw');
+    // Normal outside pointerdown + click once ag-th-sw has ended
+    fireDoc('pointerdown');
+    fireDoc('click');
+    assert.equal(shell.getState().open, false, 'overlay dock must still close on outside click once ag-th-sw ends');
+  } finally {
+    shell.destroy();
+  }
+});
