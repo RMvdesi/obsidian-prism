@@ -128,6 +128,7 @@ test('2. dock-layout.css overlay/pinned geometry and dock-components.css stacked
   assert.ok(compCss.includes('.dock-reset-btn'), 'dock-components.css must style .dock-reset-btn');
   assert.match(compCss, /\.wp-path-fold-body>\.prism-input\{[^}]*flex:1 1 0;width:auto;min-width:0/, '.wp-path-fold-body input must shrink in flex row instead of overflowing at 100% width');
   assert.match(compCss, /\.wp-path-fold-body>button\{[^}]*flex:0 0 auto;white-space:nowrap/, '.wp-path-fold-body apply button must stay unclipped inside the fold card');
+  assert.match(compCss, /\.is-stacked>\.dock-badge[^}]*max-width:100%;height:auto;min-height:20px;[^}]*white-space:normal;overflow-wrap:anywhere/, 'stacked badges (e.g. storage health summary) must wrap inside the card instead of overflowing horizontally');
 });
 
 test('3. dock-store.js state bus: subscription, defaults, per-slot wallpaper state, and theme toggle priority', async () => {
