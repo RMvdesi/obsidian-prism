@@ -126,6 +126,9 @@ test('2. dock-layout.css overlay/pinned geometry and dock-components.css stacked
   assert.ok(compCss.includes('.prism-row.is-stacked') && compCss.includes('.dock-row.is-stacked'), 'dock-components.css must style .prism-row.is-stacked and .dock-row.is-stacked');
   assert.match(compCss, /\.seg-btn,\s*\.prism-seg-btn,\s*\.dock-seg-btn[\s\S]*?white-space:\s*nowrap/, 'segment buttons must enforce white-space: nowrap');
   assert.ok(compCss.includes('.dock-reset-btn'), 'dock-components.css must style .dock-reset-btn');
+  assert.match(compCss, /\.ctrl-label-line,\.prism-row-title-line\{[^}]*min-height:calc\(var\(--ag-dock-font-size,var\(--ag-ui-font-size,13px\)\) \* 1\.42\)/, 'label lines must reserve heading line-height to prevent vertical shift when reset button toggles');
+  assert.match(compCss, /\.dock-reset-btn,\.reset-dot-btn,\.dock-reset-dot\{[^}]*width:1\.42em;\s*height:1\.42em;[^}]*font-size:calc\(var\(--ag-dock-font-size,var\(--ag-ui-font-size,13px\)\) \* 0\.92\)/, '.dock-reset-btn must scale proportionally with heading font size');
+  assert.match(compCss, /\.dock-inline-group>\.dock-reset-btn\[hidden\]\{[^}]*visibility:hidden;pointer-events:none/, 'inline reset buttons must reserve horizontal space when hidden to avoid shifting sibling inputs');
   assert.match(compCss, /\.wp-path-fold-body>\.prism-input\{[^}]*flex:1 1 0;width:auto;min-width:0/, '.wp-path-fold-body input must shrink in flex row instead of overflowing at 100% width');
   assert.match(compCss, /\.wp-path-fold-body>button\{[^}]*flex:0 0 auto;white-space:nowrap/, '.wp-path-fold-body apply button must stay unclipped inside the fold card');
   assert.match(compCss, /\.is-stacked>\.dock-badge[^}]*max-width:100%;height:auto;min-height:20px;[^}]*white-space:normal;overflow-wrap:anywhere/, 'stacked badges (e.g. storage health summary) must wrap inside the card instead of overflowing horizontally');
