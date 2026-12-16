@@ -26,7 +26,9 @@ import {
   extractSummaryWorkspaces,
   resolveParentRefWorkspace,
   applyRecordMeta,
+  buildRollupSummaryStub,
   resolveHeavyTrajectoryRollupRecord,
+  resolveLocalTranscriptRollupRecord,
   fetchFullGeneratorMetadata,
 } from './telemetry-rollup-helpers.mjs';
 
@@ -481,15 +483,16 @@ export async function fetchUsageRollupBatch(tel, rawItems, opts = {}) {
       const diskMeta = writeDbMtime > 0 || writeDbSize > 0 ? { dbMtimeSec: writeDbMtime, dbSize: writeDbSize } : null;
       const writeMeta = { ...(diskMeta || {}), wsResolved: 1, ...(isForkConv ? { forkSliced: 1 } : {}) };
       if (!opts?.force && !needsWsHeal && !needsForkHeal && diskHit && diskHit.record?.days) {
+        const hasReal = hasRealUsageRecord(diskHit.record);
         const hitByStepAndMtime =
-          stepCount > 0 && lastModifiedSec > 0 && diskHit.stepCount === stepCount && diskHit.lastModifiedSec === lastModifiedSec;
+          stepCount > 0 && lastModifiedSec > 0 && diskHit.stepCount === stepCount && diskHit.lastModifiedSec === lastModifiedSec && hasReal;
         const hitByDbFingerprint =
-          itemDbMtimeSec > 0 && itemDbSize > 0 && diskHit.dbMtimeSec === itemDbMtimeSec && diskHit.dbSize === itemDbSize;
+          itemDbMtimeSec > 0 && itemDbSize > 0 && diskHit.dbMtimeSec === itemDbMtimeSec && diskHit.dbSize === itemDbSize && (stepCount === 0 || hasReal);
         const hitByLegacyZeroStep =
           stepCount === 0 &&
           lastModifiedSec > 0 &&
           diskHit.lastModifiedSec === lastModifiedSec &&
-          (diskHit.stepCount > 0 || hasRealUsageRecord(diskHit.record));
+          (diskHit.stepCount > 0 || hasReal);
         if (hitByStepAndMtime || hitByDbFingerprint || hitByLegacyZeroStep) {
           const cleanHitRec = sanitizeUsageRecord(id, diskHit.record);
           records.push({
@@ -503,26 +506,18 @@ export async function fetchUsageRollupBatch(tel, rawItems, opts = {}) {
           continue;
         }
       }
-      const wsMeta = workspaces.map((uri) => ({ workspaceFolderAbsoluteUri: uri }));
-      const summaryStub = {
-        stepCount,
-        lastModifiedTime: lastModifiedSec > 0 ? { seconds: lastModifiedSec } : undefined,
-        createdTime: createdSec > 0 ? { seconds: createdSec } : undefined,
-        ...(effParentId ? { parentConversationId: effParentId, parentId: effParentId } : {}),
-        ...(effRootId ? { rootConversationId: effRootId, rootId: effRootId } : {}),
-        ...(wsMeta.length ? { workspaces: wsMeta } : {}),
-        trajectoryMetadata: {
-          ...(effSubagent ? { nestingDepth: 1 } : {}),
-          ...(effParentId ? { parentConversationId: effParentId } : {}),
-          ...(effRootId ? { rootConversationId: effRootId } : {}),
-          ...(wsMeta.length ? { workspaces: wsMeta } : {}),
-        },
-      };
+      const { wsMeta, summaryStub } = buildRollupSummaryStub({
+        stepCount, lastModifiedSec, createdSec, effParentId, effRootId, effSubagent, workspaces,
+      });
+      const txCtx = { tel, id, stepCount, lastModifiedSec, isForkConv, effSubagent, effParentId, workspace, diskMeta, scopeKey, allowDiskCache, writeMeta, putUsageDiskCache };
       try {
+        if (client?.server?.mode === 'renderer-proxy') {
+          const r = await resolveLocalTranscriptRollupRecord(txCtx, true);
+          if (r) { if (needsWsHeal) healedAnyWs = true; records.push(r); continue; }
+        }
         if (isHeavyTrajectory(tel, id, { dbSize: itemDbSize })) {
           records.push(await resolveHeavyTrajectoryRollupRecord({
-            id, client, usageCore, diskHit, sanitizeUsageRecord, summaryStub,
-            stepCount, isForkConv, effSubagent, effParentId, workspace, diskMeta,
+            ...txCtx, client, usageCore, diskHit, sanitizeUsageRecord, summaryStub,
           }));
           continue;
         }
@@ -759,6 +754,8 @@ export async function fetchUsageRollupBatch(tel, rawItems, opts = {}) {
           });
         }
       } catch (err) {
+        const r = await resolveLocalTranscriptRollupRecord(txCtx).catch(() => null);
+        if (r) { if (needsWsHeal) healedAnyWs = true; records.push(r); continue; }
         records.push({ id, mode: 'error', error: sanitizeSecretText(err?.message || 'fetch failed') });
       }
     }

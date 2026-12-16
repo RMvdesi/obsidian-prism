@@ -1,11 +1,13 @@
 // Obsidian Prism 遥测账本汇总纯辅助模块（本地会话探测、子代理登记、摘要时间/工作区与父引用解析）
 import path from 'node:path';
+import { createReadStream } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { homedir } from 'node:os';
+import { createInterface } from 'node:readline';
 import fsSafe from '../utils/fs-safe.cjs';
 import { isEphemeralFork } from '../../vendor/pulse-dashboard/sidecars/panel/ephemeral-fork.mjs';
 import { GUID_RE, USAGE_CACHE_MAX_SCOPES } from './constants.mjs';
-import { normalizeUsageScopeKey } from './telemetry-scope.mjs';
+import { normalizeUsageScopeKey, hasRealUsageRecord } from './telemetry-scope.mjs';
 
 const { resolveTrustedWindowsGeminiRootJunction } = fsSafe;
 
@@ -175,6 +177,33 @@ export function applyRecordMeta(rec, ws, pid, diskMeta) {
   if (diskMeta?.dbSize > 0) rec.dbSize = diskMeta.dbSize;
 }
 
+export function buildRollupSummaryStub({
+  stepCount,
+  lastModifiedSec,
+  createdSec,
+  effParentId,
+  effRootId,
+  effSubagent,
+  workspaces,
+}) {
+  const wsMeta = workspaces.map((uri) => ({ workspaceFolderAbsoluteUri: uri }));
+  const summaryStub = {
+    stepCount,
+    lastModifiedTime: lastModifiedSec > 0 ? { seconds: lastModifiedSec } : undefined,
+    createdTime: createdSec > 0 ? { seconds: createdSec } : undefined,
+    ...(effParentId ? { parentConversationId: effParentId, parentId: effParentId } : {}),
+    ...(effRootId ? { rootConversationId: effRootId, rootId: effRootId } : {}),
+    ...(wsMeta.length ? { workspaces: wsMeta } : {}),
+    trajectoryMetadata: {
+      ...(effSubagent ? { nestingDepth: 1 } : {}),
+      ...(effParentId ? { parentConversationId: effParentId } : {}),
+      ...(effRootId ? { rootConversationId: effRootId } : {}),
+      ...(wsMeta.length ? { workspaces: wsMeta } : {}),
+    },
+  };
+  return { wsMeta, summaryStub };
+}
+
 export async function resolveHeavyTrajectoryRollupRecord({
   id,
   client,
@@ -188,6 +217,13 @@ export async function resolveHeavyTrajectoryRollupRecord({
   effParentId,
   workspace,
   diskMeta,
+  tel = null,
+  scopeKey = 'local',
+  lastModifiedSec = 0,
+  allowDiskCache = false,
+  writeMeta = null,
+  putUsageDiskCache = null,
+  homeDir = undefined,
 }) {
   const peek = typeof client?.call === 'function'
     ? await client.call('PeekContextState', { cascadeId: id }).catch(() => null)
@@ -204,7 +240,12 @@ export async function resolveHeavyTrajectoryRollupRecord({
     Number(metaPack?.numTotalSteps || 0) || 0
   );
   const diskSteps = Number(diskHit?.stepCount ?? diskHit?.record?.stepCount ?? 0) || 0;
-  if (fetchedGms.length === 0 && diskHit?.record?.days && diskSteps === heavySteps) {
+  if (
+    fetchedGms.length === 0 &&
+    diskHit?.record?.days &&
+    diskSteps === heavySteps &&
+    (diskSteps === 0 || hasRealUsageRecord(diskHit.record))
+  ) {
     const cleanHeavyRec = sanitizeUsageRecord(id, diskHit.record);
     applyRecordMeta(cleanHeavyRec, workspace, effParentId, diskMeta);
     return {
@@ -217,6 +258,39 @@ export async function resolveHeavyTrajectoryRollupRecord({
       record: cleanHeavyRec,
     };
   }
+  if (fetchedGms.length === 0 && scopeKey === 'local' && !isForkConv) {
+    const txRec = await analyzeLocalTranscriptForUsage(id, {
+      stepCount: heavySteps,
+      lastModifiedSec,
+      subagent: effSubagent,
+      workspace,
+      parentId: effParentId,
+      homeDir: homeDir || tel?._localConversationHomeDir || undefined,
+    }).catch(() => null);
+    if (txRec && hasRealUsageRecord(txRec)) {
+      applyRecordMeta(txRec, workspace, effParentId, diskMeta);
+      if (allowDiskCache && typeof putUsageDiskCache === 'function' && tel) {
+        putUsageDiskCache(
+          tel,
+          id,
+          Math.max(heavySteps, txRec.stepCount),
+          Math.max(lastModifiedSec, txRec.lastModifiedSec),
+          txRec,
+          scopeKey,
+          writeMeta
+        );
+      }
+      return {
+        id,
+        mode: 'full',
+        heavyCircuitOpen: true,
+        subagent: effSubagent,
+        ...(effParentId ? { parentId: effParentId } : {}),
+        ...(txRec.workspace ? { workspace: txRec.workspace } : {}),
+        record: txRec,
+      };
+    }
+  }
   const heavyRec = usageCore.analyzeTrajectoryForUsage(
     {
       numTotalSteps: heavySteps,
@@ -227,6 +301,17 @@ export async function resolveHeavyTrajectoryRollupRecord({
     id
   );
   applyRecordMeta(heavyRec, workspace, effParentId, diskMeta);
+  if (allowDiskCache && typeof putUsageDiskCache === 'function' && tel && hasRealUsageRecord(heavyRec)) {
+    putUsageDiskCache(
+      tel,
+      id,
+      Math.max(heavySteps, heavyRec.stepCount || 0),
+      Math.max(lastModifiedSec, heavyRec.lastModifiedSec || 0),
+      heavyRec,
+      scopeKey,
+      writeMeta
+    );
+  }
   return {
     id,
     mode: 'full',
@@ -268,5 +353,200 @@ export async function fetchFullGeneratorMetadata(client, id) {
     numTotalSteps: totalSteps,
     numTotalGeneratorMetadata: totalGm !== null ? totalGm : allItems.length,
     trajectory: { cascadeId: id, steps: [], generatorMetadata: allItems },
+  };
+}
+
+const pad2 = (v) => (v < 10 ? `0${v}` : String(v));
+const toFinNum = (v) => {
+  const n = typeof v === 'number' || typeof v === 'bigint' || typeof v === 'string' ? Number(v) : 0;
+  return Number.isFinite(n) ? n : 0;
+};
+
+export async function resolveLocalTranscriptPath(id, homeDir = homedir()) {
+  const cid = String(id || '').trim().toLowerCase();
+  if (!homeDir || typeof homeDir !== 'string' || !GUID_RE.test(cid)) return null;
+  const geminiRoot = path.join(homeDir, '.gemini');
+  const rawBase = path.join(geminiRoot, 'antigravity');
+  const base = resolveTrustedWindowsGeminiRootJunction(rawBase, { homeDir }) || rawBase;
+  const brainDir = path.join(base, 'brain');
+  const convDir = path.join(brainDir, cid);
+  const sysDir = path.join(convDir, '.system_generated');
+  const logsDir = path.join(sysDir, 'logs');
+  if (
+    !(await lstatSafe(geminiRoot, true)) ||
+    !(await lstatSafe(base, true)) ||
+    !(await lstatSafe(brainDir, true)) ||
+    !(await lstatSafe(convDir, true)) ||
+    !(await lstatSafe(sysDir, true)) ||
+    !(await lstatSafe(logsDir, true))
+  ) {
+    return null;
+  }
+  const filePath = path.join(logsDir, 'transcript.jsonl');
+  try {
+    const st = await lstat(filePath);
+    if (st.isSymbolicLink() || !st.isFile()) return null;
+    return {
+      path: filePath,
+      size: Number(st.size || 0),
+      mtimeMs: Number(st.mtimeMs || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function analyzeLocalTranscriptForUsage(id, opts = {}) {
+  const {
+    stepCount = 0,
+    lastModifiedSec = 0,
+    subagent = false,
+    workspace = '',
+    parentId = '',
+    homeDir = homedir(),
+    transcriptInfo = null,
+  } = opts || {};
+  const info = transcriptInfo || (await resolveLocalTranscriptPath(id, homeDir));
+  if (!info || !info.path) return null;
+
+  const days = {};
+  let calls = 0;
+  let maxStepIdx = -1;
+  let maxTsSec = 0;
+  const fallbackTsMs = lastModifiedSec > 0 ? lastModifiedSec * 1000 : info.mtimeMs;
+
+  const stream = createReadStream(info.path, { encoding: 'utf8' });
+  const rl = createInterface({ input: stream, crlfDelay: Infinity });
+  try {
+    for await (const line of rl) {
+      if (!line || line[0] !== '{') continue;
+      if (!line.includes('input_tokens') && !line.includes('output_tokens')) continue;
+      let o;
+      try {
+        o = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!o || typeof o !== 'object') continue;
+      const i0 = toFinNum(o.input_tokens);
+      const cr = toFinNum(o.cache_read_tokens);
+      const cw = toFinNum(o.cache_write_tokens);
+      const o0 = toFinNum(o.output_tokens);
+      const tot = i0 + cr + cw + o0;
+      if (tot <= 0 && !i0 && !o0) continue;
+
+      if (Number.isSafeInteger(o.step_index) && o.step_index >= 0 && o.step_index > maxStepIdx) {
+        maxStepIdx = o.step_index;
+      }
+
+      const parsedTs = o.created_at ? Date.parse(o.created_at) : 0;
+      const tsMs = Number.isFinite(parsedTs) && parsedTs > 0 ? parsedTs : fallbackTsMs;
+      if (!tsMs || !Number.isFinite(tsMs) || tsMs <= 0) continue;
+
+      const d = new Date(tsMs);
+      const dk = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+      const model = o.model ? String(o.model).trim() || 'unknown' : 'unknown';
+
+      const day = (days[dk] ||= {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        total: 0,
+        calls: 0,
+        hours: new Array(24).fill(0),
+        models: {},
+      });
+      const mod = (day.models[model] ||= {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        total: 0,
+        calls: 0,
+      });
+
+      for (const bucket of [day, mod]) {
+        bucket.calls += 1;
+        bucket.input += i0;
+        bucket.output += o0;
+        bucket.cacheRead += cr;
+        bucket.cacheWrite += cw;
+        bucket.total += tot;
+      }
+      day.hours[d.getHours()] = (day.hours[d.getHours()] || 0) + 1;
+      calls += 1;
+      const tsSecVal = Math.floor(tsMs / 1000);
+      if (tsSecVal > maxTsSec) maxTsSec = tsSecVal;
+    }
+  } finally {
+    rl.close();
+    stream.destroy();
+  }
+
+  if (calls === 0) return null;
+  return {
+    cascadeId: String(id),
+    stepCount: Math.max(Number(stepCount || 0), maxStepIdx + 1),
+    lastModifiedSec: Math.max(Number(lastModifiedSec || 0), maxTsSec, Math.floor((info.mtimeMs || 0) / 1000)),
+    gmCount: calls,
+    subagent: Boolean(subagent),
+    workspace: String(workspace || ''),
+    parentId: String(parentId || ''),
+    calls,
+    days,
+  };
+}
+
+export async function resolveLocalTranscriptRollupRecord(ctx, onlyIfLarge = false) {
+  const {
+    tel,
+    id,
+    stepCount = 0,
+    lastModifiedSec = 0,
+    isForkConv = false,
+    effSubagent = false,
+    effParentId = '',
+    workspace = '',
+    diskMeta = null,
+    scopeKey = 'local',
+    allowDiskCache = false,
+    writeMeta = null,
+    putUsageDiskCache = null,
+  } = ctx || {};
+  if (scopeKey !== 'local' || isForkConv) return null;
+  const homeDir = tel?._localConversationHomeDir || undefined;
+  const tInfo = await resolveLocalTranscriptPath(id, homeDir);
+  if (!tInfo) return null;
+  if (onlyIfLarge && tInfo.size < 4 * 1024 * 1024 && stepCount < 1000) return null;
+  const rec = await analyzeLocalTranscriptForUsage(id, {
+    stepCount,
+    lastModifiedSec,
+    subagent: effSubagent,
+    workspace,
+    parentId: effParentId,
+    homeDir,
+    transcriptInfo: tInfo,
+  });
+  if (!rec || !hasRealUsageRecord(rec)) return null;
+  applyRecordMeta(rec, workspace, effParentId, diskMeta);
+  if (allowDiskCache && typeof putUsageDiskCache === 'function' && tel) {
+    putUsageDiskCache(
+      tel,
+      id,
+      Math.max(stepCount, rec.stepCount),
+      Math.max(lastModifiedSec, rec.lastModifiedSec),
+      rec,
+      scopeKey,
+      writeMeta
+    );
+  }
+  return {
+    id,
+    mode: 'full',
+    subagent: effSubagent,
+    ...(effParentId ? { parentId: effParentId } : {}),
+    ...(rec.workspace ? { workspace: rec.workspace } : {}),
+    record: rec,
   };
 }
