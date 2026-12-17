@@ -1093,6 +1093,35 @@ test('12. Bug B: right-clicking .ag-cf-inline-single / .ag-cf-step-thumb / full-
   assert.equal(openedSpecs[0].src, '/static/artifacts/c/chart.png');
 });
 
+test('Delayed paste cancels after edits, selection changes or detachment, including image reads', async () => {
+  const zones = loadZones();
+  for (const mode of ['moved', 'edited', 'detached', 'image', 'textarea', 'unchanged']) {
+    const { doc } = makeDoc(), ed = makeNode(mode === 'textarea' ? 'textarea' : 'div', {}, 'FIRST SECOND');
+    const range = { startContainer: ed, endContainer: ed, startOffset: 0, endOffset: 5 };
+    doc.getSelection = () => ({ rangeCount: 1, getRangeAt: () => range });
+    if (mode === 'textarea') { ed.value = ed.textContent; ed.selectionStart = 0; ed.selectionEnd = 5; }
+    const pending = Promise.withResolvers();
+    const clipboard = mode === 'image' ? {
+      read: async () => [{ types: ['image/png'], getType: () => pending.promise }],
+    } : { readText: () => pending.promise };
+    let writes = 0;
+    const write = () => { writes++; return true; };
+    const spec = zones.buildMenuSpec({ zone: 'composer', editor: ed, target: ed, savedRange: { ...range } }, {
+      doc, win: { navigator: { clipboard } },
+      draftDom: { insertOrReplaceEditorPlainText: write, attachImageFileToEditor: write },
+    });
+    const paste = spec.quickActions.find(q => q.id === 'pastePlain').run();
+    await Promise.resolve();
+    if (mode === 'edited') ed.textContent = 'FIRST EDITED';
+    if (mode === 'detached') ed.isConnected = false;
+    if (mode === 'moved' || mode === 'image') range.startOffset = 2;
+    if (mode === 'textarea') ed.selectionEnd = 7;
+    pending.resolve(mode === 'image' ? new Blob(['image']) : 'PASTE');
+    assert.equal(await paste, mode === 'unchanged', mode);
+    assert.equal(writes, mode === 'unchanged' ? 1 : 0, mode);
+  }
+});
+
 test('13. #463 regression: composer paste/clear work independently without Ch25 draftDom (Lexical text, image clipboard, empty toast)', async () => {
   const zones = loadZones();
   const { doc } = makeDoc();
