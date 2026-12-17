@@ -53,16 +53,20 @@ const canonicalQuotaPoolKey = (g) => {
   return m([g.id, g.groupId, g.name, g.label, g.displayName, g.windows?.['5h']?.id, g.windows?.weekly?.id].filter(Boolean).join(' ')) || (g.description ? m(g.description) : '') || String(g.id || '').trim();
 };
 const canonicalPoolName = (key, fallback) => (key === 'claude' ? 'Claude / GPT' : key === 'gemini' ? 'Gemini' : fallback);
-const pickQuotaWindow = (sgWin, lgWin) => {
+const pickQuotaWindow = (sgWin, lgWin, rollingFallback) => {
   if (!isUsableWin(lgWin)) return sgWin || lgWin;
   if (!isUsableWin(sgWin)) return lgWin;
   const lgReset = parseResetMs(lgWin), sgReset = parseResetMs(sgWin);
+  if (rollingFallback && !sgWin.expired && lgReset > sgReset && sgWin.remaining !== null && lgWin.remaining >= sgWin.remaining) return sgWin;
   if (Number.isFinite(lgReset) && Number.isFinite(sgReset) && lgReset !== sgReset) return lgReset > sgReset ? lgWin : sgWin;
   return lgWin.remaining !== null && (sgWin.remaining === null || lgWin.remaining <= sgWin.remaining) ? lgWin : sgWin;
 };
-const mergeQuotaPair = (base, incoming) => {
+const mergeQuotaPair = (base, incoming, fromStatus = false) => {
   const windows = { ...(base.windows || {}) };
-  for (const k of ['5h', 'weekly']) { const p = pickQuotaWindow(base.windows?.[k], incoming.windows?.[k]); if (p) windows[k] = p; }
+  for (const k of ['5h', 'weekly']) {
+    const p = pickQuotaWindow(base.windows?.[k], incoming.windows?.[k], fromStatus && k === '5h');
+    if (p) windows[k] = p;
+  }
   return { ...base, name: canonicalPoolName(base.id, base.name || incoming.name), description: base.description || incoming.description || '', windows };
 };
 const normalizeQuotaList = (groups) => {
@@ -423,7 +427,7 @@ export class MetricsStore {
           const lg = sg?.id ? liveById.get(sg.id) : null;
           if (!lg) return sg;
           liveById.delete(sg.id);
-          return mergeQuotaPair(sg, lg);
+          return mergeQuotaPair(sg, lg, true);
         });
         for (const lg of liveById.values()) fbQuota.push(lg);
       }
