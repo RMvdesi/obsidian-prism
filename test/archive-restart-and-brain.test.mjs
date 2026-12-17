@@ -48,7 +48,7 @@ import { PrismDaemon } from '../sidecars/daemon/main.mjs';
 import { handleDockActions } from '../src/daemon/prism-dock-actions.mjs';
 
 const require = createRequire(import.meta.url);
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
+const ROOT = path.resolve(import.meta.dirname, '..');
 const makeGuid = (n) => `10900000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 function mkTmp(prefix) {

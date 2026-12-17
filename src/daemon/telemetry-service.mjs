@@ -78,16 +78,18 @@ export async function fetchBackendTrajectorySummaries(tel, client, usageCore, fo
   try {
     const listBody = client?.server?.mode === 'renderer-proxy' ? { maxEntries: 4096 } : {};
     const raw = await client.call('GetAllCascadeTrajectories', listBody);
-    const mapOrList = raw?.trajectorySummaries || {};
+    const mapOrList = raw?.trajectorySummaries;
+    if (!mapOrList || typeof mapOrList !== 'object') throw new Error('missing summaries');
     const entries = Array.isArray(mapOrList)
       ? mapOrList.map((sum) => [sum?.cascadeId || sum?.id || '', sum])
       : Object.entries(mapOrList);
+    let incomplete = entries.length >= (listBody.maxEntries ?? Infinity) || !!raw.truncated;
     const list = [];
     const byId = new Map();
     const forkParentCandidates = [];
     for (const [rawId, sum] of entries) {
       const id = String(rawId || sum?.cascadeId || sum?.id || '').trim();
-      if (!GUID_RE.test(id) || !sum || typeof sum !== 'object') continue;
+      if (!GUID_RE.test(id) || !sum || typeof sum !== 'object') { incomplete = true; continue; }
       const meta = sum.trajectoryMetadata && typeof sum.trajectoryMetadata === 'object' ? sum.trajectoryMetadata : {};
       const isFork = isEphemeralFork(sum);
       const rawParentId = isFork
@@ -228,6 +230,7 @@ export async function fetchBackendTrajectorySummaries(tel, client, usageCore, fo
         try {
           const diskCache = getUsageDiskCacheScope(tel, scopeKey, false);
           const localRes = await tel.discoverLocalAppConversations();
+          if (localRes?.errors || !Array.isArray(localRes?.conversations)) incomplete = true;
           const coldCandidates = [];
           for (const localEntry of localRes?.conversations || []) {
             const lid = String(localEntry?.id || '').toLowerCase();
@@ -329,7 +332,7 @@ export async function fetchBackendTrajectorySummaries(tel, client, usageCore, fo
             list.push(localItem);
             byId.set(lid, localItem);
           }
-        } catch {}
+        } catch { incomplete = true; }
       }
       if (subMap && subMap.size > 0) {
         for (const item of list) {
@@ -343,7 +346,7 @@ export async function fetchBackendTrajectorySummaries(tel, client, usageCore, fo
       list.sort((a, b) => (b.lastModifiedSec || 0) - (a.lastModifiedSec || 0));
     }
 
-    const pack = { list, byId, scopeKey };
+    const pack = { list, byId, scopeKey, incomplete };
     if (!(tel._backendSummariesCache instanceof Map)) {
       tel._backendSummariesCache = new Map();
     }
@@ -356,7 +359,7 @@ export async function fetchBackendTrajectorySummaries(tel, client, usageCore, fo
     tel._backendSummariesAt = now;
     return pack;
   } catch {
-    return { list: [], byId: new Map(), scopeKey };
+    return { list: [], byId: new Map(), scopeKey, failed: true };
   }
 }
 
@@ -396,6 +399,7 @@ export async function fetchUsageRollupBatch(tel, rawItems, opts = {}) {
     const diskCache = allowDiskCache ? getUsageDiskCacheScope(tel, scopeKey, false) : new Map();
 
     if (action === 'list-summaries') {
+      if (backendPack.failed) return { ok: false, scopeKey, records: [], summaries: [] };
       const cachedRecords = [];
       const presentIds = new Set();
       for (const s of backendPack.list) {
@@ -409,13 +413,13 @@ export async function fetchUsageRollupBatch(tel, rawItems, opts = {}) {
         }
       }
       for (const [key, hit] of diskCache.entries()) {
-        if (presentIds.has(key)) continue;
+        if (backendPack.incomplete || presentIds.has(key)) continue;
         if (hit?.record?.days && hasRealUsageRecord(hit.record)) {
           const cleanArchived = sanitizeUsageRecord(hit.record.cascadeId || key, hit.record);
           cachedRecords.push({ id: cleanArchived.cascadeId || key, mode: 'full', archived: true, record: cleanArchived });
         }
       }
-      return { ok: true, scopeKey, records: cachedRecords, summaries: backendPack.list };
+      return { ok: true, scopeKey, records: cachedRecords, summaries: backendPack.list, incomplete: backendPack.incomplete };
     }
 
     const list = Array.isArray(rawItems) ? rawItems.slice(0, 16) : [];
