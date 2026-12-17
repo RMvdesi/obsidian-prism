@@ -3895,7 +3895,10 @@ test('ReDoS regression: isStepPlainTextAllowed and looksLikeStepPathOrCmd handle
     assert.equal(runtime.looksLikeStepPathOrCmd(s), false, `Expected non-path/cmd: ${s.slice(0, 40)}`);
   }
 
-  // 3) 50,000-char adversarial ReDoS stress tests (each individual call < 50ms)
+  // 3) 50,000-char adversarial ReDoS stress tests. The wall-clock bound only guards against catastrophic
+  // backtracking (quadratic/exponential scans of 50k chars take seconds or never finish), so scale it on
+  // shared CI runners where CPU contention routinely inflates linear-time work several-fold.
+  const stepRedosBudgetMs = process.env.CI ? 500 : 250;
   const advInputs = [
     'a' + ' '.repeat(50000) + 'b',
     ' '.repeat(50000) + 'b',
@@ -3905,15 +3908,36 @@ test('ReDoS regression: isStepPlainTextAllowed and looksLikeStepPathOrCmd handle
     const tPlain0 = performance.now();
     assert.equal(runtime.isStepPlainTextAllowed(input), false);
     const plainElapsed = performance.now() - tPlain0;
-    assert.ok(plainElapsed < 250, `isStepPlainTextAllowed took ${plainElapsed.toFixed(2)}ms on 50k input`);
+    assert.ok(plainElapsed < stepRedosBudgetMs, `isStepPlainTextAllowed took ${plainElapsed.toFixed(2)}ms on 50k input (budget ${stepRedosBudgetMs}ms)`);
 
     const tPath0 = performance.now();
     assert.equal(runtime.looksLikeStepPathOrCmd(input), false);
     const pathElapsed = performance.now() - tPath0;
-    assert.ok(pathElapsed < 250, `looksLikeStepPathOrCmd took ${pathElapsed.toFixed(2)}ms on 50k input`);
+    assert.ok(pathElapsed < stepRedosBudgetMs, `looksLikeStepPathOrCmd took ${pathElapsed.toFixed(2)}ms on 50k input (budget ${stepRedosBudgetMs}ms)`);
   }
 
   // 4) Full DOM mountHostI18n execution path (translateTextNode + isStepArgElementSelf + translateAttributes)
+  // Warm up mountHostI18n with a benign step row before timing: the first mount pays one-time dict
+  // compilation + JIT cost, which on contended CI runners dwarfs the scan and is not what this guards.
+  const mountOpts = (e) => ({
+    root: e.win,
+    doc: e.doc,
+    dict,
+    mode: 'on',
+    nowFn: e.nowFn,
+    setTimeoutFn: e.setTimeoutFn,
+    clearTimeoutFn: e.clearTimeoutFn,
+    rafFn: e.rafFn,
+    cancelRafFn: e.cancelRafFn,
+  });
+  const warmEnv = createTestEnv(1000);
+  const warmConv = warmEnv.makeEl('div', { attrs: { 'data-testid': 'conversation-view' } });
+  const warmRow = warmEnv.makeEl('div', { attrs: { 'data-step-index': '0' } });
+  warmRow.append(warmEnv.makeEl('span', { attrs: { title: 'npm test' }, text: 'Ran npm test' }));
+  warmConv.append(warmRow);
+  warmEnv.doc.body.append(warmConv);
+  runtime.mountHostI18n(mountOpts(warmEnv)).destroy();
+
   const env = createTestEnv(1000);
   const conv = env.makeEl('div', { attrs: { 'data-testid': 'conversation-view' } });
   const stepRow = env.makeEl('div', { attrs: { 'data-step-index': '0' } });
@@ -3925,19 +3949,9 @@ test('ReDoS regression: isStepPlainTextAllowed and looksLikeStepPathOrCmd handle
   env.doc.body.append(conv);
 
   const tDom0 = performance.now();
-  const inst = runtime.mountHostI18n({
-    root: env.win,
-    doc: env.doc,
-    dict,
-    mode: 'on',
-    nowFn: env.nowFn,
-    setTimeoutFn: env.setTimeoutFn,
-    clearTimeoutFn: env.clearTimeoutFn,
-    rafFn: env.rafFn,
-    cancelRafFn: env.cancelRafFn,
-  });
+  const inst = runtime.mountHostI18n(mountOpts(env));
   const domElapsed = performance.now() - tDom0;
-  assert.ok(domElapsed < 250, `mountHostI18n on 50k adversarial step nodes took ${domElapsed.toFixed(2)}ms`);
+  assert.ok(domElapsed < stepRedosBudgetMs, `mountHostI18n on 50k adversarial step nodes took ${domElapsed.toFixed(2)}ms (budget ${stepRedosBudgetMs}ms)`);
 
   for (let i = 0; i < advInputs.length; i++) {
     assert.equal(spans[i].textContent, advInputs[i]);

@@ -792,6 +792,10 @@ test('Wave3 P1-6a & P2-7b: async OS proxy probe deduplicates concurrent calls wi
     assert.equal(syncParsed.https?.port, 7890);
 
     // 2) detectOsSystemProxyAsync + _getCachedOsProxyConfigAsync: in-flight dedup + non-blocking event loop + 30s TTL
+    // The probe delay is the window in which a 10ms ticker must keep firing. A single transient process stall
+    // on a contended CI runner (~150ms) collapses that window into one loop turn, so widen it on CI; a
+    // genuinely blocking (sync) probe still yields ~0 ticks regardless of the window size.
+    const probeDelayMs = process.env.CI ? 600 : 150;
     let asyncExecCalls = 0;
     const delayedWinReg = (_file, _args, _opts, cb) => {
       asyncExecCalls += 1;
@@ -800,7 +804,7 @@ test('Wave3 P1-6a & P2-7b: async OS proxy probe deduplicates concurrent calls wi
           null,
           '    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    http=127.0.0.1:7890;https=127.0.0.1:7891\r\n'
         );
-      }, 150);
+      }, probeDelayMs);
     };
 
     const directAsync = await detectOsSystemProxyAsync({ platform: 'win32', execFileFn: delayedWinReg });

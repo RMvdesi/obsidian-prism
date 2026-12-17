@@ -306,6 +306,7 @@ test('builders-mascot-bond compiles valid VM scripts, supports idempotent reuse,
   // File hygiene checks for core and builder
   for (const [rel, maxLines, maxBytes] of [
     ['src/runtime/mascot-bond-core.js', 400, 20480],
+    ['src/runtime/mascot-codex-theme.js', 800, 40960],
     ['src/channels/builders-mascot-bond.cjs', 250, 15360],
   ]) {
     const buf = fs.readFileSync(path.join(ROOT, rel));
@@ -354,8 +355,10 @@ test('builders-mascot-bond compiles valid VM scripts, supports idempotent reuse,
   assert.equal(res1.status, 'mounted');
   assert.ok(fullEnv.sandbox.__agPrismMascotBond);
   assert.ok(fullEnv.sandbox.__agPrismMascotBondI18n);
+  assert.ok(fullEnv.sandbox.__agPrismMascotCodexTheme);
   assert.ok(fullEnv.sandbox.__agPrismMascotCodexUi);
   assert.equal(fullEnv.sandbox.__agPrismMascotBond.__prismCodeHash, res1.codeHash);
+  assert.equal(fullEnv.sandbox.__agPrismMascotCodexTheme.__prismCodeHash, res1.codeHash);
   assert.equal(fullEnv.sandbox.__agPrismMascotCodexUi.__prismCodeHash, res1.codeHash);
 
   const res2 = vm.runInNewContext(fullExpr, fullEnv.sandbox);
@@ -375,6 +378,7 @@ test('builders-mascot-bond compiles valid VM scripts, supports idempotent reuse,
   assert.equal(fullEnv.doc.querySelectorAll('[data-ag-mascot-codex-modal="1"]').length, 0);
   assert.equal(fullEnv.sandbox.__agPrismMascotBond, undefined);
   assert.equal(fullEnv.sandbox.__agPrismMascotBondI18n, undefined);
+  assert.equal(fullEnv.sandbox.__agPrismMascotCodexTheme, undefined);
   assert.equal(fullEnv.sandbox.__agPrismMascotCodexUi, undefined);
 
   // Deferred DOMContentLoaded mount must stay cancelled after MASCOT_BOND_REMOVE_EXPRESSION
@@ -434,12 +438,16 @@ test('P1-B4 & w155 P2: MASCOT_BOND_REMOVE_EXPRESSION disposes before delete, and
     },
   };
   env.sandbox.__agPrismMascotBondI18n = { version: 1 };
+  env.sandbox.__agPrismMascotCodexTheme = { version: 1 };
   env.sandbox.__agPrismMascotBondPending = 'pending-tok';
 
-  const res = vm.runInNewContext(bondBuilder.MASCOT_BOND_REMOVE_EXPRESSION, env.sandbox);
+  const teardowns = require('../src/channels/channel-teardowns.cjs');
+  assert.ok(teardowns.MASCOT_BOND_REMOVE_EXPRESSION.includes('__agPrismMascotCodexTheme'));
+  const res = vm.runInNewContext(teardowns.MASCOT_BOND_REMOVE_EXPRESSION, env.sandbox);
   assert.deepEqual({ ...res }, { ok: true, status: 'off' });
   assert.deepEqual(events, ['codex:true', 'bond:true']);
   assert.equal(env.sandbox.__agPrismMascotCodexUi, undefined);
+  assert.equal(env.sandbox.__agPrismMascotCodexTheme, undefined);
   assert.equal(env.sandbox.__agPrismMascotBond, undefined);
   assert.equal(env.sandbox.__agPrismMascotBondI18n, undefined);
   assert.equal(env.sandbox.__agPrismMascotBondPending, undefined);

@@ -488,3 +488,32 @@
   position: fixed; left: 50%; bottom: 20px; transform: translate3d(-50%, 0, 0); z-index: 10050;
   display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
 }
+
+/* Swiss v3 Mascot Codex single-surface specimen card & wide modal shell */
+.prism-codex-card, .dock-group .prism-codex-card, .prism-codex-card[data-prism-control] { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 9px; padding: 0; border: 0; border-radius: 0; background: transparent; min-width: 0; }
+.prism-codex-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.prism-codex-stat { display: flex; align-items: center; gap: 6px; flex: 1 1 150px; min-width: 0; }
+.prism-codex-btn { flex-shrink: 0; }
+.prism-codex-pct { flex-shrink: 0; padding: 1px 6px; border-radius: 4px; background: var(--sw-trk, var(--recessed)); border: 1px solid var(--sw-trk-bd, var(--hairline)); font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--ink-secondary); }
+.prism-codex-track { width: 100%; height: 4px; border-radius: 999px; background: var(--sw-trk, var(--recessed)); box-shadow: inset 0 0 0 1px var(--sw-trk-bd, var(--hairline)); overflow: hidden; }
+.prism-codex-track-fill { height: 100%; border-radius: 999px; background: var(--swiss-cursor, var(--ink-primary)); transition: width 180ms ease; }
+.prism-codex-sep { width: 100%; height: 1px; background: var(--sw-sep, var(--hairline)); }
+.prism-codex-pets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; min-width: 0; }
+@container dock-main (max-width: 260px) { .prism-codex-pets { grid-template-columns: minmax(0, 1fr); } }
+.prism-codex-pet-btn { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 7px 8px; border-radius: 7px; background: var(--sw-surf-in, var(--mod-card-bg)); border: 1px solid var(--sw-sep, var(--hairline)); text-align: left; transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease; }
+.prism-codex-pet-btn:hover { background: var(--swiss-qpill-hover, var(--group-hover)); border-color: var(--swiss-baseline, var(--hairline-strong)); }
+.prism-codex-pet-btn:focus-visible { outline: none; border-color: var(--swiss-cursor, var(--hairline-strong)); box-shadow: inset 0 0 0 1px var(--swiss-cursor, var(--hairline-strong)); }
+.prism-codex-pet-btn:active { transform: scale(0.98); }
+.prism-codex-pet-top { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; }
+.prism-codex-pet-cv { width: 22px; height: 16px; flex-shrink: 0; display: block; image-rendering: pixelated; }
+.prism-codex-pet-name { flex: 1 1 auto; min-width: 0; font-size: 11.5px; font-weight: 600; line-height: 1.3; color: var(--ink-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prism-codex-live-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: var(--swiss-signal-off, var(--ink-muted)); opacity: 0.45; transition: background-color 160ms ease, opacity 160ms ease; }
+.prism-codex-live-dot.is-on { background: var(--ag-prism-status-success, #34d399); opacity: 1; }
+:host([data-theme="light"]) .prism-codex-live-dot.is-on { background: var(--ag-prism-status-success, #15803d); }
+.prism-codex-pet-lv { flex-shrink: 0; font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink-secondary); }
+.prism-codex-pet-bar { display: block; width: 100%; height: 3px; border-radius: 999px; background: var(--sw-trk, var(--recessed)); overflow: hidden; }
+.prism-codex-pet-fill { display: block; height: 100%; border-radius: 999px; transition: width 180ms ease; }
+.dock-modal-card[data-ag-codex-shell="1"] { width: min(660px, calc(100vw - 32px)); max-width: min(660px, calc(100vw - 32px)); max-height: min(84vh, 720px); display: flex; flex-direction: column; overflow: hidden; position: relative; }
+.dock-modal-card[data-ag-codex-shell="1"] > .dock-modal-title { padding-right: 32px; flex-shrink: 0; }
+.dock-modal-card[data-ag-codex-shell="1"] > .dock-modal-actions { flex-shrink: 0; }
+:host([data-motion="off"]) :is(.prism-codex-track-fill, .prism-codex-pet-fill, .prism-codex-pet-btn, .prism-codex-live-dot) { transition: none !important; }

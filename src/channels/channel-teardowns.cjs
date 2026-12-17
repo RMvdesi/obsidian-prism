@@ -14,7 +14,10 @@ const PROMPT_ENHANCER_REMOVE_EXPRESSION = RAW_PROMPT_ENHANCER_REMOVE_EXPRESSION.
   "document.querySelectorAll?.('[data-testid^=\"prism-prompt-enhancer-\"],[data-ag-prism-pe-owned=\"1\"]')?.forEach?.((n) => n.remove?.());",
   "document.querySelectorAll?.('[data-ag-prism-pe-owned=\"1\"],[data-testid^=\"prism-prompt-enhancer-\"]')?.forEach?.((n) => { if (n?.getAttribute?.('data-ag-prism-pe-owned') === '1' || String(n?.getAttribute?.('data-testid') || '').startsWith('prism-prompt-enhancer-')) n.remove?.(); });"
 );
-const { MASCOT_BOND_REMOVE_EXPRESSION } = require('./builders-mascot-bond.cjs');
+const { MASCOT_BOND_REMOVE_EXPRESSION: RAW_MASCOT_BOND_REMOVE_EXPRESSION } = require('./builders-mascot-bond.cjs');
+const MASCOT_BOND_REMOVE_EXPRESSION = RAW_MASCOT_BOND_REMOVE_EXPRESSION.includes('__agPrismMascotCodexTheme')
+  ? RAW_MASCOT_BOND_REMOVE_EXPRESSION
+  : RAW_MASCOT_BOND_REMOVE_EXPRESSION.replace("'__agPrismMascotCodexUi'", "'__agPrismMascotCodexTheme', '__agPrismMascotCodexUi'");
 const {
   buildExternalPulseShadowCleanupSnippet,
   buildHiddenExternalRestoreSnippet,

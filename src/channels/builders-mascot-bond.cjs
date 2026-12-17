@@ -20,18 +20,25 @@ const CORE_FILES = Object.freeze(['src/runtime/mascot-bond-core.js']);
 const FULL_FILES = Object.freeze([
   'src/runtime/mascot-bond-core.js',
   'src/runtime/mascot-bond-i18n.js',
+  'src/runtime/mascot-codex-theme.js',
   'src/runtime/mascot-codex-ui.js',
 ]);
 
 const MASCOT_BOND_REMOVE_EXPRESSION = `(() => {
   try { (window.__agPrismMascotCodexUi || globalThis.__agPrismMascotCodexUi)?.dispose?.(); } catch {}
   try { (window.__agPrismMascotBond || globalThis.__agPrismMascotBond)?.dispose?.(); } catch {}
-  for (const k of ['__agPrismMascotBondPending', '__agPrismMascotBond', '__agPrismMascotBondI18n', '__agPrismMascotCodexUi']) {
+  for (const k of ['__agPrismMascotBondPending', '__agPrismMascotBond', '__agPrismMascotBondI18n', '__agPrismMascotCodexTheme', '__agPrismMascotCodexUi']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }
   try { document.getElementById?.('ag-prism-mascot-codex-css')?.remove?.(); } catch {}
-  try { document.querySelectorAll?.('[data-ag-mascot-codex-modal="1"], [data-ag-mascot-codex-panel="1"]')?.forEach?.((n) => n.remove?.()); } catch {}
+  try {
+    const sr = document.querySelector?.('#ag-prism-dock-host, [data-testid="ag-prism-dock-host"]')?.shadowRoot;
+    sr?.querySelector?.('#ag-prism-mascot-codex-css')?.remove?.();
+    sr?.querySelectorAll?.('[data-ag-codex-quick-close="1"]')?.forEach?.((n) => n.remove?.());
+    sr?.querySelectorAll?.('[data-ag-codex-shell]')?.forEach?.((n) => n.removeAttribute?.('data-ag-codex-shell'));
+  } catch {}
+  try { document.querySelectorAll?.('[data-ag-mascot-codex-modal="1"], [data-ag-mascot-codex-panel="1"], [data-ag-codex-quick-close="1"]')?.forEach?.((n) => n.remove?.()); } catch {}
   return { ok: true, status: 'off' };
 })()`;
 
@@ -39,9 +46,9 @@ const FULL_WRAPPER_TPL = (() => {
   const raw = `(() => {try{${CHANNEL_MAIN_FRAME_HOST_GUARD}
 const D=document,W=window,G=globalThis,T=(f)=>{try{return f();}catch{}},th=__TH__,pk='__agPrismMascotBondPending';
 const tok=th+':'+Math.random();W[pk]=G[pk]=tok;
-const mnt=()=>{if((W[pk]||G[pk])!==tok)return{ok:false,status:'cancelled'};if(needDomMarkerOnReady&&!hasDomMarker()&&(isPlainHttpLocalhost||!/\\bantigravity\\b/i.test(String(D.title||''))))return{ok:false,status:'skipped-non-host'};const eb=W.__agPrismMascotBond||G.__agPrismMascotBond,eu=W.__agPrismMascotCodexUi||G.__agPrismMascotCodexUi;const lc=(W.__agPrism||W.__agClaudeStyle)?.getState?.()?.cfg;if((lc&&(lc.mascot==='off'||lc.mascot===false||lc.features?.mascot===false))||D.documentElement?.getAttribute?.('data-ag-prism')==='off'){T(()=>eu?.dispose?.());return{ok:true,status:'off',skippedByLiveCfg:true};}if(eb&&eb.__prismCodeHash===th&&eu&&eu.__prismCodeHash===th)return{ok:true,reused:true,codeHash:th};T(()=>eu?.dispose?.());
+const mnt=()=>{if((W[pk]||G[pk])!==tok)return{ok:false,status:'cancelled'};if(needDomMarkerOnReady&&!hasDomMarker()&&(isPlainHttpLocalhost||!/\\bantigravity\\b/i.test(String(D.title||''))))return{ok:false,status:'skipped-non-host'};const eb=W.__agPrismMascotBond||G.__agPrismMascotBond,eu=W.__agPrismMascotCodexUi||G.__agPrismMascotCodexUi,et=W.__agPrismMascotCodexTheme||G.__agPrismMascotCodexTheme;const lc=(W.__agPrism||W.__agClaudeStyle)?.getState?.()?.cfg;if((lc&&(lc.mascot==='off'||lc.mascot===false||lc.features?.mascot===false))||D.documentElement?.getAttribute?.('data-ag-prism')==='off'){T(()=>eu?.dispose?.());return{ok:true,status:'off',skippedByLiveCfg:true};}if(eb&&eb.__prismCodeHash===th&&eu&&eu.__prismCodeHash===th&&et&&et.__prismCodeHash===th)return{ok:true,reused:true,codeHash:th};T(()=>eu?.dispose?.());
 __RAW_BODY__;
-for(const k of['__agPrismMascotBond','__agPrismMascotBondI18n','__agPrismMascotCodexUi']){const m=W[k]||G[k];if(m&&typeof m==='object'){m.__prismCodeHash=th;T(()=>{W[k]=m;});T(()=>{G[k]=m;});}}
+for(const k of['__agPrismMascotBond','__agPrismMascotBondI18n','__agPrismMascotCodexTheme','__agPrismMascotCodexUi']){const m=W[k]||G[k];if(m&&typeof m==='object'){m.__prismCodeHash=th;T(()=>{W[k]=m;});T(()=>{G[k]=m;});}}
 return{ok:true,status:'mounted',codeHash:th};};
 if((needDomMarkerOnReady||!D.documentElement)&&typeof D.addEventListener==='function'){D.addEventListener('DOMContentLoaded',()=>T(mnt),{once:true});return{ok:true,status:'deferred',codeHash:th};}return mnt();}catch(err){return __ERR_BND__(err);}})()`;
   return minifySingleSource(raw, { allowMemberProps: false }).replace(
