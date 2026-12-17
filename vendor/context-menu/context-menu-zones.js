@@ -276,6 +276,24 @@
     return Boolean(ev.defaultPrevented || ed.getAttribute?.('data-lexical-editor') === 'true');
   }
 
+  // DOM Ranges are live. Snapshot their endpoints before awaiting clipboard permission or data.
+  function capturePasteTarget(ed, doc, win) {
+    const field = typeof ed?.value === 'string';
+    const position = () => {
+      if (field) return [ed.value, ed.selectionStart, ed.selectionEnd];
+      const sel = doc?.getSelection?.() || win?.getSelection?.();
+      const r = sel?.rangeCount ? sel.getRangeAt?.(0) : null;
+      return r ? [ed.textContent, r.startContainer, r.startOffset, r.endContainer, r.endOffset]
+        : [ed.textContent, sel?.anchorNode, sel?.anchorOffset, sel?.focusNode, sel?.focusOffset];
+    };
+    const before = position(), active = doc?.activeElement;
+    return () => {
+      if (ed.isConnected === false || (doc?.activeElement !== active && doc?.activeElement !== ed)) return false;
+      const after = position();
+      return before.every((value, i) => value === after[i]);
+    };
+  }
+
   function pastePlainIntoComposer(editor, text, env = {}, savedRange = null) {
     const doc = getDoc(editor, env);
     const win = getWin(doc, env);
@@ -452,6 +470,8 @@
     } else if (ctx.zone === 'composer') {
       const ed = ctx.editor;
       const pasteFromClip = async () => {
+        if (!ed || ed.isConnected === false) return false;
+        const unchanged = capturePasteTarget(ed, doc, win);
         const cb = win?.navigator?.clipboard;
         const dd = getDraftDom(win, env);
         let handled = false;
@@ -463,6 +483,7 @@
               if (imgTp && typeof item.getType === 'function') {
                 const blob = await item.getType(imgTp);
                 if (blob) {
+                  if (!unchanged()) return false;
                   const ext = (imgTp.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '') || 'png';
                   const FileCtor = win?.File || (typeof File === 'function' ? File : null);
                   const file = FileCtor ? new FileCtor([blob], 'paste.' + ext, { type: imgTp }) : blob;
@@ -476,13 +497,13 @@
               if (item?.types?.includes?.('text/plain') && typeof item.getType === 'function') {
                 const tb = await item.getType('text/plain');
                 const s = typeof tb?.text === 'function' ? await tb.text() : '';
-                if (s) return pastePlainIntoComposer(ed, s, env, ctx.savedRange);
+                if (s) return unchanged() && pastePlainIntoComposer(ed, s, env, ctx.savedRange);
               }
             }
           } catch {}
         }
         const s = await cb?.readText?.().catch(() => '');
-        if (s) return pastePlainIntoComposer(ed, s, env, ctx.savedRange);
+        if (s) return unchanged() && pastePlainIntoComposer(ed, s, env, ctx.savedRange);
         env?.onToast?.(t('diffEmptyClipboard'), 'warn');
         return false;
       };
