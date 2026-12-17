@@ -2221,7 +2221,8 @@
     const snapCoord = (v, direct) => (direct ? round(v * 100) / 100 : round(v));
 
     const applyActorTransform = (actor, now = nowMs()) => {
-      if (!actor.el) return;
+      const el = actor.el;
+      if (!el) return;
       let yPx = actor.y;
       if (actor.stackedOn) {
         const root = getTowerRoot(actor.id);
@@ -2233,31 +2234,27 @@
       } else if (yieldMode === 'peek' && !actor.dragging) {
         yPx += PEEK_Y;
       }
-      const direct = syncDirectMotionDomAttr(actor, actor.el);
+      const direct = syncDirectMotionDomAttr(actor, el), st = el.style;
+      const s0 = actor.lastDomX == null && !direct && st;
+      if (s0) s0.transition = 'none';
       const depth = actor.stackedOn ? getStackDepth(actor.id) : 0;
       const tx = snapCoord(actor.x, direct);
       const ty = snapCoord(yPx + (now < actor.nodUntil ? actor.nodY : 0), direct);
       const tz = yieldMode === 'peek' ? '8' : actor.dragging ? '38' : depth > 0 ? String(24 + depth * 2) : '24';
       if (actor.lastDomX !== tx || actor.lastDomY !== ty) {
-        actor.lastDomX = tx;
-        actor.lastDomY = ty;
-        actor.el.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+        actor.lastDomX = tx; actor.lastDomY = ty;
+        st.transform = `translate3d(${tx}px, ${ty}px, 0)`;
         perfStats.domTransformWrites += 1;
-      } else {
-        perfStats.domTransformSkips += 1;
-      }
+      } else perfStats.domTransformSkips += 1;
+      if (s0) { void el.offsetWidth; s0.transition = ''; }
       // 60fps GPU rot on inner canvas
       const nextRot = snapRot(inspectState ? 0 : effectiveRot(actor, now));
       if (actor.lastDomRot !== nextRot) {
-        actor.lastDomRot = nextRot;
-        actor.lastRender.lastRot = nextRot;
+        actor.lastDomRot = nextRot; actor.lastRender.lastRot = nextRot;
         if (actor.canvas?.style) actor.canvas.style.transform = nextRot ? `rotate(${nextRot}deg)` : '';
         perfStats.domTransformWrites += 1;
       }
-      if (actor.lastDomZ !== tz) {
-        actor.lastDomZ = tz;
-        actor.el.style.zIndex = tz;
-      }
+      if (actor.lastDomZ !== tz) { actor.lastDomZ = tz; st.zIndex = tz; }
     };
 
     // Idle micro-behaviors: blink, breath, twitch, snap, glance

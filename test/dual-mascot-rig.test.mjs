@@ -4515,3 +4515,80 @@ test('superseded mid-air flight never leaves a stale ballistic flag that blocks 
     stage.dispose();
   }
 });
+
+test('createActorDom suppresses initial CSS transition from x=0 and restores walk transition after first transform snap', () => {
+  const offsetReads = [];
+  const makeNode = (tag) => {
+    const attrs = new Map(), children = [];
+    const node = {
+      tagName: tag.toUpperCase(),
+      clientWidth: 800,
+      width: 96,
+      height: 84,
+      className: '',
+      dataset: {},
+      style: {},
+      children,
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      removeAttribute(k) { attrs.delete(k); },
+      appendChild(c) { children.push(c); return c; },
+      removeChild(c) { const i = children.indexOf(c); if (i >= 0) children.splice(i, 1); return c; },
+      addEventListener() {},
+      removeEventListener() {},
+      getBoundingClientRect() { return { left: 0, top: 0, width: 800, height: 84, right: 800, bottom: 84 }; },
+      getContext() {
+        return {
+          imageSmoothingEnabled: false, fillStyle: '',
+          setTransform() {}, clearRect() {}, fillRect() {},
+          save() {}, restore() {}, translate() {}, scale() {}, rotate() {},
+          beginPath() {}, rect() {}, clip() {},
+        };
+      },
+    };
+    Object.defineProperty(node, 'offsetWidth', {
+      get() {
+        offsetReads.push(node.style?.transition || '');
+        return 96;
+      },
+    });
+    return node;
+  };
+  const doc = {
+    documentElement: makeNode('html'),
+    body: makeNode('body'),
+    head: makeNode('head'),
+    createElement: makeNode,
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const host = makeNode('div');
+  host.ownerDocument = doc;
+  const stage = rig.mountDualMascotStage(host, {
+    mascot: 'crab',
+    camp: 'claude',
+    reducedMotion: false,
+    window: {
+      document: doc,
+      addEventListener() {},
+      removeEventListener() {},
+      setTimeout,
+      clearTimeout,
+      requestAnimationFrame: (fn) => setTimeout(fn, 16),
+      cancelAnimationFrame: clearTimeout,
+      performance: { now: () => Date.now() },
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    },
+  });
+  try {
+    const actors = host.children.filter((el) => el.className === 'ag-v2-mascot-actor');
+    assert.ok(actors.length >= 2, 'actors must mount');
+    assert.ok(offsetReads.includes('none'), 'initial mount must flush transform while transition is none');
+    for (const el of actors) {
+      assert.equal(el.style.transition, '', 'normal walk transition is restored after initial snap');
+      assert.ok(el.style.transform.startsWith('translate3d('), 'initial transform is snapped');
+    }
+  } finally {
+    stage.dispose();
+  }
+});
