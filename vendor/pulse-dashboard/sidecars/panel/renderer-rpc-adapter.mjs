@@ -973,23 +973,34 @@ const execWithLs = async (activeLs, retry = false) => {
       const sp = (pid && pid === lo) || (!pid && rid && rid === lo);
       return ((pid && pid !== lo) || (rid && rid !== lo) || Number(tm?.nestingDepth || 0) > 0 || (!sp && v.subagent === true) || v.isSubagent === true || tm?.isSubagent === true || v.subagentName || tm?.subagentName || v.swarmId || tm?.swarmId) ? 1 : 0;
     };
+    // Only complete enumeration can prove that a missing conversation was archived.
+    let truncated = false;
+    const hasMore = r => Boolean(r?.truncated || r?.hasMore || r?.nextPageToken);
+    const searchRows = r => {
+      if (!Array.isArray(r?.results)) { truncated = true; return []; }
+      truncated = hasMore(r) || r.results.length > maxEntries;
+      return r.results;
+    };
     const projectSummariesMap = (sums) => {
       const out = Object.create(null);
-      const keys = Object.keys(sums)
-        .filter((k) => guidRe.test(k) && sums[k] && typeof sums[k] === 'object')
+      const all = Object.keys(sums);
+      const keys = all.filter((k) => guidRe.test(k) && sums[k] && typeof sums[k] === 'object')
         .sort((a, b) => isSubSum(sums[a], a) - isSubSum(sums[b], b) || tsSec(sums[b].lastModifiedTime) - tsSec(sums[a].lastModifiedTime))
         .slice(0, maxEntries);
+      if (keys.length < all.length) truncated = true;
       for (const k of keys) out[k.toLowerCase()] = projectSummaryEntry(sums[k]);
       return out;
     };
     const withExtra = (payload) => ({
       ...payload,
+      ...(truncated ? { truncated: true } : {}),
       ...(scopeHint ? { scopeHint } : {}),
       ...(visibleMainIds.length ? { visibleMainIds } : {}),
       ...(discoveredSubagentIds.length ? { discoveredSubagentIds } : {}),
     });
     if (typeof activeLs.getAllCascadeTrajectories === 'function') {
       const r = await activeLs.getAllCascadeTrajectories({ excludeSubtrajectories: Boolean(params.excludeSubtrajectories || isRemoteWin) });
+      truncated = hasMore(r) || !r?.trajectorySummaries || typeof r.trajectorySummaries !== 'object';
       return { ok: true, data: withExtra({ trajectorySummaries: projectSummariesMap((r && r.trajectorySummaries) || {}) }) };
     }
     const reduxSums = findReduxSummaries();
@@ -1005,9 +1016,9 @@ const execWithLs = async (activeLs, retry = false) => {
       if (typeof activeLs.searchConversations === 'function') {
         try {
           const sr = await activeLs.searchConversations({ query: '' });
-          for (const it of Array.isArray(sr?.results) ? sr.results : []) {
+          for (const it of searchRows(sr)) {
             const rawCid = typeof it?.cascadeId === 'string' ? it.cascadeId.trim() : '';
-            if (!rawCid || !guidRe.test(rawCid)) continue;
+            if (!rawCid || !guidRe.test(rawCid)) { truncated = true; continue; }
             const cid = rawCid.toLowerCase(), sSec = tsSec(it.lastModifiedTime);
             const title = typeof it.title === 'string' && it.title.trim() ? it.title.trim() : undefined;
             const ws = typeof it.workspaceName === 'string' ? it.workspaceName.trim() : '';
@@ -1020,9 +1031,11 @@ const execWithLs = async (activeLs, retry = false) => {
               sortSecs[cid] = sSec;
             }
           }
-        } catch {}
+        } catch { truncated = true; }
       }
-      const topKeys = Object.keys(merged)
+      const mergedKeys = Object.keys(merged);
+      if (mergedKeys.length > maxEntries) truncated = true;
+      const topKeys = mergedKeys
         .sort((a, b) => isSubSum(merged[a], a) - isSubSum(merged[b], b) || (sortSecs[b] || 0) - (sortSecs[a] || 0))
         .slice(0, maxEntries);
       const out = Object.create(null);
@@ -1031,7 +1044,7 @@ const execWithLs = async (activeLs, retry = false) => {
     }
     if (typeof activeLs.searchConversations === 'function') {
       const r = await activeLs.searchConversations({ query: '' });
-      const rawList = Array.isArray(r && r.results) ? r.results.slice() : [];
+      const rawList = searchRows(r).slice();
       rawList.sort((a, b) => tsSec(b && b.lastModifiedTime) - tsSec(a && a.lastModifiedTime));
       const list = rawList.slice(0, maxEntries);
       return {

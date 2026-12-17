@@ -79,7 +79,7 @@ pt-BR|Total|Cobrável|Tokens cobráveis|Inclui leituras de cache|Exclui leituras
     let disposed = false;
     const isDestroyed = () => disposed || !!isHostDead?.(), usageRecords = new Map(), replacedGreetings = new Map(), stApi = getStoreApi(), expApi = getExpandApi(), chartApi = getModelsChartApi();
     const isColdRec = (id, r) => (stApi ? stApi.isColdId(id, r) : !!r?._cold);
-    let usageLoading = false, usageHasData = false, modelsExpanded = false, wasHero = false, localSaveBlocked = false, isExpanded = false, pendingHeroSync = false, lastBridgeOnline = false;
+    let usagePending = null, usageHasData = false, modelsExpanded = false, wasHero = false, localSaveBlocked = false, isExpanded = false, pendingHeroSync = false, lastBridgeOnline = false;
     let lastUsageFetchAt = 0, lastQuotaFetchAt = 0, lastQuotaFailAt = 0, lastQuotaTabTriggerAt = 0, lastManualRefreshAt = 0, lastOfflineWaitAt = 0, quotaEpoch = 0, quotaBindingSeq = 0, usageDataEpoch = 0, deferredUsageTimer = 0, heatTipRaf = 0;
     let liveQuotaSnap = null, quotaPending = null, cachedAggData = null, panelSeat = null, panelEl = null, panelBody = null, heatTipEl = null, shownHeatCell = null, pendingHeatCell = null, pendingHeatGrid = null;
     let bookPick = 0.07, activeTab = 'overview', activeRange = 'all', activeWorkspace = 'all', includeArchived = true, metricMode = 'all', detectedCurrentWorkspace = '', lastPanelRenderKey = '', cachedAggKey = '', lastReduxSig = '', curScope = 'local', focusedModelId = '', modelsFocusCtl = null, escBound = false;
@@ -257,7 +257,7 @@ pt-BR|Total|Cobrável|Tokens cobráveis|Inclui leituras de cache|Exclui leituras
     };
 
     const scheduleUsageRollupRefresh = (delayMs = 1800) => {
-      if (isDestroyed() || usageLoading || getHomeLayout() !== 'studio') return;
+      if (isDestroyed() || getHomeLayout() !== 'studio') return;
       if (!usageHasData && !canMountRealCanvas(getDoc()?.body)) { void refreshUsageRollup(false); return; }
       if (deferredUsageTimer) return;
       const onHome = () => !isDestroyed() && getDoc()?.querySelector('.agy-home') && getHomeLayout() === 'studio';
@@ -286,10 +286,17 @@ pt-BR|Total|Cobrável|Tokens cobráveis|Inclui leituras de cache|Exclui leituras
       return { sig, changed: newer || Boolean(lastReduxSig && sig !== lastReduxSig) };
     };
 
-    const refreshUsageRollup = async (force = false) => {
-      if (isDestroyed() || usageLoading || !usageCore) return;
+    const refreshUsageRollup = (force = false) => {
+      if (isDestroyed() || !usageCore) return Promise.resolve();
       const h = ensureHooks(), st = h?.store?.getState?.() || {}, reduxSums = st.trajectorySummaries?.summaries || {};
-      switchScope(detectScope(Object.entries(reduxSums), st));
+      const scope = detectScope(Object.entries(reduxSums), st);
+      if (usagePending?.scope === scope) return usagePending.promise;
+      const job = usagePending = { scope };
+      job.promise = runRollup(job, force, h, st, reduxSums).finally(() => { if (usagePending === job) usagePending = null; });
+      return job.promise;
+    };
+    const runRollup = async (job, force, h, st, reduxSums) => {
+      switchScope(job.scope);
       const liveSnapProm = refreshLiveTelemetrySnapshot(force);
       if (!h) { if (!usageHasData) { usageHasData = true; renderHomePanel(); } return; }
       const now = Date.now(), win = getWin(), usageBridge = win?.__agPrismUsageBridge;
@@ -299,27 +306,26 @@ pt-BR|Total|Cobrável|Tokens cobráveis|Inclui leituras de cache|Exclui leituras
 
       if (!usageHasData && canMountRealCanvas(getDoc()?.body) && usageBridge && !usageBridge.isOnline?.() && !inCooldown(lastOfflineWaitAt, 15000)) {
         const wTick = Math.max(5, toNum(waitTickMs) || 120);
-        usageLoading = true; renderHomePanel();
+        renderHomePanel();
         for (let w = 0; w < 10 && !isDestroyed() && !usageBridge.isOnline?.(); w++) await sleep(wTick);
-        usageLoading = false;
-        if (isDestroyed()) return;
+        if (isDestroyed() || usagePending !== job) return;
         if (usageBridge.isOnline?.()) !liveQuotaSnap && refreshLiveTelemetrySnapshot(true, { ignoreFailCooldown: true });
         else lastOfflineWaitAt = Date.now();
       }
 
       const sumsMap = new Map();
       for (const id in reduxSums) if (reduxSums[id]) sumsMap.set(id, reduxSums[id]);
-      let seededCache = false, bridgeScopeKey = '', bridgeRecs = null;
+      let seededCache = false, bridgeScopeKey = '', bridgeRecs = null, listed = false, canPrune = false;
       const bridgeOnline = !!usageBridge?.isOnline?.();
       if (bridgeOnline && isFn(usageBridge.listSummaries)) {
         try {
           const sr = await usageBridge.listSummaries(8000);
-          if (typeof sr?.scopeKey === 'string') bridgeScopeKey = normalizeScopeKey(sr.scopeKey);
-          bridgeRecs = Array.isArray(sr?.records) ? sr.records : null;
-          const bs = sr?.summaries, bList = Array.isArray(bs) ? bs : bs && typeof bs === 'object' ? Object.entries(bs).map(([k, v]) => ({ id: k, ...v })) : [];
+          const bs = sr?.ok === true && sr.summaries;
+          if (!bs || typeof bs !== 'object') throw new Error('summary unavailable');
+          const bList = Array.isArray(bs) ? bs : Object.entries(bs).map(([k, v]) => ({ id: k, ...v }));
           for (const it of bList) {
             const sid = String(it?.id || it?.cascadeId || '').trim();
-            if (!sid) continue;
+            if (!sid) throw new Error('invalid summary');
             if (!sumsMap.has(sid)) sumsMap.set(sid, it);
             else {
               const cur = { ...sumsMap.get(sid) }, im = extractMeta(it, sid), cm = extractMeta(cur, sid);
@@ -333,12 +339,19 @@ pt-BR|Total|Cobrável|Tokens cobráveis|Inclui leituras de cache|Exclui leituras
               sumsMap.set(sid, cur);
             }
           }
-        } catch {}
+          if (typeof sr.scopeKey === 'string') bridgeScopeKey = normalizeScopeKey(sr.scopeKey);
+          listed = true;
+          canPrune = !sr.incomplete;
+          if (Array.isArray(sr.records)) bridgeRecs = canPrune ? sr.records : sr.records.filter(r => !r?.archived);
+        } catch { /* Retain the last good snapshot while the bridge recovers. */ }
       } else if (!liveQuotaSnap) { try { await liveSnapProm; } catch {} }
+      if (isDestroyed() || usagePending !== job) return;
 
       const resolvedScope = detectScope([...sumsMap], st, bridgeScopeKey);
       if (switchScope(resolvedScope)) void refreshLiveTelemetrySnapshot(force);
-      if (cacheStore?.c(bridgeRecs)) seededCache = true;
+      if (listed) { lastUsageFetchAt = now; pendingHeroSync = false; }
+      else if (bridgeOnline) pendingHeroSync = true;
+      if (canPrune && cacheStore?.c(bridgeRecs)) seededCache = true;
       for (const hit of bridgeRecs || []) {
         if (!hit?.id || !hit.record?.days) continue;
         const cur = usageRecords.get(hit.id);
@@ -350,10 +363,9 @@ pt-BR|Total|Cobrável|Tokens cobráveis|Inclui leituras de cache|Exclui leituras
       }
 
       for (const c of (curScope === 'local' && liveQuotaSnap?.conversations) || []) if (c?.id && !sumsMap.has(c.id)) sumsMap.set(c.id, { stepCount: toNum(c.steps), subagent: !!c.subagent, parentId: c.parentConversationId, rootId: c.rootConversationId, workspace: c.workspace, modifiedAt: c.modifiedAt });
-      const entries = [...sumsMap], canPrune = bridgeOnline, rawTitle = String((getDoc() || win?.document)?.title || '').trim();
+      const entries = [...sumsMap], rawTitle = String((getDoc() || win?.document)?.title || '').trim();
       localSaveBlocked = curScope === 'local' && !!(usageBridge && !bridgeOnline) && (!rawTitle || /^antigravity$/i.test(rawTitle)) && ![scOpt, win?.__agPrismScopeKey, bridgeScopeKey].some(normalizeScopeKey) && !entries.some(([, s]) => wsUrisOf(s).some((u) => LOCAL_URI_RE.test(u)));
       detectedCurrentWorkspace = detectCurrentWorkspaceName(entries) || detectedCurrentWorkspace;
-      if (!entries.length) { usageHasData = true; lastBridgeOnline = bridgeOnline; lastReduxSig = reduxDelta.sig; if (seededCache || cacheStore?.h()) { mkD(); usageDataEpoch += 1; saveUsageCache(); } if (canPrune) { lastUsageFetchAt = now; pendingHeroSync = false; } renderHomePanel(); return; }
 
       const presentIds = new Set(), mergeMeta = (o, m) => ({ ...o, workspace: o.workspace || m.workspace || '', parentId: o.parentId || m.parentId || '' });
       let patchedMeta = seededCache || !!cacheStore?.h(), deletedAny = false;
@@ -372,7 +384,7 @@ pt-BR|Total|Cobrável|Tokens cobráveis|Inclui leituras de cache|Exclui leituras
           patchedMeta = true;
         }
       }
-      if (canPrune) {
+      if (canPrune && entries.length) {
         for (const oldId of [...usageRecords.keys()]) {
           if (presentIds.has(oldId)) continue;
           const oldRec = usageRecords.get(oldId);
@@ -386,7 +398,6 @@ pt-BR|Total|Cobrável|Tokens cobráveis|Inclui leituras de cache|Exclui leituras
       usageHasData = true;
       lastBridgeOnline = bridgeOnline;
       lastReduxSig = reduxDelta.sig;
-      if (canPrune) { lastUsageFetchAt = now; pendingHeroSync = false; }
       if (patchedMeta || deletedAny) saveUsageCache();
       renderHomePanel();
     };

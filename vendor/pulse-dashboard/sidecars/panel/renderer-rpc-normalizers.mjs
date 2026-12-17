@@ -270,6 +270,7 @@ export function normalizeRendererSummaries(raw) {
     }
   }
   const extraFields = {
+    ...(raw?.truncated ? { truncated: true } : {}),
     ...(visibleMainIds?.length ? { visibleMainIds } : {}),
     ...(discoveredSubagentIds.length ? { discoveredSubagentIds } : {}),
   };
@@ -302,7 +303,7 @@ export function normalizeRendererSummaries(raw) {
   }
   for (const item of Array.isArray(raw?.results) ? raw.results : []) {
     const id = strOr(item?.cascadeId).trim();
-    if (!GUID_RE.test(id)) continue;
+    if (!GUID_RE.test(id)) { extraFields.truncated = true; continue; }
     const modIso = protoTimestampToIso(item.lastModifiedTime), ws = strOr(item.workspaceName).trim();
     out[id.toLowerCase()] = {
       summary: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : 'Untitled Conversation',

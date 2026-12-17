@@ -363,7 +363,14 @@
     return pastePlainIntoComposer(ed, quote, env);
   }
 
-  async function writeClipboard(win, text) { try { await win?.navigator?.clipboard?.writeText?.(String(text || '')); return true; } catch { return false; } }
+  async function writeClipboard(win, text) {
+    try {
+      const cb = win?.navigator?.clipboard;
+      if (typeof cb?.writeText !== 'function') return false;
+      await cb.writeText(String(text || ''));
+      return true;
+    } catch { return false; }
+  }
   async function copyWithToast(win, text, env, okMsg, failMsg) {
     const val = String(text || '');
     if (!val) { env?.onToast?.(failMsg || 'Empty', 'warn'); return false; }
@@ -383,7 +390,7 @@
     const btwTrigger = env.triggerBtw || win?.__agPrismContextMenuBtw?.triggerBtw || (() => {});
     const artApi = win?.__agPrismArtifactPolish || G.__agPrismArtifactPolish || null;
     const actMod = win?.__agPrismContextMenuActions || G.__agPrismContextMenuActions || null;
-    const actDeps = { doc, win, env, t, copyWithToast, quoteToComposer, openTurnAllDiffs, draftDom: getDraftDom(win, env), strictFocus: getStrictFocus(win, env) };
+    const actDeps = { doc, win, env, t, copyWithToast, writeClipboard, quoteToComposer, openTurnAllDiffs, draftDom: getDraftDom(win, env), strictFocus: getStrictFocus(win, env) };
     const copyPayload = ctx.selectedText || ctx.codeText || ctx.uri || ctx.filePath || ctx.href || ctx.messageText || ctx.tabTitle || ctx.title || ctx.previewText || '';
     const qa = [];
     const items = [];
@@ -521,7 +528,7 @@
         }
       );
     } else if (ctx.zone === 'aux') {
-      actMod?.buildAuxZoneMenu?.(ctx, qa, items, { ...actDeps, share, portal, btwTrigger, artApi, copyPayload, writeClipboard, lang });
+      actMod?.buildAuxZoneMenu?.(ctx, qa, items, { ...actDeps, share, portal, btwTrigger, artApi, copyPayload, lang });
     }
 
     const quickActions = qa.slice(0, 4), qaSet = new Set(quickActions.map((q) => q.id)), maxItems = isFlatKind && !quickActions.length ? 8 : (ctx.kind === 'aux-image' ? 6 : 5);
