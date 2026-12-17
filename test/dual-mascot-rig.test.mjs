@@ -4515,3 +4515,70 @@ test('superseded mid-air flight never leaves a stale ballistic flag that blocks 
     stage.dispose();
   }
 });
+
+test('Resting mascots, patrol walk, and mini-crab corridor stay clear of right-corner habitat prop ([w-52, w-28]) while preserving manual drag', () => {
+  // 1) Default resting positions across single/dual/quad-minis on 720px & 320px stages never overlap habitat prop
+  for (const [w, mascot] of [[720, 'crab'], [720, 'dual'], [720, 'quad-minis'], [320, 'crab']]) {
+    const { doc } = createRigMockDom(w);
+    const hostEl = doc.createElement('div');
+    doc.body.appendChild(hostEl);
+    const stage = rig.mountDualMascotStage(hostEl, {
+      mascot,
+      camp: 'claude',
+      reducedMotion: false,
+    });
+    try {
+      const habLeft = w - 52;
+      const snap = stage.getLayoutSnapshot();
+      for (const a of snap.actors) {
+        assert.ok(a.worldCx + 22 <= w - 56, `${mascot}@${w} actor ${a.id} visual right (${a.worldCx + 22}) must clear habitat left (${habLeft})`);
+      }
+      for (const mc of snap.minis) {
+        assert.ok(mc.worldCx + 13 <= w - 56, `${mascot}@${w} mini ${mc.id} visual right (${mc.worldCx + 13}) must clear habitat left (${habLeft})`);
+      }
+    } finally {
+      stage.dispose();
+    }
+  }
+
+  // 2) Autonomous patrol walk & mini-crab corridor turn around before [w-52, w-28] even when pushed near right runway
+  const hWalk = createInteractiveStageHarness({ width: 420, mascot: 'quad-minis', camp: 'claude', reducedMotion: false });
+  try {
+    hWalk.stage.setState({ leftReserveWidth: 180 });
+    hWalk.stage.triggerDemo('walk');
+    for (let i = 0; i < 160; i++) {
+      hWalk.stage.stepTick(1);
+      const snap = hWalk.stage.getLayoutSnapshot();
+      for (const a of snap.actors) {
+        assert.ok(a.worldCx + 22 <= 420 - 56, `tick ${i}: patrolling actor ${a.id} visual right (${a.worldCx + 22}) overlapped habitat`);
+      }
+      for (const mc of snap.minis) {
+        assert.ok(mc.worldCx + 13 <= 420 - 56, `tick ${i}: corridor mini ${mc.id} visual right (${mc.worldCx + 13}) overlapped habitat`);
+      }
+    }
+  } finally {
+    hWalk.stage.dispose();
+  }
+
+  // 3) Manual drag can still reach full stage right (backlit prop zone), and subsequent patrol smoothly walks out leftward
+  const hDrag = createInteractiveStageHarness({ width: 360, mascot: 'r:c1', camp: 'claude', reducedMotion: false });
+  try {
+    const clawdEl = hDrag.findActorEl('clawd');
+    const c0 = hDrag.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    clawdEl.dispatch('pointerdown', { clientX: c0.worldCx, clientY: 100 });
+    clawdEl.dispatch('pointermove', { clientX: c0.worldCx + 200, clientY: 100 });
+    clawdEl.dispatch('pointerup', { clientX: c0.worldCx + 200, clientY: 100 });
+    const cDragged = hDrag.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    assert.equal(cDragged.worldCx + 22, 360 - 14, 'Manual drag must still reach full stage right edge (360-14)');
+
+    hDrag.stage.triggerDemo('walk');
+    hDrag.stage.stepTick(1);
+    const cWalk1 = hDrag.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    assert.ok(cWalk1.worldCx < cDragged.worldCx && cDragged.worldCx - cWalk1.worldCx <= 4, 'Patrol from prop zone must smoothly step left without teleporting');
+    for (let i = 0; i < 40; i++) hDrag.stage.stepTick(1);
+    const cWalkEnd = hDrag.stage.getLayoutSnapshot().actors.find((a) => a.id === 'clawd');
+    assert.ok(cWalkEnd.worldCx + 22 <= 360 - 56, `Patrol must exit habitat prop zone (${cWalkEnd.worldCx + 22} <= ${360 - 56})`);
+  } finally {
+    hDrag.stage.dispose();
+  }
+});

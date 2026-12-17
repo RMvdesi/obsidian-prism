@@ -1960,19 +1960,20 @@
       return cachedHostWidth || 720;
     };
 
-    const stageBoundsX = (w = readStageWidth()) => {
-      const r = max(14 + (popoverRightWidth > 0 ? min(w - 150, popoverRightWidth + 16) : 0), rightReserveWidth > 0 ? min(max(14, w - 96), rightReserveWidth) : 14);
+    const stageBoundsX = (w, clearHab = true) => {
+      w = w || readStageWidth();
+      const r = max(clearHab ? 56 : 14, popoverRightWidth > 0 ? 14 + min(w - 150, popoverRightWidth + 16) : 0, rightReserveWidth > 0 ? min(max(14, w - 96), rightReserveWidth) : 0);
       const minX = max(14, leftReserveWidth > 0 ? min(max(14, w - r - 82), leftReserveWidth) : 14);
       return { minX, maxX: max(minX + 82, w - r) };
     };
-    const entBounds = (mini, w = readStageWidth()) => {
-      const { minX, maxX } = stageBoundsX(w), hw = mini ? 13 : 22, off = mini ? 32 : 48, lo = minX + hw - off;
+    const entBounds = (mini, w, clearHab = true) => {
+      const { minX, maxX } = stageBoundsX(w, clearHab), hw = mini ? 13 : 22, off = mini ? 32 : 48, lo = minX + hw - off;
       return { lo, hi: max(lo, maxX - hw - off) };
     };
-    const clampActorX = (x) => { const b = entBounds(false); return clamp(x, b.lo, b.hi); };
+    const clampActorX = (x, clearHab = true) => { const b = entBounds(false, 0, clearHab); return clamp(x, b.lo, b.hi); };
     const entCx = (ent) => (isMiniEnt(ent) ? 12 + (isFin(ent.px) ? ent.px : ent.x) + 20 : ent.x + 48);
-    const setCx = (ent, cx) => {
-      const { minX, maxX } = stageBoundsX(), hw = entHalfW(ent), c = clamp(cx, minX + hw, maxX - hw);
+    const setCx = (ent, cx, clearHab = false) => {
+      const { minX, maxX } = stageBoundsX(0, clearHab), hw = entHalfW(ent), c = clamp(cx, minX + hw, maxX - hw);
       if (isMiniEnt(ent)) { ent.px = c - 32; ent.lastX = round(ent.px); } else ent.x = c - 48;
     };
 
@@ -2084,7 +2085,7 @@
       if (groundList.length >= 2) {
         resolveGroundSeparation(groundList, minX, maxX, 6);
         for (const item of groundList) {
-          if (!item.locked) setCx(item.ent, item.cx);
+          if (!item.locked) setCx(item.ent, item.cx, true);
         }
       }
       syncStack();
@@ -2120,12 +2121,11 @@
       const mains = activeMainActors();
       const n = mains.length;
       if (n === 0) return {};
-      const w = readStageWidth(), { maxX } = stageBoundsX(w), { lo: minAx } = entBounds(false, w);
-      const safeRight = popoverRightWidth > 0 ? max(185, w - popoverRightWidth - 18) : rightReserveWidth > 0 ? maxX + 2 : w - 12;
-      const leaderX = clampActorX(safeRight - 82);
+      const w = readStageWidth(), { lo: minAx, hi: maxAx } = entBounds(false, w);
+      const leaderX = clamp(popoverRightWidth > 0 ? max(185, w - popoverRightWidth - 18) - 82 : maxAx - 10, minAx, maxAx);
       if (n === 1) return { [mains[0].id]: leaderX };
       if (n === 2 && roster.c === 1 && roster.k === 1 && !roster.d && !roster.w) {
-        const partnerX = clampActorX(leaderX - 66);
+        const partnerX = clamp(leaderX - 66, minAx, maxAx);
         return camp === 'claude' ? { clawd: leaderX, cat: partnerX } : { cat: leaderX, clawd: partnerX };
       }
       const lead = leaderActor() || mains[0];
@@ -2133,7 +2133,7 @@
       const restOrder = mains.filter((a) => a !== lead);
       const pos = { [lead.id]: leaderX };
       restOrder.forEach((a, idx) => {
-        pos[a.id] = clampActorX(leaderX - step * (idx + 1));
+        pos[a.id] = clamp(leaderX - step * (idx + 1), minAx, maxAx);
       });
       return pos;
     };
@@ -2226,7 +2226,7 @@
       if (actor.stackedOn) {
         const root = getTowerRoot(actor.id);
         const worldCx = entCx(root || actor);
-        actor.x = clampActorX(worldCx - 48);
+        actor.x = clampActorX(worldCx - 48, false);
         yPx = footYOf(actor) + (yieldMode === 'leap' ? -leapOffsetY : yieldMode === 'peek' && !actor.dragging ? PEEK_Y : 0);
       } else if (yieldMode === 'leap' && !actor.dragging && actor.y === 0) {
         yPx -= leapOffsetY;
@@ -2576,8 +2576,8 @@
           a.walkStepTick = tickIdx; movedAny = true;
           const { lo, hi } = entBounds(false);
           const stepPx = now < a.passBoostUntil ? 1.4 * 1.55 : 1.4;
-          a.x = clamp(a.x + a.patrolDir * stepPx, lo, hi);
-          if (a.x <= lo + 2 || a.x >= hi - 2) a.patrolDir *= -1;
+          if (a.x > hi) { a.patrolDir = -1; a.x = max(lo, a.x - stepPx); }
+          else if ((a.x = clamp(a.x + a.patrolDir * stepPx, lo, hi)) <= lo + 2 || a.x >= hi - 2) a.patrolDir *= -1;
           if (hasStack) syncStack();
         }
 
@@ -3311,8 +3311,8 @@
       const mini = isMiniEnt(ent), flightId = (ent.flying += 1);
       // 仅由当前持有弹道的循环在被作废时清除 ballisticActive，防止残留标记让落地兜底永久跳过
       ent.flightOwner = flightId;
-      const hasReboundTarget = !mini && typeof bopts.reboundTargetX === 'number' && isFin(bopts.reboundTargetX);
-      const vLim = mini ? 14 : 18, maxVx = hasReboundTarget ? 64 : vLim;
+      const reboundX = !mini && typeof bopts.reboundTargetX === 'number' && isFin(bopts.reboundTargetX) ? bopts.reboundTargetX : null;
+      const vLim = mini ? 14 : 18, maxVx = reboundX !== null ? 64 : vLim;
       let vx = clamp(vx0, -maxVx, maxVx), vy = clamp(vy0, -vLim, vLim), bounces = 0, scattered = false;
       rstEnt(ent, { keepFly: true, keepVel: true, keepBallistic: true });
       ent.ballisticActive = true;
@@ -3322,7 +3322,7 @@
       const step = (now) => {
         if (disposed || flightId !== ent.flying || ent.dragging) { if (disposed || ent.dragging || ent.flightOwner === flightId) ent.ballisticActive = false; return; }
         if (isDocHidden() || isHostSleeping() || parked) {
-          if (hasReboundTarget) ent.x = clampActorX(bopts.reboundTargetX);
+          if (reboundX !== null) ent.x = clampActorX(reboundX, false);
           if (!mini) ent.reboundNoBump = false;
           rstEnt(ent, { keepFly: true }); ent.y = 0; enforceGroundSeparation();
           if (!mini) applyActorTransform(ent, now); else syncTower(ent, now);
@@ -3332,21 +3332,17 @@
         const k = max(0.5, min(2.5, (now - prev) / 16.6667)); prev = now;
         vy += (mini ? 0.46 : 0.44) * k;
         const drag = Math.pow(mini ? 0.985 : 0.988, k); vx *= drag; vy *= drag;
-        const { lo: mainMinX, hi: mainMaxX } = entBounds(false);
+        const { minX, maxX } = stageBoundsX(0, false), mainMinX = minX - 26, mainMaxX = max(mainMinX, maxX - 70);
+        const clampBounceX = (x, lo, hi) => { if (x < lo || x > hi) vx *= -0.45; return clamp(x, lo, hi); };
         if (mini) {
-          const { minX, maxX } = stageBoundsX(), hw = entHalfW(ent);
-          let cx = entCx(ent) + vx * k;
-          if (cx < minX + hw) { cx = minX + hw; vx = -0.45 * vx; }
-          else if (cx > maxX - hw) { cx = maxX - hw; vx = -0.45 * vx; }
-          setCx(ent, cx); ent.y = max(-180, (ent.y || 0) + vy * k);
+          setCx(ent, clampBounceX(entCx(ent) + vx * k, minX + 13, maxX - 13)); ent.y = max(-180, (ent.y || 0) + vy * k);
         } else {
           ent.x += vx * k; ent.y += vy * k;
-          if (hasReboundTarget) {
-            const targetX = clamp(bopts.reboundTargetX, mainMinX, mainMaxX);
+          if (reboundX !== null) {
+            const targetX = clamp(reboundX, mainMinX, mainMaxX);
             if ((vx >= 0 && ent.x > targetX) || (vx < 0 && ent.x < targetX)) { ent.x = targetX; vx = 0; }
           }
-          if (ent.x < mainMinX) { ent.x = mainMinX; vx = -0.45 * vx; }
-          else if (ent.x > mainMaxX) { ent.x = mainMaxX; vx = -0.45 * vx; }
+          ent.x = clampBounceX(ent.x, mainMinX, mainMaxX);
           if (ent.y < -180) { ent.y = -180; vy = -0.45 * vy; }
         }
         ent.vx = vx; ent.vy = vy;
@@ -3356,7 +3352,7 @@
             if (other === ent) continue;
             if (!other.reboundNoBump && !other.dragging && !other.stackedOn && !ent.stackedOn && abs(ent.x - other.x) < 42 && abs(ent.y - other.y) < 22 && ((ent.x < other.x && vx > 0.35) || (ent.x >= other.x && vx < -0.35)) && canTriggerPair('ballistic', now, 650)) {
               const sign = ent.x < other.x ? -1 : 1, incomingVx = vx;
-              ent.x = clampActorX(other.x + sign * 42);
+              ent.x = clampActorX(other.x + sign * 42, false);
               vx = -incomingVx * 0.46; if (abs(vx) < 1.6) vx = sign * 1.8;
               ent.sym = 'sweat'; ent.symUntil = now + 750;
               startClip(other, 'wow', 800, { sym: 'bang', face: sign < 0 ? 'left' : 'right' });
@@ -3375,7 +3371,7 @@
             if (!mini) playSeq(ent, [['flat', 1, 2, 0]]);
           } else {
             const impact = abs(vy);
-            if (hasReboundTarget) ent.x = clamp(bopts.reboundTargetX, mainMinX, mainMaxX);
+            if (reboundX !== null) ent.x = clamp(reboundX, mainMinX, mainMaxX);
             if (!mini) ent.reboundNoBump = false;
             rstEnt(ent, { keepFly: true });
             if (!mini) {
@@ -3403,7 +3399,7 @@
       if (!mini && Math.hypot(vx0, vy0) > 2.2) dismountRidersSideHop(ent.id);
       if (reducedMotion) {
         rstEnt(ent, { keepPose: !mini && ent.overridePose !== 'dangle' });
-        if (!mini && typeof bopts.reboundTargetX === 'number' && isFin(bopts.reboundTargetX)) ent.x = clampActorX(bopts.reboundTargetX);
+        if (!mini && typeof bopts.reboundTargetX === 'number' && isFin(bopts.reboundTargetX)) ent.x = clampActorX(bopts.reboundTargetX, false);
         if (bopts.noSnap || !trySnapOntoTower(ent, nowMs())) {
           ent.y = 0; enforceGroundSeparation();
           if (!mini) applyActorTransform(ent); else syncTower(ent);
@@ -3514,7 +3510,7 @@
             const er = ent.el?.getBoundingClientRect?.(), hr = hostEl?.getBoundingClientRect?.();
             if (er && hr && isFin(er.left) && isFin(hr.left) && ((isFin(er.width) && er.width > 0) || (isFin(er.right) && er.right > er.left))) {
               if (mini) setCx(ent, er.left - hr.left + 20);
-              else ent.x = clampActorX(er.left - hr.left);
+              else ent.x = clampActorX(er.left - hr.left, false);
             }
           } catch {}
           for (const cid of mini ? [ent.id] : getTowerMembers(ent.id)) {
@@ -3526,7 +3522,7 @@
           if (!mini) syncTower(ent);
         }
         if (!mini) ent.reboundNoBump = false;
-        const b = entBounds(mini);
+        const b = entBounds(mini, 0, false);
         cachedA = b.lo; cachedB = b.hi; startX = mini ? entCx(ent) - 32 : ent.x;
         downX = evt.clientX; downY = evt.clientY;
         startY = ent.stackedOn ? footYOf(ent) : ent.y || 0;
