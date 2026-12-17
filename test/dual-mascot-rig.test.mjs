@@ -4402,3 +4402,19 @@ test('window blur during mid-air flight keeps transition active until grounded a
     stage.dispose();
   }
 });
+
+test('Clawd guitar pose decodes guitar0/guitar1 strumming frames and note symbol cleanly', () => {
+  assert.ok(rig.PROPS.guitar0, 'PROPS.guitar0 must exist');
+  assert.ok(rig.PROPS.guitar1, 'PROPS.guitar1 must exist');
+
+  const seen = new Set();
+  for (let t = 0; t < 4; t++) {
+    for (const l of rig.buildClipLayers('clawd', 'guitar', t)) {
+      if (l.rows === rig.PROPS.guitar0.rows) seen.add('guitar0');
+      if (l.rows === rig.PROPS.guitar1.rows) seen.add('guitar1');
+    }
+  }
+  assert.equal(seen.has('guitar0') && seen.has('guitar1'), true, 'guitar pose must cycle between guitar0 and guitar1');
+  const f0 = rig.buildClipLayers('clawd', 'guitar', 0);
+  assert.ok(f0.some((l) => l.rows === rig.SYMS.note.rows), 'guitar pose includes floating music note symbol');
+});
