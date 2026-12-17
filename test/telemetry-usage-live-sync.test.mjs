@@ -27,6 +27,59 @@ const homeStudioPanel = require(path.join(ROOT, 'home-studio-panel.js'));
 
 const mkGuid = (n) => `aaaa1111-2222-4333-8444-${String(n).padStart(12, '0')}`;
 
+test('Unreadable usage cache preserves disk and pending records across sync and async flushes', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-cache-load-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const read = fs.readFileSync;
+  let locked = true;
+  t.mock.method(fs, 'readFileSync', (file, ...args) => {
+    if (locked && typeof file === 'string' && path.dirname(file) === dir) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    return read(file, ...args);
+  });
+  for (const flush of [flushUsageDiskCacheAsync, flushUsageDiskCache]) {
+    const file = path.join(dir, flush.name + '.json'), tel = { _usageCacheFile: file };
+    t.after(() => clearTimeout(tel._usageCacheTimer));
+    const entry = { stepCount: 3, lastModifiedSec: 100, record: { days: { '2026-12-01': { total: 5 } } } };
+    const original = JSON.stringify({ version: 2, scopes: { local: { [mkGuid(1)]: entry, [mkGuid(2)]: entry } } });
+    fs.writeFileSync(file, original);
+    locked = true;
+    assert.equal(getUsageDiskCacheScope(tel).size, 0);
+    putUsageDiskCache(tel, mkGuid(2), 4, 200, { days: {} });
+    putUsageDiskCache(tel, mkGuid(3), 4, 200, entry.record);
+    await flush(tel);
+    assert.equal(read(file, 'utf8'), original);
+    assert.equal(tel._usageCacheDirty, true);
+    if (flush === flushUsageDiskCacheAsync) assert.ok(tel._usageCacheTimer);
+    locked = false;
+    await flush(tel);
+    const saved = JSON.parse(read(file, 'utf8')).scopes.local;
+    assert.deepEqual(Object.keys(saved).sort(), [1, 2, 3].map(mkGuid));
+    assert.equal(saved[mkGuid(2)].record.days['2026-12-01'].total, 5);
+    assert.equal(tel._usageCacheDirty, false);
+  }
+});
+
+test('Malformed or unsupported usage cache stays untouched and read retries stop', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-cache-invalid-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'usage.json');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const raw of ['{', '{"version":3,"scopes":{}}', '{"version":2,"scopes":[]}']) {
+    fs.writeFileSync(file, raw);
+    const tel = { _usageCacheFile: file };
+    putUsageDiskCache(tel, mkGuid(4), 1, 50, { days: {} });
+    await flushUsageDiskCacheAsync(tel);
+    for (const delay of [3000, 6000, 12000]) {
+      assert.ok(tel._usageCacheTimer);
+      t.mock.timers.tick(delay);
+    }
+    assert.equal(tel._usageCacheTimer, null);
+    assert.equal(tel._usageCacheDirty, true);
+    flushUsageDiskCache(tel);
+    assert.equal(fs.readFileSync(file, 'utf8'), raw);
+  }
+});
+
 function makeRawTrajectory(id, callsSpec, { workspace = 'obsidian-prism', parentConversationId = '' } = {}) {
   const steps = [];
   const generatorMetadata = [];
