@@ -4515,3 +4515,70 @@ test('superseded mid-air flight never leaves a stale ballistic flag that blocks 
     stage.dispose();
   }
 });
+
+test('hover back-and-forth rubbing triggers pet pose and bond hook across all 4 mascot species without false pass-over triggers', () => {
+  const { mockWin, stage, findActorEl } = createBoundaryDragHarness({ reducedMotion: false });
+  stage.setState({ mascot: 'quad' });
+  const prevGlobalBond = globalThis.__agPrismMascotBond;
+  delete globalThis.__agPrismMascotBond;
+  const rbCalls = [];
+  mockWin.__agPrismMascotBond = {
+    mountRigBond() {
+      return {
+        rb(key, arg) { rbCalls.push({ key, arg }); },
+        ri() {},
+        state() { return { mounted: true }; },
+        flush() { return true; },
+        dispose() {},
+      };
+    },
+  };
+  try {
+    const clawdEl = findActorEl('clawd');
+    assert.ok(clawdEl, 'Expected clawd actor element');
+
+    // 1) Single-direction pass-over must NOT trigger pet
+    for (const x of [400, 415, 430, 445, 460]) {
+      clawdEl.dispatch('pointermove', { buttons: 0, clientX: x, clientY: 60 });
+    }
+    assert.equal(rbCalls.length, 0, 'One-way cursor pass must not falsely trigger pet');
+
+    // 2) Pointerleave resets partial rub state (one reversal before leaving must not carry over)
+    clawdEl.dispatch('pointermove', { buttons: 0, clientX: 430, clientY: 60 });
+    clawdEl.dispatch('pointerleave', { clientX: 390, clientY: 60 });
+    clawdEl.dispatch('pointermove', { buttons: 0, clientX: 410, clientY: 60 });
+    clawdEl.dispatch('pointermove', { buttons: 0, clientX: 430, clientY: 60 });
+    assert.equal(rbCalls.length, 0, 'pointerleave must clear partial rub reversals');
+
+    // 3) Held mouse button (buttons: 1) without pointerdown on actor must NOT trigger hover rub
+    for (const x of [410, 435, 410, 435]) {
+      clawdEl.dispatch('pointermove', { buttons: 1, clientX: x, clientY: 60 });
+    }
+    assert.equal(rbCalls.length, 0, 'Pressed pointermove over actor must not trigger hover rub');
+
+    // 4) Back-and-forth cursor rub triggers pet pose, heart sym, and bond hook on all 4 species
+    for (const id of ['clawd', 'cat', 'dragon', 'whale']) {
+      const el = findActorEl(id);
+      assert.ok(el, `Expected actor element for ${id}`);
+      const beforeCount = rbCalls.filter((c) => c.key === 'pet' && c.arg === id).length;
+      for (const x of [500, 524, 502, 528]) {
+        el.dispatch('pointermove', { buttons: 0, clientX: x, clientY: 60 });
+      }
+      const afterCount = rbCalls.filter((c) => c.key === 'pet' && c.arg === id).length;
+      assert.equal(afterCount, beforeCount + 1, `Back-and-forth hover rub must trigger pet bond hook for ${id}`);
+      const actorSnap = stage.getLayoutSnapshot().actors.find((a) => a.id === id);
+      assert.equal(actorSnap.pose, 'pet', `Expected ${id} pose to become 'pet'`);
+      assert.equal(actorSnap.sym, 'heart', `Expected ${id} symbol to become 'heart'`);
+
+      // Immediate follow-up rub within 1200ms cooldown must not double-fire
+      for (const x of [500, 524, 502, 528]) {
+        el.dispatch('pointermove', { buttons: 0, clientX: x, clientY: 60 });
+      }
+      assert.equal(rbCalls.filter((c) => c.key === 'pet' && c.arg === id).length, afterCount, `Cooldown must throttle repeated pet triggers for ${id}`);
+    }
+  } finally {
+    stage.dispose();
+    if (prevGlobalBond === undefined) delete globalThis.__agPrismMascotBond;
+    else globalThis.__agPrismMascotBond = prevGlobalBond;
+  }
+});

@@ -2885,28 +2885,17 @@
 
     // 减少动态开启：中止抛掷/巡逻/序列与星屑，回到静态待机
     function freezeMotion() {
-      chromaSparks.length = 0;
-      releaseFxCanvas();
+      chromaSparks.length = 0; releaseFxCanvas();
       for (const a of activeMainActors()) {
-        const keepPose = a.overridePose && a.overridePose !== 'walk' && a.overridePose !== 'dangle';
-        rstEnt(a, { keepPose });
-        a.passBoostUntil = 0;
+        const keepPose = a.overridePose && !['walk', 'dangle', 'carry'].includes(a.overridePose);
+        rstEnt(a, { keepPose }); a.passBoostUntil = 0;
         if (!a.stackedOn) a.y = 0;
       }
       miniCrabs.forEach((mc) => {
         rstEnt(mc, { keepAct: Boolean(mc.act && mc.act.type === 'wave') });
-        mc.bumpUntilTick = -1;
-        mc.passHopUntilTick = -1;
-        mc.cooldownTick = -1;
-        if (!mc.stackedOn) {
-          mc.y = 0;
-          mc.px = mc.x;
-          mc.lastX = mc.x;
-        }
+        mc.bumpUntilTick = mc.passHopUntilTick = mc.cooldownTick = -1;
+        if (!mc.stackedOn) { mc.y = 0; mc.px = mc.x; mc.lastX = mc.x; }
       });
-      for (const a of activeMainActors()) {
-        if (a.overridePose === 'carry') a.overrideUntil = 0;
-      }
       resetHomePositions(false);
     }
 
@@ -2931,6 +2920,9 @@
       }
     };
 
+    const clearDoze = (now = nowMs()) => {
+      if (dozing && !isHostSleeping() && !isDocHidden()) { dozing = false; dAt = 0; lastActivityAt = now; }
+    };
     const isActorSleepingPose = (a, now = nowMs()) => {
       if (!a || isMiniEnt(a)) return false;
       if (dozing) return true;
@@ -2941,7 +2933,7 @@
       if (!actor) return;
       const now = nowMs(), woke = Boolean(actor._wokeOnDown || isActorSleepingPose(actor, now));
       actor._wokeOnDown = false;
-      if (dozing && !isHostSleeping() && !isDocHidden()) { dozing = false; dAt = 0; lastActivityAt = now; }
+      clearDoze(now);
       if (woke) actor.awakeUntil = now + 20000;
       markActivity();
       if (fromPointer && woke) {
@@ -2977,14 +2969,8 @@
       const inTower = getTowerMembers(actor.id).length >= 2;
 
       if (actor.pokeCount === 1) {
-        const firstPose =
-          actor.kind === 'cat' && random() < 0.45
-            ? 'groom'
-            : actor.kind === 'dragon' && random() < 0.55
-              ? 'dragonFlame'
-              : actor.kind === 'whale' && random() < 0.55
-                ? 'whaleSpout'
-                : 'happy';
+        const pokeAlt = { cat: ['groom', 0.45], dragon: ['dragonFlame', 0.55], whale: ['whaleSpout', 0.55] }[actor.kind];
+        const firstPose = pokeAlt && random() < pokeAlt[1] ? pokeAlt[0] : 'happy';
         startClip(actor, firstPose, firstPose === 'dragonFlame' || firstPose === 'whaleSpout' ? 1400 : 750, { sym: 'spark' });
         if (fromPointer && !inTower) startEntityBallistic(actor, 0, -4.4, { anticipate: true });
       } else if (actor.pokeCount === 2) {
@@ -3040,50 +3026,26 @@
       return 'chatGreet';
     };
 
-    const stageBusy = () =>
-      streaming ||
-      hasError ||
-      yieldMode !== 'none' ||
-      activeMainActors().some((a) => a.dragging || a.stackedOn) ||
-      miniCrabs.some((m) => m.dragging || m.stackedOn);
+    const stageBusy = () => streaming || hasError || yieldMode !== 'none' || activeMainActors().some((a) => a.dragging || a.stackedOn) || miniCrabs.some((m) => m.dragging || m.stackedOn);
 
     let duetSerial = 0;
     const THEATER_SCRIPTS = {
       lookNod: (ctx) => {
-        const mains = ctx.mains;
         const steps = [];
-        for (let i = 0; i < mains.length; i += 2) {
-          const a = mains[i];
-          const b = mains[i + 1];
+        for (let i = 0; i < ctx.mains.length; i += 2) {
+          const a = ctx.mains[i], b = ctx.mains[i + 1];
           if (b) {
             const f = faceToward(a, b);
-            steps.push([0, a.id, 'lookNod', 2000, { face: f, param: 5 }]);
-            steps.push([0, b.id, 'lookNod', 2000, { face: f === 'right' ? 'left' : 'right', param: 9 }]);
-          } else {
-            steps.push([0, a.id, 'lookNod', 2000, { face: 'left', param: 5 }]);
-          }
+            steps.push([0, a.id, 'lookNod', 2000, { face: f, param: 5 }], [0, b.id, 'lookNod', 2000, { face: f === 'right' ? 'left' : 'right', param: 9 }]);
+          } else steps.push([0, a.id, 'lookNod', 2000, { face: 'left', param: 5 }]);
         }
         return { dur: 2500, steps };
       },
-      readAlong: (ctx) => ({
-        dur: 2500,
-        steps: ctx.mains.map((a, idx) => [0, a.id, 'readAlong', 1600, idx % 2 === 0 ? { sym: 'note' } : {}]),
-      }),
-      chatGreet: (ctx) => ({
-        dur: 2500,
-        steps: [
-          ...ctx.mains.map((a) =>
-            a.kind === 'dragon'
-              ? [0, a.id, 'dragonFlame', 2200, { sym: 'spark' }]
-              : a.kind === 'whale'
-                ? [0, a.id, 'whaleSpout', 2200, { sym: 'heart' }]
-                : a.kind === 'cat'
-                  ? [0, a.id, 'chatGreet', 2400, { mirror: true, sym: 'note' }]
-                  : [0, a.id, 'chatGreet', 2400, { sym: 'heart' }]
-          ),
-          [0, 'crabsWave'],
-        ],
-      }),
+      readAlong: (ctx) => ({ dur: 2500, steps: ctx.mains.map((a, idx) => [0, a.id, 'readAlong', 1600, idx % 2 === 0 ? { sym: 'note' } : {}]) }),
+      chatGreet: (ctx) => {
+        const greetSpec = { dragon: ['dragonFlame', 2200, { sym: 'spark' }], whale: ['whaleSpout', 2200, { sym: 'heart' }], cat: ['chatGreet', 2400, { mirror: true, sym: 'note' }] };
+        return { dur: 2500, steps: [...ctx.mains.map((a) => [0, a.id, ...(greetSpec[a.kind] || ['chatGreet', 2400, { sym: 'heart' }])]), [0, 'crabsWave']] };
+      },
       catRub: (ctx) => {
         const cat = ctx.mains.find((a) => a.kind === 'cat');
         const buddy = ctx.mains.find((a) => a !== cat && a.kind === 'clawd') || ctx.mains.find((a) => a !== cat);
@@ -3093,8 +3055,7 @@
         const wm = wt * TICK;
         const steps = [];
         if (wt >= 2) steps.push([0, cat.id, 'walk', wm, { patrolDir: dir }]);
-        steps.push([wm, cat.id, 'groom', 1600, { mirror: dir < 0 }]);
-        steps.push([wm + 400, buddy.id, 'pet', 1300, { sym: 'heart' }]);
+        steps.push([wm, cat.id, 'groom', 1600, { mirror: dir < 0 }], [wm + 400, buddy.id, 'pet', 1300, { sym: 'heart' }]);
         if (wt >= 2) steps.push([wm + 1700, cat.id, 'walk', wm, { patrolDir: -dir }]);
         steps.push([wm * 2 + 1800, 'resetHome']);
         return { dur: wm * 2 + 2000, steps };
@@ -3426,10 +3387,7 @@
     let sbYield = false;
     const setSbYield = (next) => {
       const flag = !!next && !disposed;
-      if (sbYield === flag) return;
-      sbYield = flag;
-      setOptA(hostEl, 'data-ag-mascot-sb-yield', sbYield, '1');
-      if (sbYield) releaseAllDrags();
+      if (sbYield !== flag) { sbYield = flag; setOptA(hostEl, 'data-ag-mascot-sb-yield', sbYield, '1'); if (sbYield) releaseAllDrags(); }
     };
     const isPtOverScrollBottom = (x, y) => {
       if (disposed || !hostEl || !isFin(x) || !isFin(y)) return false;
@@ -3455,33 +3413,21 @@
     };
     let dragRafPending = false, dragRafId = 0, typeRaf = 0;
     const schedTypeRender = () => { if (!disposed && !typeRaf) typeRaf = rAF(() => { typeRaf = 0; if (!disposed) renderAllFrames(); }); };
-    const cAF =
-      (win && isFn(win.cancelAnimationFrame) && win.cancelAnimationFrame.bind(win)) ||
-      (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
+    const cAF = (win && isFn(win.cancelAnimationFrame) && win.cancelAnimationFrame.bind(win)) || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
     const scheduleDragRender = () => {
       if (dragRafPending || disposed) return;
       dragRafPending = true;
-      dragRafId = rAF((frameNow) => {
-        dragRafId = 0;
-        dragRafPending = false;
-        if (!disposed) renderAllFrames(frameNow);
-      });
+      dragRafId = rAF((frameNow) => { dragRafId = 0; dragRafPending = false; if (!disposed) renderAllFrames(frameNow); });
     };
 
     // Feeding easter egg (right-click donut / Alt+click coffee)
     const feedActor = (actor, item = 'donut') => {
       if (!actor || isMiniEnt(actor) || disposed) return false;
       const now = nowMs();
-      markActivity();
-      actor.pokeCount = 0;
-      actor.lastPokeAt = 0;
-      if (actor.overridePose === 'sulk' || actor.overridePose === 'angry') {
-        rstEnt(actor);
-      }
+      markActivity(); actor.pokeCount = actor.lastPokeAt = 0;
+      if (actor.overridePose === 'sulk' || actor.overridePose === 'angry') rstEnt(actor);
       const pose = item === 'coffee' ? 'feedCoffee' : 'feedDonut';
-      startClip(actor, pose, 2200, { sym: 'heart' });
-      recordInteraction(pose, actor.id, now);
-      renderAllFrames(now);
+      startClip(actor, pose, 2200, { sym: 'heart' }); recordInteraction(pose, actor.id, now); renderAllFrames(now);
       return true;
     };
 
@@ -3490,6 +3436,29 @@
       const mini = isMiniEnt(ent), domNode = mini ? ent.canvas : ent.el, dragThreshold = mini ? 2.5 : 7;
       let downX = 0, downY = 0, startX = 0, startY = 0, cachedA = 0, cachedB = 680;
       let lastMoveT = 0, moved = false, petTimer = 0, petTriggered = false, pid = null, lastEv = null;
+      let rubX = 0, rubY = 0, rubDir = 0, rubFlips = 0, rubAt = 0, rubCoolUntil = 0;
+      const resetRub = () => { rubDir = rubFlips = rubAt = 0; };
+      const triggerPet = () => { if (!disposed) { startClip(ent, 'pet', 1100, { sym: 'heart' }); rb('pet', ent.kind); renderAllFrames(); } };
+      const stepHoverRub = (evt) => {
+        if (mini || disposed || yieldMode === 'peek' || sbYield || evt.buttons) return;
+        const x = evt.clientX, y = evt.clientY;
+        if (!isFin(x) || !isFin(y)) return;
+        const now = nowMs();
+        if (now < rubCoolUntil) return;
+        if (!rubAt || now - rubAt > 900) { rubX = x; rubY = y; rubDir = rubFlips = 0; rubAt = now; return; }
+        const dx = x - rubX, dy = y - rubY;
+        const mag = rubDir ? abs(rubDir) : (abs(dy) > abs(dx) ? 2 : 1);
+        const delta = mag === 2 ? dy : dx;
+        if (abs(delta) < 5) return;
+        const dir = delta > 0 ? mag : -mag;
+        rubX = x; rubY = y; rubAt = now;
+        if (rubDir && dir !== rubDir) rubFlips += 1;
+        rubDir = dir;
+        if (rubFlips < 2) return;
+        resetRub(); rubCoolUntil = now + 1200; clearDoze(now);
+        if (isActorSleepingPose(ent, now)) ent.awakeUntil = now + 20000;
+        markActivity(); triggerPet();
+      };
       const bad = (e) => pid != null && e?.pointerId != null && e.pointerId !== pid;
       const endP = (p) => {
         const id = pid ?? p;
@@ -3519,9 +3488,7 @@
           } catch {}
           for (const cid of mini ? [ent.id] : getTowerMembers(ent.id)) {
             const m = getEnt(cid);
-            if (!m) continue;
-            m.glideSeq = (m.glideSeq || 0) + 1; m.glideUntil = 0;
-            if (m.el?.style) m.el.style.transition = '';
+            if (m) { m.glideSeq = (m.glideSeq || 0) + 1; m.glideUntil = 0; if (m.el?.style) m.el.style.transition = ''; }
           }
           if (!mini) syncTower(ent);
         }
@@ -3532,18 +3499,20 @@
         startY = ent.stackedOn ? footYOf(ent) : ent.y || 0;
         moved = petTriggered = false;
         if (!mini) {
+          resetRub();
           ent._wokeOnDown = isActorSleepingPose(ent, downNow);
           if (ent._wokeOnDown) ent.awakeUntil = downNow + 20000;
-          if (dozing && !isHostSleeping() && !isDocHidden()) { dozing = false; dAt = 0; lastActivityAt = downNow; }
+          clearDoze(downNow);
         }
         markActivity(); rstEnt(ent);
         if (!mini) {
           clearTimeout(petTimer);
-          petTimer = setTimeout(() => { if (!moved && !disposed) { petTriggered = true; startClip(ent, 'pet', 1100, { sym: 'heart' }); rb('pet', ent.kind); renderAllFrames(); } }, 360);
+          petTimer = setTimeout(() => { if (!moved && !disposed) { petTriggered = true; triggerPet(); } }, 360);
         }
       };
       const onMove = (evt) => {
-        if (!lastMoveT || evt === lastEv || bad(evt)) return;
+        if (!lastMoveT) { stepHoverRub(evt); return; }
+        if (evt === lastEv || bad(evt)) return;
         lastEv = evt;
         if (evt.buttons != null && !(evt.buttons & 1)) { onEnd(); return; }
         const dxTotal = evt.clientX - downX, dyTotal = evt.clientY - downY;
@@ -3614,7 +3583,7 @@
       dragReleaseHooks.push(onEnd);
       const onContextMenu = (evt) => { if (!mini && yieldMode !== 'peek') { evt.preventDefault(); evt.stopPropagation(); feedActor(ent, 'donut'); } };
       const ptrEvs = [['pointerdown', onDown], ...winEvs, ['lostpointercapture', onEnd]];
-      if (!mini) ptrEvs.push(['contextmenu', onContextMenu]);
+      if (!mini) ptrEvs.push(['contextmenu', onContextMenu], ['pointerleave', resetRub]);
       bindEvs(ent.el, ptrEvs, true);
       const unbind = () => {
         endP();
@@ -4201,13 +4170,9 @@
         }
         if (!rosterFromSpec) {
           if (qe !== undefined) {
-            if (qe) {
-              if (!nextRoster.c && !nextRoster.k && !nextRoster.d && !nextRoster.w) nextRoster.c = nextRoster.k = 1;
-              nextRoster.d = nextRoster.w = 1;
-            } else {
-              nextRoster.d = nextRoster.w = 0;
-              if (!nextRoster.c && !nextRoster.k) nextRoster.c = nextRoster.k = 1;
-            }
+            if (qe && !nextRoster.c && !nextRoster.k && !nextRoster.d && !nextRoster.w) nextRoster.c = nextRoster.k = 1;
+            nextRoster.d = nextRoster.w = qe ? 1 : 0;
+            if (!qe && !nextRoster.c && !nextRoster.k) nextRoster.c = nextRoster.k = 1;
           }
           if (mp !== undefined) nextRoster.minis = !!mp;
         }
@@ -4297,20 +4262,11 @@
             if (partner && leader && partner !== leader) mountOntoStack(partner.id, leader.id);
             else if (miniPileEnabled && miniCrabs.length >= 2) mountOntoStack(miniCrabs[1].id, miniCrabs[0].id);
           },
-          unstack: () => {
-            for (const e of allActiveEnts()) { e.stackedOn = null; e.perchUntil = 0; rstEnt(e); e.y = 0; }
-            resetHomePositions(true);
-          },
-          toss: () => {
-            if (!leader) return;
-            dismountRidersSideHop(leader.id);
-            if (leader.stackedOn) detachWithGravitySettle(leader.id);
-            leader.y = -48;
-            startEntityBallistic(leader, -3.5, -7.8);
-          },
-          poke: () => { if (leader) triggerPoke(leader, false); },
-          feedDonut: () => { if (leader) feedActor(leader, 'donut'); },
-          feedCoffee: () => { if (leader) feedActor(leader, 'coffee'); },
+          unstack: () => { for (const e of allActiveEnts()) { e.stackedOn = null; e.perchUntil = 0; rstEnt(e); e.y = 0; } resetHomePositions(true); },
+          toss: () => { if (leader) { dismountRidersSideHop(leader.id); if (leader.stackedOn) detachWithGravitySettle(leader.id); leader.y = -48; startEntityBallistic(leader, -3.5, -7.8); } },
+          poke: () => leader && triggerPoke(leader, false),
+          feedDonut: () => leader && feedActor(leader, 'donut'),
+          feedCoffee: () => leader && feedActor(leader, 'coffee'),
           vialHigh: () => { lastVialWarnAt = 0; NOTIFY['vial-high']({}); },
           auraComplete: () => NOTIFY['aura-complete']({}),
           effortHigh: () => NOTIFY['effort-tier']({ tier: 'xhigh' }),
@@ -4321,50 +4277,25 @@
           const mapped = { fire: 'onFire', cheer: 'cheerSticks', rickroll: 'rickroll', siren: 'siren' }[kind] || kind;
           if (['onFire', 'siren', 'spinHop'].includes(mapped)) dismountRidersSideHop(leader.id);
           startClip(leader, mapped, 3800);
-          if (partner && partner !== leader && ['onFire', 'cheerSticks', 'rickroll', 'siren'].includes(mapped)) {
+          if (partner && partner !== leader && EGGS.includes(mapped)) {
             startClip(partner, mapped === 'cheerSticks' ? 'cheerSticks' : 'wow', 3600, { sym: mapped === 'siren' ? 'sweat' : 'spark' });
           }
         }
         renderAllFrames(now);
       },
       inspectPose(opts = null) {
-        if (!opts || opts.active === false) {
-          inspectState = null;
-          syncHeartbeat();
-          renderAllFrames();
-          return null;
-        }
-        inspectState = {
-          pose: opts.pose || 'idle',
-          tick: isFin(opts.tick) ? max(0, floor(opts.tick)) : tickIdx,
-          mirror: !!opts.mirror,
-          sqW: round(Number(opts.sqW || 0)),
-          sqH: round(Number(opts.sqH || 0)),
-          ruler: !!opts.ruler,
-          sym: opts.sym || null,
-        };
-        tickIdx = inspectState.tick;
-        renderAllFrames();
-        return { ...inspectState };
+        if (!opts || opts.active === false) { inspectState = null; syncHeartbeat(); renderAllFrames(); return null; }
+        inspectState = { pose: opts.pose || 'idle', tick: isFin(opts.tick) ? max(0, floor(opts.tick)) : tickIdx, mirror: !!opts.mirror, sqW: round(Number(opts.sqW || 0)), sqH: round(Number(opts.sqH || 0)), ruler: !!opts.ruler, sym: opts.sym || null };
+        tickIdx = inspectState.tick; renderAllFrames(); return { ...inspectState };
       },
       stepTick(delta = 1) {
-        const d = round(Number(delta || 1));
-        tickIdx = max(0, tickIdx + d);
+        tickIdx = max(0, tickIdx + round(Number(delta || 1)));
         if (inspectState) inspectState.tick = tickIdx;
-        renderAllFrames();
-        return tickIdx;
+        renderAllFrames(); return tickIdx;
       },
-      listPoses() {
-        return ALL_POSE_KEYS.slice();
-      },
-      poke(id = 'cat') {
-        const target = actors[id] || activeMainActors()[0] || null;
-        if (target) triggerPoke(target, false);
-      },
-      feed(id = 'cat', item = 'donut') {
-        const target = actors[id] || activeMainActors()[0] || null;
-        return target ? feedActor(target, item) : false;
-      },
+      listPoses() { return ALL_POSE_KEYS.slice(); },
+      poke(id = 'cat') { const target = actors[id] || activeMainActors()[0] || null; if (target) triggerPoke(target, false); },
+      feed(id = 'cat', item = 'donut') { const target = actors[id] || activeMainActors()[0] || null; return target ? feedActor(target, item) : false; },
       setHabitatPreview(mode = 'auto') {
         habitatPreview = mode === 'auto' || HABITAT_MODES.includes(mode) ? mode : 'auto';
         renderHabitatProp(true);
