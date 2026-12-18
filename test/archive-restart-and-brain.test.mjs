@@ -2113,6 +2113,24 @@ test('macOS memory_pressure + kernel pressure level and idle-guard suppression p
     assert.equal(mildRes.shown, false);
     assert.equal(mildRes.reason, 'nothing-archivable');
 
+    // macOS kernel vm_pressure_level=2 with ample free RAM (>= 2560 MB) and healthy host metrics suppresses noise banner
+    const ampleOsWarnRes = await daemon._checkStorageGuardAndNotify({
+      convDir,
+      archiveDir,
+      brainMb: 236,
+      brainCount: 12,
+      osFreeMb: 6100,
+      osTotalMb: 16384,
+      osPressureLevel: 2,
+      agyFamilyMb: 1200,
+      lsMemoryMb: 280,
+      gomemlimitCurrent: '2GiB',
+      summaries: new Map([[mainId, { title: 'Main', status: 'IDLE', lastModifiedMs: Date.now() - 10000 }]]),
+      checkIdle: async () => ({ idle: true }),
+    });
+    assert.equal(ampleOsWarnRes.shown, false);
+    assert.equal(ampleOsWarnRes.reason, 'nothing-archivable');
+
     // Level 2 real pressure still notifies
     const warnRes = await daemon._checkStorageGuardAndNotify({
       convDir,
