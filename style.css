@@ -574,7 +574,7 @@ html[data-ag-cs-style][data-ag-cs-doc-hidden="1"] :is([data-testid="holiday-snow
 html[data-ag-cs-style] [data-ag-offscreen="1"]{&,&::before,&::after,& [data-testid="status-loading-spinner"]::before,& [data-agent-state-dot]:first-child{animation-play-state:paused!important}}
 @property --ag-origin-x{syntax:"<length-percentage>";inherits:false;initial-value:50%}@property --ag-origin-y{syntax:"<length-percentage>";inherits:false;initial-value:0%}@property --ag-row-i{syntax:"<number>";inherits:false;initial-value:0}@keyframes ag-cs-top-fade{0%{opacity:0}to{opacity:1}}@supports (animation-timeline:scroll()){html[data-ag-cs-style] [data-testid="conversation-view"]::before{opacity:0;animation:ag-cs-top-fade linear both;animation-timeline:scroll(nearest block);animation-range:0px 28px}}
 html[data-ag-cs-style]{
-& svg[data-ag-cs-orig-svg]{display:none!important}
+& :is(svg[data-ag-cs-orig-svg],[data-ag-cs-icon-injected] svg:not(.ag-anim-icon)){display:none!important}
 & .ag-anim-icon{display:inline-block;flex-shrink:0;overflow:visible;vertical-align:middle;pointer-events:none;transform-origin:50% 50%;& :is(g,path,circle,rect,ellipse,line,polyline){transform-box:view-box}&.ag-icon-copy-check[data-icon-state="check"] .ai-part-check{stroke:var(--success,#50A37B)}}
 &[data-ag-cs-composer="on"] .surface-composer-card [data-testid="send-button"][data-ag-cs-icon-injected]{& svg.ag-anim-icon{display:block!important}&::after{display:none!important}}
 &[data-ag-cs-motion="off"]{
