@@ -279,7 +279,7 @@
           if (!isObj(entry)) continue;
           const proj = isObj(entry.project) ? entry.project : entry;
           const id = isStr(proj.id) && proj.id.trim() ? proj.id.trim() : '';
-          if (!id || seen.has(id)) continue;
+          if (!id || seen.has(id) || id === 'outside-of-project' || isObj(proj.sidecar)) continue;
           seen.add(id);
           const pathKeys = [];
           const addKey = (rawUri) => {
@@ -652,7 +652,7 @@
   function buildPartitionsRenderSig({ enabled, lang, nowLabel, state, activeCid, projects, projectsByPart, convsByProject, showAllConvsFor, maxVisibleConvs, formatRelativeTime }) {
     const parts = [enabled ? '1' : '0', lang, activeCid || ''];
     for (const p of state.partitions) {
-      parts.push(`P:${p.id}:${p.name}:${p.collapsed ? 1 : 0}`);
+      parts.push(`P:${p.id}:${p.name}:${p.collapsed ? 1 : 0}:${(projectsByPart.get(p.id) || []).length}`);
       if (p.collapsed) continue;
       for (const proj of projectsByPart.get(p.id) || []) {
         const exp = Boolean(state.expandedProjects && hasOwn.call(state.expandedProjects, proj.id) && state.expandedProjects[proj.id]);

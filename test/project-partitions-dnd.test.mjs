@@ -218,7 +218,9 @@ function createMiniDom() {
       }
     },
     dispatchEvent(ev) {
-      for (const e of [...winListeners]) if (e.type === ev.type) e.fn(ev);
+      const cap = winListeners.filter((e) => e.type === ev.type && e.cap);
+      const bub = winListeners.filter((e) => e.type === ev.type && !e.cap);
+      for (const e of [...cap, ...bub]) if (winListeners.includes(e)) e.fn(ev);
       return true;
     },
     requestAnimationFrame(fn) { const id = rafId++; rafQueue.push({ id, fn }); return id; },
@@ -849,6 +851,82 @@ test('P4: onPointerMove coalesces multiple events into 1 rAF with reads strictly
     assert.deepEqual(reordered[1], ['part-a', 'part-b', true]);
   } finally {
     win.requestAnimationFrame = savedRaf;
+    ctl.destroy();
+  }
+});
+
+test('native pointer-drag-shield & collapsed drop-target alignment: pierces overlay, cancels native reorder, matches radius/inset ring/zero collapsed padding', () => {
+  assert.match(dndMod.DND_CSS, /\.ag-pp-drop-line\{[^}]*z-index:1000[1-9]/);
+  assert.match(dndMod.DND_CSS, /\.ag-pp-drag-ghost\{[^}]*z-index:1000[2-9]/);
+  assert.match(dndMod.DND_CSS, /\.ag-pp-drop-target\{[^}]*box-shadow:inset 0 0 0 1px var\(--ag-prism-accent-border\)/);
+  assert.match(dndMod.DND_CSS, /\.ag-pp-drop-target\{[^}]*border-radius:var\(--ag-cs-r-md,6px\)/);
+  const uiMod = require(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-ui.js'));
+  assert.match(uiMod.PARTITIONS_CSS, /\.ag-prism-part-grid\[data-collapsed="1"\]>\.ag-prism-part-grid-inner\{padding:0;\}/);
+  assert.match(uiMod.PARTITIONS_CSS, /\.ag-prism-part-section\.ag-pp-drop-target>\.ag-prism-part-sec-head:hover\{background-color:transparent;\}/);
+
+  const { win, doc, setHitTarget, flushRaf } = createMiniDom();
+  win.Event = class FakeEvent { constructor(type) { this.type = type; } };
+  const listEl = doc.createElement('div');
+  listEl.setAttribute('data-testid', 'conversation-list-sidebar');
+  const rootEl = doc.createElement('div');
+  rootEl.className = 'ag-prism-partitions-root';
+  const sec = doc.createElement('div');
+  sec.className = 'ag-prism-part-section';
+  sec.setAttribute('data-part-id', 'part-x');
+  rootEl.appendChild(sec);
+  listEl.appendChild(rootEl);
+
+  const nativeRow = doc.createElement('div');
+  nativeRow.setAttribute('data-sidebar-section-drop-id', 'proj-native-9');
+  const nativeHdr = doc.createElement('button');
+  nativeHdr.setAttribute('data-testid', 'project-header');
+  nativeHdr.setAttribute('data-project-label', 'MyApp');
+  nativeRow.appendChild(nativeHdr);
+  listEl.appendChild(nativeRow);
+  doc.body.appendChild(listEl);
+
+  const shield = doc.createElement('div');
+  shield.setAttribute('data-testid', 'pointer-drag-shield');
+  doc.body.appendChild(shield);
+  setHitTarget(shield);
+  doc.elementsFromPoint = () => [shield, sec, rootEl, listEl, doc.body];
+
+  let nativeCancelled = 0;
+  let nativePointerUp = 0;
+  const events = [];
+  const onNativeUp = () => {
+    nativePointerUp += 1;
+    events.push('native-up');
+  };
+  const onNativeCancel = () => {
+    nativeCancelled += 1;
+    events.push('native-cancel');
+    shield.remove();
+    win.removeEventListener('pointerup', onNativeUp, false);
+  };
+  win.addEventListener('pointerup', onNativeUp, false);
+  win.addEventListener('pointercancel', onNativeCancel, false);
+
+  const assigns = [];
+  const ctl = dndMod.createPartitionsDndController({
+    win, doc, getLang: () => 'zh-CN',
+    getState: () => ({ partitions: [{ id: 'part-x', name: 'Work' }], expandedProjects: {} }),
+    onAssign: (pid, partId) => assigns.push([pid, partId]),
+  });
+  try {
+    doc.dispatchEvent({ type: 'pointerdown', button: 0, target: nativeHdr, clientX: 40, clientY: 200 });
+    win.dispatchEvent({ type: 'pointermove', target: shield, clientX: 40, clientY: 60 });
+    flushRaf();
+    assert.equal(sec.classList.contains('ag-pp-drop-target'), true, 'must pierce pointer-drag-shield to highlight partition');
+    win.dispatchEvent({ type: 'pointerup', target: shield, clientX: 40, clientY: 60 });
+    assert.deepEqual(assigns, [['proj-native-9', 'part-x']], 'must assign native project into partition on first try');
+    assert.equal(nativeCancelled, 1, 'must dispatch pointercancel to tear down native pointer-drag-shield');
+    assert.equal(nativePointerUp, 0, 'native pointerup must be detached before bubble phase runs');
+    assert.deepEqual(events, ['native-cancel'], 'only pointercancel should fire on native drag');
+    assert.equal(shield.isConnected, false, 'pointer-drag-shield should be removed by native cancel handler');
+  } finally {
+    win.removeEventListener('pointerup', onNativeUp, false);
+    win.removeEventListener('pointercancel', onNativeCancel, false);
     ctl.destroy();
   }
 });
