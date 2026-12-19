@@ -326,27 +326,61 @@
 
   function computeClipboardLineDiff(blockText, clipText) {
     const split = (s) => { const a = String(s ?? '').replace(/\r\n?/g, '\n').split('\n'); if (a.length === 1 && a[0] === '') a.pop(); return a; };
-    const a = split(blockText), b = split(clipText), m = a.length, n = b.length, rows = [];
-    let added = 0, removed = 0;
+    const a = split(blockText), b = split(clipText), rows = [];
+    let added = 0, removed = 0, i = 0, j = 0;
+    const match = () => { rows.push({ type: 'ctx', line: j + 1, text: a[i] }); i++; j++; };
+    const remove = () => { rows.push({ type: 'del', line: i + 1, text: a[i] }); i++; removed++; };
+    const insert = () => { rows.push({ type: 'add', line: j + 1, text: b[j] }); j++; added++; };
+
+    // Only the unmatched middle needs an LCS matrix. Keep original indices for both sides.
+    while (i < a.length && j < b.length && a[i] === b[j]) match();
+    const start = i;
+    let endA = a.length, endB = b.length;
+    while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
+    const m = endA - start, n = endB - start;
     if (m * n <= 120000 && m > 0 && n > 0) {
       const cols = n + 1, dp = new Int32Array((m + 1) * cols);
-      for (let i = m - 1; i >= 0; i -= 1) {
-        const r = i * cols, nr = (i + 1) * cols;
-        for (let j = n - 1; j >= 0; j -= 1) dp[r + j] = a[i] === b[j] ? dp[nr + j + 1] + 1 : Math.max(dp[nr + j], dp[r + j + 1]);
+      for (let x = m - 1; x >= 0; x--) {
+        const r = x * cols, nr = r + cols;
+        for (let y = n - 1; y >= 0; y--) {
+          dp[r + y] = a[start + x] === b[start + y] ? dp[nr + y + 1] + 1 : Math.max(dp[nr + y], dp[r + y + 1]);
+        }
       }
-      let i = 0, j = 0;
-      while (i < m && j < n) {
-        if (a[i] === b[j]) { rows.push({ type: 'ctx', line: j + 1, text: a[i] }); i += 1; j += 1; }
-        else if (dp[(i + 1) * cols + j] >= dp[i * cols + j + 1]) { rows.push({ type: 'del', line: i + 1, text: a[i++] }); removed += 1; }
-        else { rows.push({ type: 'add', line: j + 1, text: b[j++] }); added += 1; }
+      while (i < endA && j < endB) {
+        const cell = (i - start) * cols + (j - start);
+        if (a[i] === b[j]) match();
+        else if (dp[cell + cols] >= dp[cell + 1]) remove();
+        else insert();
       }
-      while (i < m) { rows.push({ type: 'del', line: i + 1, text: a[i++] }); removed += 1; }
-      while (j < n) { rows.push({ type: 'add', line: j + 1, text: b[j++] }); added += 1; }
     } else {
-      for (let i = 0; i < m; i += 1) { rows.push({ type: 'del', line: i + 1, text: a[i] }); removed += 1; }
-      for (let j = 0; j < n; j += 1) { rows.push({ type: 'add', line: j + 1, text: b[j] }); added += 1; }
+      // Linear fallback: preserve aligned matches even for widely separated edits.
+      while (i < endA && j < endB) {
+        if (a[i] === b[j]) match();
+        else { remove(); insert(); }
+      }
     }
+    while (i < endA) remove();
+    while (j < endB) insert();
+    while (i < a.length) match();
     return { rows, stats: { added, removed }, identical: added === 0 && removed === 0 };
+  }
+
+  function clipboardPreviewRows({ rows, identical }) {
+    const limit = 600;
+    if (rows.length <= limit || identical) return rows.slice(0, limit);
+    const preview = [], gap = { type: 'ctx', line: '…', text: '…' };
+    let next = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].type === 'ctx') continue;
+      // Collapse long unchanged runs, keeping three lines around each change.
+      if (next < i - 3) { preview.push(gap); next = i - 3; }
+      while (next < rows.length && next <= i + 3) {
+        if (preview.length >= limit - 1) return [...preview.slice(0, limit - 1), gap];
+        preview.push(rows[next++]);
+      }
+    }
+    if (next < rows.length) preview.push(gap);
+    return preview;
   }
 
   async function saveCodeBlockToFile(codeText, opts = {}) {
@@ -508,7 +542,7 @@
     const sub = res.identical ? t(lang, 'diffNoChanges') : t(lang, 'diffStatsLabel', { a: res.stats.added, r: res.stats.removed });
     const { bd, dlg, destroy } = makeModalShell(doc, t(lang, 'diffModalTitle'), sub, t(lang, 'close'));
     const list = mk(doc, 'div', 'ag-prism-diff-modal-list');
-    for (const r of res.rows.slice(0, 600)) {
+    for (const r of clipboardPreviewRows(res)) {
       const row = mk(doc, 'div', 'ag-prism-diff-modal-row', null,
         mk(doc, 'span', '', String(r.line)),
         mk(doc, 'span', '', r.type === 'add' ? '+' : r.type === 'del' ? '-' : ' '),
