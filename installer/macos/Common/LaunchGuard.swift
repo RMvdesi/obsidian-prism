@@ -20,6 +20,7 @@ struct BareLaunchRelaunchPolicy {
     static let defaultBurstWindowSeconds: TimeInterval = 60.0
     static let defaultMaxRelaunchesPerWindow = 5
     static let defaultMaxColdStartUptimeMs: Int64 = 5000
+    static let defaultStartupSweepMaxUptimeMs: Int64 = 45000
 
     let unconfirmedCooldownSeconds: TimeInterval
     let burstWindowSeconds: TimeInterval
@@ -333,13 +334,21 @@ enum LaunchGuard {
             let nsApp = NSApplication.shared
             nsApp.setActivationPolicy(.prohibited)
 
-            let workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
-                forName: NSWorkspace.didLaunchApplicationNotification,
-                object: nil,
-                queue: nil
-            ) { notification in
-                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                      app.bundleIdentifier == CdpHelper.antigravityBundleId else {
+            let hasPromptedState: (Int32, Int64) -> Bool = { pid, startTimeMs in
+                var dirs: [String] = []
+                if !pluginDir.isEmpty { dirs.append(pluginDir) }
+                if !baseDir.isEmpty && baseDir != pluginDir { dirs.append(baseDir) }
+                for dir in dirs {
+                    let statePath = (dir as NSString).appendingPathComponent(".relaunch-prompt-state.json")
+                    if CdpHelper.stateFileMatchesHost(filePath: statePath, hostPid: pid, startTimeMs: startTimeMs) {
+                        return true
+                    }
+                }
+                return false
+            }
+
+            let evaluateAntigravityApp: (NSRunningApplication, Bool) -> Void = { app, isStartupSweep in
+                guard app.bundleIdentifier == CdpHelper.antigravityBundleId else {
                     return
                 }
                 let pid = app.processIdentifier
@@ -393,11 +402,20 @@ enum LaunchGuard {
                     }
 
                     let uptimeMs = CdpHelper.processElapsedMsForPid(pid) ?? 0
-                    if uptimeMs > BareLaunchRelaunchPolicy.defaultMaxColdStartUptimeMs {
+                    let maxUptimeMs = isStartupSweep
+                        ? BareLaunchRelaunchPolicy.defaultStartupSweepMaxUptimeMs
+                        : BareLaunchRelaunchPolicy.defaultMaxColdStartUptimeMs
+                    if uptimeMs > maxUptimeMs {
                         log(InstallerI18n.tr(
                             "[~] Antigravity (PID \(pid)) 运行时长已超出冷启动窗口，跳过静默重开",
                             "[~] Antigravity (PID \(pid)) exceeded cold-start window; skipping silent auto-relaunch"
                         ))
+                        return
+                    }
+
+                    let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
+                    let estimatedStartMs = max(0, nowMs - uptimeMs)
+                    if isStartupSweep && hasPromptedState(pid, estimatedStartMs) {
                         return
                     }
 
@@ -428,16 +446,33 @@ enum LaunchGuard {
                         "[↻] 检测到 Antigravity 无参冷启动 (PID \(pid))，正在自动以 --remote-debugging-port=0 温和重开",
                         "[↻] Detected bare Antigravity cold launch (PID \(pid)); gracefully relaunching with --remote-debugging-port=0"
                     ))
-                    let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
                     let bareHost = BareHostAppInfo(
                         pid: pid,
                         appPath: CdpHelper.normalizeAntigravityAppPath(bundlePath),
-                        startTimeMs: nowMs - uptimeMs,
+                        startTimeMs: estimatedStartMs,
                         uptimeMs: uptimeMs
                     )
                     _ = CdpHelper.relaunchAntigravityWithCdp(host: bareHost, waitExitMs: 8000, abortIfStillAlive: true) { m in
                         log("[+] \(m)")
                     }
+                }
+            }
+
+            let workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didLaunchApplicationNotification,
+                object: nil,
+                queue: nil
+            ) { notification in
+                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
+                    return
+                }
+                evaluateAntigravityApp(app, false)
+            }
+
+            // One-time startup sweep for login/Session Restore races where Antigravity booted before LaunchAgent.
+            for runningApp in NSWorkspace.shared.runningApplications {
+                if runningApp.bundleIdentifier == CdpHelper.antigravityBundleId {
+                    evaluateAntigravityApp(runningApp, true)
                 }
             }
 
