@@ -679,13 +679,13 @@ export class LlmProfilesService {
         const timedOut = Boolean(controller.signal.aborted || err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ETIMEDOUT' || err?.code === 'TimeoutError');
         return { ok: false, code: /blocked|SSRF/i.test(safeErr) ? 'ssrf_blocked' : timedOut ? 'timeout' : 'network_unreachable', blocked: true, error: safeErr, latencyMs: 0 };
       }
-      let pinnedIp = '', pinnedFamily = 0;
+      let pinnedIp = '', pinnedFamily = 0, pinnedAddrs = [];
       if (!customFetch) {
         const rawAddrs = Array.isArray(safety?.resolvedAddresses)
           ? safety.resolvedAddresses.map((addr) => String(addr || '').trim().replace(/^\[|\]$/g, '')).filter(Boolean)
           : [];
-        const usableAddrs = activeProxy ? rawAddrs.filter((ip) => !isClashFakeIp(ip)) : rawAddrs;
-        pinnedIp = usableAddrs[0] || '';
+        pinnedAddrs = activeProxy ? rawAddrs.filter((ip) => !isClashFakeIp(ip)) : rawAddrs;
+        pinnedIp = pinnedAddrs[0] || '';
         pinnedFamily = net.isIP(pinnedIp);
         const willUseProxy = Boolean(activeProxy);
         if (!willUseProxy && pinnedFamily !== 4 && pinnedFamily !== 6) {
@@ -701,7 +701,7 @@ export class LlmProfilesService {
         return customFetch
           ? await customFetch(targetUrl, init)
           : proxyResponse || await pinnedProbeRequest(targetUrl, probe.headers, pinnedIp, pinnedFamily, {
-              timeoutMs, signal: controller.signal, requestImpl: opts.requestImpl, maxResponseBytes: opts.maxResponseBytes,
+              timeoutMs, signal: controller.signal, requestImpl: opts.requestImpl, maxResponseBytes: opts.maxResponseBytes, pinnedAddresses: pinnedAddrs,
             });
       };
       let activeProbeUrl = probe.url;

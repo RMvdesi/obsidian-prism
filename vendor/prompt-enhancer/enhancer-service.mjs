@@ -234,13 +234,14 @@ export class PromptEnhancerService {
       return out;
     }
 
-    const addrs = (Array.isArray(safety?.resolvedAddresses) ? safety.resolvedAddresses : []).map((a) => String(a || '').trim().replace(/^\[|\]$/g, '')).filter(Boolean);
-    const ip = (proxy ? addrs.filter((a) => !isClashFakeIp(a)) : addrs)[0] || '', fam = net.isIP(ip);
+    const rawAddrs = (Array.isArray(safety?.resolvedAddresses) ? safety.resolvedAddresses : []).map((a) => String(a || '').trim().replace(/^\[|\]$/g, '')).filter(Boolean);
+    const addrs = proxy ? rawAddrs.filter((a) => !isClashFakeIp(a)) : rawAddrs;
+    const ip = addrs[0] || '', fam = net.isIP(ip);
     if (!customFetch && !customTransport && !opaque && !opts.allowUnresolvedForProxy && !proxy && fam !== 4 && fam !== 6 && !skipDns) {
       this._log('outbound-blocked', 'Blocked outbound request: no validated IP for DNS pinning', secrets);
       return blk('ssrf_blocked', 'Blocked outbound request: no validated IP for DNS pinning');
     }
-    return { ok: true, cleanUrl, host, proxy, opaque, ip, fam, safety, pOpts, secrets, allowHttp, timeoutMs, maxBytes, customFetch, customReq, skipDnsLookup: skipDns };
+    return { ok: true, cleanUrl, host, proxy, opaque, ip, addrs, fam, safety, pOpts, secrets, allowHttp, timeoutMs, maxBytes, customFetch, customReq, skipDnsLookup: skipDns };
   }
 
   async _sendOutbound(targetUrl, init, profile, opts = {}) {
@@ -261,7 +262,7 @@ export class PromptEnhancerService {
       const res = customFetch ? await customFetch(cleanUrl, reqInit)
         : proxy ? (await requestModelsViaProxy(cleanUrl, reqInit, ip, { ...pOpts, proxy, allowInsecureHttp: allowHttp, allowPrivateIp: false }) || await createProxyFetch({ env: {}, config: { proxyMode: 'custom', customProxyUrl: proxy.href || `${proxy.protocol}//${proxy.hostname}:${proxy.port}/` }, dnsLookup: pOpts.dnsLookup, tlsOptions: opts.tlsOptions, maxResponseBytes: maxBytes, allowInsecureHttp: allowHttp, allowPrivateIp: false, directFetchFn: () => { throw new Error('Proxy unavailable'); } })(cleanUrl, reqInit))
         : opaque ? await this._proxyFetch(cleanUrl, reqInit)
-        : await pinnedDirectReq(cleanUrl, reqInit, ip, fam, { timeoutMs, signal: ctl.signal, requestImpl: customReq, maxResponseBytes: maxBytes });
+        : await pinnedDirectReq(cleanUrl, reqInit, ip, fam, { timeoutMs, signal: ctl.signal, requestImpl: customReq, maxResponseBytes: maxBytes, pinnedAddresses: prep.addrs });
 
       const latencyMs = Math.max(0, Math.round(performance.now() - t0));
       if (res.status >= 300 && res.status < 400) {
@@ -520,6 +521,7 @@ export class PromptEnhancerService {
           profile: r.profile,
           proxyInfo: prep.proxy,
           pinnedIp: prep.ip,
+          pinnedAddresses: prep.addrs,
           allowTunFakeIp: Boolean(prep.safety?.tunFakeIp),
           validateUrlFn: (u, o) => validateOutboundProfileUrl(u, o),
           signal: ctl.signal,

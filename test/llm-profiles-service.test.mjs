@@ -2510,3 +2510,53 @@ test('Issue #347: LlmProfilesService preserves custom routes without /v1 and pro
     'https://relay.example.com/v1/models',
   ]);
 });
+
+test('Profile probe passes all validated dual-stack addresses with autoSelectFamily while keeping DNS single-lookup', async () => {
+  const tmpDir = mkTmp('ag-prism-dual-pin-');
+  try {
+    const svc = createLlmProfilesService({ configDir: tmpDir });
+    let dnsCalls = 0;
+    let capturedOpts = null;
+    const res = await svc.testProfile(
+      { protocol: 'openai-compat', baseUrl: 'https://dual.example/v1', apiKey: 'sk-dual-123456', useProxy: false },
+      {
+        dnsLookup: async () => {
+          dnsCalls += 1;
+          return [
+            { address: '2606:4700::6812:b42', family: 6 },
+            { address: '104.18.10.66', family: 4 },
+          ];
+        },
+        requestImpl: (reqOpts, onRes) => {
+          capturedOpts = reqOpts;
+          const req = new EventEmitter();
+          req.destroy = () => {};
+          req.end = () => {
+            const incoming = new EventEmitter();
+            incoming.statusCode = 200;
+            incoming.complete = true;
+            incoming.resume = () => {};
+            incoming.destroy = () => {};
+            process.nextTick(() => onRes(incoming));
+          };
+          return req;
+        },
+      }
+    );
+    assert.equal(res.ok, true);
+    assert.equal(dnsCalls, 1);
+    assert.equal(capturedOpts.autoSelectFamily, true);
+    assert.equal(capturedOpts.autoSelectFamilyAttemptTimeout, 250);
+    assert.equal(capturedOpts.headers.Host, 'dual.example');
+    assert.equal(capturedOpts.servername, 'dual.example');
+    const allAddrs = await new Promise((resolve, reject) =>
+      capturedOpts.lookup('dual.example', { all: true }, (err, list) => (err ? reject(err) : resolve(list)))
+    );
+    assert.deepEqual(allAddrs, [
+      { address: '2606:4700::6812:b42', family: 6 },
+      { address: '104.18.10.66', family: 4 },
+    ]);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

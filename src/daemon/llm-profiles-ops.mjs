@@ -4,7 +4,7 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
-import { assertNoSymlink, atomicWriteFileExclusiveSync, isExplicitLoopbackHost } from '../security/net-guard.mjs';
+import { assertNoSymlink, atomicWriteFileExclusiveSync, createPinnedLookup, isExplicitLoopbackHost, normalizePinnedAddresses } from '../security/net-guard.mjs';
 import { sanitizeSecretText } from '../../sidecars/daemon/redact.mjs';
 import { createProxyFetch, fetchViaProxy, redactProxySecrets } from '../../sidecars/daemon/proxy-fetch.mjs';
 import { readNetworkProxyForFetchAsync } from './network-proxy-store.mjs';
@@ -167,25 +167,18 @@ export async function parseModels(response, secrets = []) {
   ].sort();
 }
 
-/** 将已校验的 resolvedAddresses[0] 钉死在真实 TCP/TLS 连接中，防 DNS Rebinding TOCTOU，同时保留原始 Host 与 TLS SNI。 */
-export function pinnedProbeRequest(probeUrl, headers, pinnedIp, family, { timeoutMs, signal, requestImpl, maxResponseBytes } = {}) {
+/** Pin pre-validated resolvedAddresses into TCP/TLS (with Happy Eyeballs across them) to prevent DNS rebinding while keeping Host/SNI. */
+export function pinnedProbeRequest(probeUrl, headers, pinnedIp, family, { timeoutMs, signal, requestImpl, maxResponseBytes, pinnedAddresses } = {}) {
   return new Promise((resolve, reject) => {
     const parsed = new URL(probeUrl);
     const isHttps = parsed.protocol === 'https:';
     const hostname = parsed.hostname.replace(/^\[|\]$/g, '');
     const port = parsed.port ? Number(parsed.port) : isHttps ? 443 : 80;
     const reqFn = typeof requestImpl === 'function' ? requestImpl : isHttps ? https.request : http.request;
-    const pinnedLookup = (_host, lookupOpts, cb) => {
-      const callback = typeof lookupOpts === 'function' ? lookupOpts : cb;
-      if (typeof callback !== 'function') return;
-      process.nextTick(() => {
-        if (lookupOpts && typeof lookupOpts === 'object' && lookupOpts.all) {
-          callback(null, [{ address: pinnedIp, family }]);
-        } else {
-          callback(null, pinnedIp, family);
-        }
-      });
-    };
+    const pinnedList = normalizePinnedAddresses(
+      Array.isArray(pinnedAddresses) && pinnedAddresses.length > 0 ? [{ address: pinnedIp, family }, ...pinnedAddresses] : [{ address: pinnedIp, family }]
+    );
+    const multi = pinnedList.length > 1;
     const reqOptions = {
       protocol: parsed.protocol,
       hostname,
@@ -194,8 +187,9 @@ export function pinnedProbeRequest(probeUrl, headers, pinnedIp, family, { timeou
       method: 'GET',
       headers: { ...headers, Host: parsed.host },
       agent: false,
-      autoSelectFamily: false,
-      lookup: pinnedLookup,
+      autoSelectFamily: multi,
+      ...(multi ? { autoSelectFamilyAttemptTimeout: 250 } : {}),
+      lookup: createPinnedLookup(pinnedList),
       timeout: timeoutMs,
       ...(isHttps && net.isIP(hostname) === 0 ? { servername: hostname } : {}),
     };

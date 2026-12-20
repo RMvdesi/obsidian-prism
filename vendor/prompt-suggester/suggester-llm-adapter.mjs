@@ -144,12 +144,12 @@ async function sendSuggesterOutbound(svc, targetUrl, init, profile, opts = {}) {
     if (proxy && (isExplicitLoopbackHost(host) || (net.isIP(host) && isPrivateOrReservedIp(host)))) return blockRes('ssrf_blocked', 'Blocked proxy target (SSRF)');
     const skipDns = Boolean(fetchFn && !dnsLookup), proxyMode = !useProxy ? 'direct' : await resolveConfiguredProxyMode(proxOpts);
     const safety = await validateOutboundProfileUrl(cleanUrl, { dnsLookup, skipDnsLookup: skipDns, allowUnresolvedForProxy: Boolean(proxy), proxyMode, allowInsecureHttp: allowHttp }).catch((e) => { throw Object.assign(e, { _pre: true }); });
-    const addrs = safety?.resolvedAddresses || [], pin = (proxy ? addrs.filter((ip) => !isClashFakeIp(ip)) : addrs)[0]?.trim()?.replace(/^\[|\]$/g, '') || '', fam = net.isIP(pin);
+    const addrs = safety?.resolvedAddresses || [], pinList = proxy ? addrs.filter((ip) => !isClashFakeIp(ip)) : addrs, pin = pinList[0]?.trim()?.replace(/^\[|\]$/g, '') || '', fam = net.isIP(pin);
     if (!fetchFn && !proxy && !fam && !skipDns) return blockRes('ssrf_blocked', 'No validated IP', 'network_error');
     const reqInit = { ...init, redirect: 'error', signal: ctl.signal };
     const res = fetchFn ? await fetchFn(cleanUrl, reqInit)
       : proxy ? await requestModelsViaProxy(cleanUrl, reqInit, pin, { ...proxOpts, proxy, allowInsecureHttp: allowHttp, allowPrivateIp: false, unresolvedForProxy: true })
-      : await pinnedDirectReq(cleanUrl, reqInit, pin, fam, { timeoutMs, signal: ctl.signal, maxResponseBytes: MAX_BYTES });
+      : await pinnedDirectReq(cleanUrl, reqInit, pin, fam, { timeoutMs, signal: ctl.signal, maxResponseBytes: MAX_BYTES, pinnedAddresses: pinList });
     const latencyMs = Math.max(0, Math.round(performance.now() - t0));
     if (res.status >= 300 && res.status < 400) { try { await res.body?.cancel?.(); } catch {} return blockRes('ssrf_blocked', `Blocked redirect (${res.status})`, 'provider_error', { status: res.status, latencyMs }); }
     const text = await readBoundedText(res, res.ok ? MAX_BYTES : 16384);

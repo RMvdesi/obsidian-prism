@@ -123,7 +123,7 @@ const resolveCap = (rawVal, fallback) => { const n = Number(rawVal); return Numb
 export async function streamEnhancementRequest(options = {}) {
   const {
     url, init = {}, protocol = 'openai-compat', profile = null, proxyInfo: explicitProxy = null, validateUrlFn = null,
-    pinnedIp: explicitPinnedIp = '', allowTunFakeIp: explicitTunFakeIp = false, signal = null,
+    pinnedIp: explicitPinnedIp = '', pinnedAddresses: explicitPinnedAddresses = null, allowTunFakeIp: explicitTunFakeIp = false, signal = null,
     firstByteTimeoutMs = 30000, totalTimeoutMs = 60000, maxChars = MAX_ENHANCED_CHARS,
     maxRawBytes = MAX_SSE_RAW_BYTES, maxLineBytes = MAX_SSE_LINE_BYTES, maxEventBytes = MAX_SSE_EVENT_BYTES,
     onDelta = null, secrets: rawSecrets = [], transport = null, fetchImpl = null, dnsLookup = null,
@@ -196,11 +196,12 @@ export async function streamEnhancementRequest(options = {}) {
       return failBlocked('ssrf_blocked', 'Blocked proxy target (SSRF protection)', 'provider_error', { now: true });
     }
 
-    let pinnedIp = String(explicitPinnedIp || '').trim().replace(/^\[|\]$/g, ''), allowTunFakeIp = Boolean(explicitTunFakeIp);
+    let pinnedIp = String(explicitPinnedIp || '').trim().replace(/^\[|\]$/g, ''), pinnedAddresses = Array.isArray(explicitPinnedAddresses) ? explicitPinnedAddresses : null, allowTunFakeIp = Boolean(explicitTunFakeIp);
     if (!pinnedIp && (!hasCustomTransport || typeof dnsLookup === 'function' || typeof validateUrlFn === 'function')) {
       const safety = await validator(cleanUrl, { dnsLookup: dnsLookup || undefined, skipDnsLookup: Boolean(skipDnsLookup), allowUnresolvedForProxy: Boolean(proxyInfo), proxyMode: effectiveProxyMode, networkInterfacesFn: networkInterfacesFn || undefined, platform: platform ?? undefined, allowInsecureHttp });
       const addrs = (Array.isArray(safety?.resolvedAddresses) ? safety.resolvedAddresses : []).map((a) => String(a || '').trim().replace(/^\[|\]$/g, '')).filter(Boolean);
-      pinnedIp = (proxyInfo ? addrs.filter((a) => !isClashFakeIp(a)) : addrs)[0] || '';
+      pinnedAddresses = proxyInfo ? addrs.filter((a) => !isClashFakeIp(a)) : addrs;
+      pinnedIp = pinnedAddresses[0] || '';
       allowTunFakeIp = Boolean(safety?.tunFakeIp);
     }
     if (!hasCustomTransport && !opaqueProxy && !proxyInfo && net.isIP(pinnedIp) === 0 && !skipDnsLookup) {
@@ -212,7 +213,7 @@ export async function streamEnhancementRequest(options = {}) {
       : typeof fetchImpl === 'function' ? await fetchImpl(cleanUrl, reqInit)
       : proxyInfo ? await fetchViaProxy(cleanUrl, reqInit, proxyInfo, { pinnedIp, allowInsecureHttp, allowPrivateIp: false, unresolvedForProxy: true, dnsLookup: dnsLookup || undefined, tlsOptions })
       : opaqueProxy ? await proxyFetch(cleanUrl, reqInit)
-      : await fetchPinnedDirect(cleanUrl, reqInit, pinnedIp, { allowInsecureHttp, allowPrivateIp: pinnedIp === host && isLanModelEndpoint(cleanUrl, allowInsecureHttp), allowTunFakeIp, tlsOptions });
+      : await fetchPinnedDirect(cleanUrl, reqInit, pinnedIp, { allowInsecureHttp, allowPrivateIp: pinnedIp === host && isLanModelEndpoint(cleanUrl, allowInsecureHttp), allowTunFakeIp, tlsOptions, pinnedAddresses });
 
     resStatus = Number(res?.status || 0);
     if (resStatus >= 300 && resStatus < 400) {
