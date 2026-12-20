@@ -766,7 +766,10 @@ namespace AgyClaudeStyle
                 url.StartsWith("chrome-extension:", StringComparison.OrdinalIgnoreCase) ||
                 url.StartsWith("edge:", StringComparison.OrdinalIgnoreCase) ||
                 url.StartsWith("blob:", StringComparison.OrdinalIgnoreCase) ||
-                url.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase))
+                url.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase) ||
+                url.StartsWith("agy-mcp-app:", StringComparison.OrdinalIgnoreCase) ||
+                url.StartsWith("agy-browser-stream:", StringComparison.OrdinalIgnoreCase) ||
+                url.StartsWith("agy-favicon:", StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
@@ -3495,7 +3498,7 @@ namespace AgyClaudeStyle
                 "(() => {\n  const href = String((typeof location !== 'undefined' && location && location.href) || '');\n" +
                 "  const ttl = String((typeof document !== 'undefined' && document && document.title) || '').trim();\n" +
                 "  if (/^(?:untitled|launchpad)$/i.test(ttl) || /\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(href)) return { ok: false, skipped: true };\n" +
-                "  if (/^(devtools:|chrome:|chrome-extension:|edge:|about:|data:|blob:|plugin:)/i.test(href)) return { ok: false, skipped: true };\n" +
+                "  if (/^(?:devtools|chrome|chrome-extension|edge|about|data|blob|plugin|agy-mcp-app|agy-browser-stream|agy-favicon):/i.test(href)) return { ok: false, skipped: true };\n" +
                 "  if (/^https?:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?\\/(?:viewer|sandbox|stream|api)(?:[/?#]|$)/i.test(href)) return { ok: false, skipped: true };\n" +
                 "  const bootCfg = ").Append(cfgJson).Append(";\n  const nextHash = ").Append(hashJson).Append(
                 ";\n  const liveCfg = (window.__agPrism && typeof window.__agPrism.getState === 'function' && window.__agPrism.getState()?.cfg) || bootCfg;\n" +
@@ -3596,7 +3599,7 @@ namespace AgyClaudeStyle
             "    const href = loc && typeof loc.href === 'string' ? loc.href : '';\n" +
             "    if (href) {\n" +
             "      const low = href.toLowerCase();\n" +
-            "      if (low.startsWith('devtools://') || low.startsWith('data:') || low.startsWith('chrome:') || low.startsWith('chrome-extension:') || low.startsWith('edge:') || low.startsWith('blob:') || low.startsWith('plugin:')) return { ok: false, status: 'skipped-non-host' };\n" +
+            "      if (/^(?:devtools|data|chrome(?:-extension)?|edge|blob|plugin|agy-mcp-app|agy-browser-stream|agy-favicon):/.test(low)) return { ok: false, status: 'skipped-non-host' };\n" +
             "      if (low.startsWith('vscode-file://') || low.startsWith('app://') || low.startsWith('about:')) {\n" +
             "        const ttl = String(document.title || '').trim();\n" +
             "        if (/^(?:untitled|launchpad)$/i.test(ttl) || /\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(low)) return { ok: false, status: 'skipped-non-host' };\n" +
@@ -3816,7 +3819,7 @@ namespace AgyClaudeStyle
                 "      } catch { return false; }\n    };\n    const checkHostIdentity = () => {\n      try {\n" +
                 "        const href = String((typeof window !== 'undefined' && window.location && window.location.href) || '');\n" +
                 "        if (!href) return 'ok';\n        const low = href.toLowerCase();\n" +
-                "        if (/^(devtools:|data:|chrome:|chrome-extension:|edge:|blob:|plugin:)/.test(low)) return 'reject';\n" +
+                "        if (/^(?:devtools|data|chrome(?:-extension)?|edge|blob|plugin|agy-mcp-app|agy-browser-stream|agy-favicon):/.test(low)) return 'reject';\n" +
                 "        const ttl = String(document.title || '').trim();\n" +
                 "        const bareAux = /^(?:untitled|launchpad)$/i.test(ttl) || /(?:^|\\/)launchpad(?:\\.html)?(?:[?#]|$)/i.test(href);\n" +
                 "        if (low.startsWith('vscode-file://') || low.startsWith('app://') || low.startsWith('about:')) return bareAux ? 'reject' : 'ok';\n" +

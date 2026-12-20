@@ -453,3 +453,77 @@ test('Antigravity v2.41.1: sideQuestionButton fallback excludes model-selector-t
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Antigravity v2.42.0: native C#/Swift host guards reject custom schemes and titlebar-overlay syncs wcvBrowser.setThemeColor', () => {
+  const v242Schemes = ['agy-mcp-app', 'agy-browser-stream', 'agy-favicon'];
+  const csharpSrc = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
+  const swiftSrc = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'CdpClient.swift'), 'utf8');
+
+  for (const scheme of v242Schemes) {
+    assert.equal(
+      csharpSrc.split(scheme).length - 1,
+      4,
+      `installer/common/CdpClient.cs must guard ${scheme}: across all 4 filter/guard locations`
+    );
+    assert.equal(
+      swiftSrc.split(scheme).length - 1,
+      4,
+      `installer/macos/Common/CdpClient.swift must guard ${scheme}: across all 4 filter/guard locations`
+    );
+  }
+
+  // Verify titlebar-overlay.js pushes --background to wcvBrowser.setThemeColor (deduped + teardown restore)
+  const wcvColors = [];
+  const attrs = new Map();
+  const props = new Map();
+  const html = {
+    setAttribute(k, v) { attrs.set(String(k), String(v)); },
+    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+    removeAttribute(k) { attrs.delete(String(k)); },
+    style: {
+      setProperty(k, v) { props.set(String(k), String(v)); },
+      getPropertyValue(k) { return props.get(String(k)) || ''; },
+      removeProperty(k) { props.delete(String(k)); },
+    },
+  };
+  let curBg = '#121318';
+  const doc = {
+    documentElement: html,
+    body: { classList: { contains: () => false } },
+    getElementById: (id) => (id === 'ag-prism-css' ? { sheet: {} } : null),
+  };
+  const sb = {
+    document: doc,
+    electronNative: {
+      customWindowControls: true,
+      wcvBrowser: { setThemeColor: (hex) => { wcvColors.push(hex); return Promise.resolve(); } },
+    },
+    addEventListener() {},
+    removeEventListener() {},
+    setTimeout() { return 1; },
+    clearTimeout() {},
+    getComputedStyle: () => ({ getPropertyValue: (k) => (k === '--background' ? curBg : '') }),
+    Set, Map, Array, Object, Number, Math, String, Boolean, Promise,
+  };
+  sb.window = sb;
+  sb.globalThis = sb;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT_DIR, 'src', 'runtime', 'titlebar-overlay.js'), 'utf8'), sb);
+  const helper = sb.__agPrismTitleBarOverlay;
+
+  // 1) Initial sync pushes uppercase --background hex and dedupes repeats
+  helper.syncTitleBarOverlay({ doc, win: sb, palette: 'obsidian', isDark: true });
+  helper.syncTitleBarOverlay({ doc, win: sb, palette: 'obsidian', isDark: true });
+  assert.deepEqual(wcvColors, ['#121318']);
+  assert.equal(html.getAttribute('data-ag-custom-win-controls'), '1');
+
+  // 2) Switching theme updates wcvBrowser backing color immediately
+  curBg = '#fafbfd';
+  helper.syncTitleBarOverlay({ doc, win: sb, palette: 'obsidian', lightPreset: 'crystal', isDark: false });
+  assert.deepEqual(wcvColors, ['#121318', '#FAFBFD']);
+
+  // 3) Teardown clears custom-win-controls attr and restores host --background
+  curBg = '#131313';
+  helper.dispose(doc, sb);
+  assert.equal(html.getAttribute('data-ag-custom-win-controls'), null);
+  assert.deepEqual(wcvColors, ['#121318', '#FAFBFD', '#131313']);
+});
