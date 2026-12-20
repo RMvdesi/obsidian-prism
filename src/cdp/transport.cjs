@@ -15,7 +15,10 @@ function isEligibleTarget(target) {
     lowUrl.startsWith('chrome-extension:') ||
     lowUrl.startsWith('edge:') ||
     lowUrl.startsWith('blob:') ||
-    lowUrl.startsWith('plugin:')
+    lowUrl.startsWith('plugin:') ||
+    lowUrl.startsWith('agy-mcp-app:') ||
+    lowUrl.startsWith('agy-browser-stream:') ||
+    lowUrl.startsWith('agy-favicon:')
   ) {
     return false;
   }

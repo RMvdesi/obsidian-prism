@@ -46,12 +46,12 @@ function buildFullPrimarySnapshotHtml() {
     <main data-testid="main-content-body">
       <div data-testid="conversation-view">
         <div data-testid="autoscroll-viewport">
-          <div data-testid="step-plan"></div>
+          <div data-testid="step-plan-chip"></div>
         </div>
         <div data-testid="agent-input-box">
-          <div data-testid="composer-footer">
+          <div class="agy-composer-footer">
             <button data-testid="model-selector-trigger">Model</button>
-            <button data-testid="side-question-button">/btw</button>
+            <button data-testid="side-question-toolbar-button">/btw</button>
           </div>
         </div>
       </div>
@@ -166,7 +166,7 @@ test('buildLiveProbeExpression 语法合法且严格保持零写入/零点击/�
       title: 'Antigravity - Main',
       documentElement: { getAttribute: () => '1.0.8-beta.3', setAttribute: () => { writeAttempts += 1; } },
       querySelectorAll(sel) {
-        return sel.includes('data-testid') || sel.includes('.agy-shell') || sel.includes('data-radix-popper') ? [fakeEl] : [];
+        return sel.includes('data-testid') || sel.includes('.agy-shell') || sel.includes('.agy-composer-footer') || sel.includes('data-radix-popper') ? [fakeEl] : [];
       },
     },
     location: { protocol: 'vscode-file:' },
@@ -451,5 +451,25 @@ test('Antigravity v2.41.1: sideQuestionButton fallback excludes model-selector-t
     assert.equal(sqMatched.count, 1, 'only the real /btw button should match');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Antigravity v2.42.0: N-2 retirement demotes v2.35/v2.36 aliases to fallback and matrix records 2.42.0 custom schemes', () => {
+  const legacyHtml = buildFullPrimarySnapshotHtml()
+    .replace('class="agy-composer-footer"', 'data-testid="composer-footer"')
+    .replace('data-testid="step-plan-chip"', 'data-testid="step-plan"')
+    .replace('data-testid="side-question-toolbar-button"', 'data-testid="side-question-button"');
+  const legacyRep = selectorsMod.evaluateSelectorsInDoc(parseHtmlToReadonlyDoc(legacyHtml));
+  assert.equal(legacyRep.overallStatus, 'FALLBACK_ONLY');
+  assert.equal(legacyRep.counts.brokenCritical, 0);
+  for (const id of ['composerFooter', 'stepPlan', 'sideQuestionButton']) {
+    const row = legacyRep.results.find((r) => r.id === id);
+    assert.equal(row?.matchedLayer, 'fallback', `Legacy v2.35/v2.36 alias for ${id} must match fallback after N-2 retirement`);
+    assert.equal(row?.status, 'FALLBACK_ONLY');
+  }
+
+  const matrixDoc = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'host-compat', 'matrix.md'), 'utf8');
+  for (const needle of ['v2.42.0', 'agy-mcp-app://', 'agy-browser-stream://', 'agy-favicon://']) {
+    assert.ok(matrixDoc.includes(needle), `docs/host-compat/matrix.md missing 2.42.0 entry: ${needle}`);
   }
 });

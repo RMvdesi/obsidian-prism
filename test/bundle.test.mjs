@@ -3656,6 +3656,60 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
   const spoofOmniRes = vm.runInNewContext(omniExpr, spoofAppSandbox);
   assert.equal(spoofOmniRes.status, 'skipped-non-host');
   assert.equal(spoofAppWin.__agPrismOmniServerMeta, undefined, 'Omni server token must NEVER be injected into non-host wcvBrowser pages');
+
+  // Antigravity 2.42.0 custom schemes (agy-mcp-app://, agy-browser-stream://, agy-favicon://) must be rejected by CDP target filter and all renderer host guards
+  const hostGuardMod = require('../src/channels/host-guard.cjs');
+  const mainGuardFn = `(() => {\n${hostGuardMod.CHANNEL_MAIN_FRAME_HOST_GUARD}\nreturn { ok: true, status: 'allowed' };\n})()`;
+  const v242CustomUrls = [
+    'agy-mcp-app://h-0123456789abcdef0123456789abcdef/',
+    'agy-mcp-app://a-0123456789abcdef0123456789abcdef/',
+    'agy-browser-stream://capture/',
+    'agy-favicon://abcdef0123456789/',
+  ];
+  for (const customUrl of v242CustomUrls) {
+    assert.equal(
+      cdp.isEligibleTarget({
+        type: 'page',
+        title: 'Antigravity',
+        url: customUrl,
+        webSocketDebuggerUrl: 'ws://127.0.0.1:14470/v242-custom',
+      }),
+      false,
+      `isEligibleTarget must reject Antigravity 2.42.0 custom scheme: ${customUrl}`
+    );
+    const customDoc = {
+      title: 'Antigravity',
+      readyState: 'complete',
+      documentElement: { setAttribute() {}, hasAttribute: () => false, removeAttribute() {} },
+      head: { appendChild() {} },
+      body: { classList: { contains: () => false } },
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    const customWin = { location: { href: customUrl }, document: customDoc, addEventListener() {} };
+    customWin.window = customWin;
+    customWin.self = customWin;
+    customWin.top = customWin;
+    const customSandbox = { window: customWin, document: customDoc, location: customWin.location, globalThis: customWin, setTimeout, clearTimeout };
+    assert.equal(
+      vm.runInNewContext(expr1, customSandbox).status,
+      'skipped-non-host',
+      `Ch1 host guard must reject ${customUrl}`
+    );
+    assert.equal(
+      vm.runInNewContext(omniExpr, customSandbox).status,
+      'skipped-non-host',
+      `Omni/Sidebar host guard must reject ${customUrl}`
+    );
+    assert.equal(
+      vm.runInNewContext(mainGuardFn, customSandbox).status,
+      'skipped-non-host',
+      `Main-frame channel host guard must reject ${customUrl}`
+    );
+  }
 });
 
 test('Antigravity v2.33.0+ dual-layer CDP opt-in guard: shortcut lossless patch/restore, main-host filter, single-prompt dedup & single-instance-lock safe relaunch', async () => {
