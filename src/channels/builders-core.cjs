@@ -29,7 +29,7 @@ function isSafeV2SidebarClientSource(src) {
   return true;
 }
 
-function createCoreChannelBuilders({ rootDir, pluginVersion, readConfig, bundleCache }) {
+function createCoreChannelBuilders({ rootDir, pluginVersion, readConfig, detectSystemUiLocale, bundleCache }) {
   function readCompiledOmniClient(opts = null) {
     const omniPath = path.join(rootDir, 'vendor', 'omni-viewer', 'omni-client.js');
     if (!fs.existsSync(omniPath)) {
@@ -203,7 +203,12 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
     if (!fs.existsSync(sidebarPath)) {
       return { minCode: '', codeHash: '' };
     }
-    const sig = getFileSig(sidebarPath);
+    const cfg = opts?.config || readConfig?.() || {};
+    const lang = cfg.language || cfg.lang || 'auto';
+    const locale = lang === 'auto' ? detectSystemUiLocale?.() : lang;
+    const ruPath = path.join(rootDir, 'vendor/sidebar-studio/sidebar-ru.json');
+    const russian = /^ru(?:$|[-_.])|^(?:russian|русский)$/i.test(locale) && fs.existsSync(ruPath);
+    const sig = getFileSig(sidebarPath) + (russian ? '|' + getFileSig(ruPath) : '');
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('sidebar');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
@@ -212,13 +217,28 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
     return bundleCache.resolveChannelAssetsWithDiskCache({
       channelName: 'sidebar',
       sig,
-      fileEntries: [{ rel: 'vendor/sidebar-studio/sidebar-client.js', fullPath: sidebarPath }],
-      extraTag: 'v2safe',
+      fileEntries: [{ rel: 'vendor/sidebar-studio/sidebar-client.js', fullPath: sidebarPath },
+        ...(russian ? [{ rel: 'vendor/sidebar-studio/sidebar-ru.json', fullPath: ruPath }] : [])],
+      extraTag: russian ? 'v2safe-ru' : 'v2safe',
       opts,
       compileFn: () => {
-        const rawText = fs.readFileSync(sidebarPath, 'utf8');
+        let rawText = fs.readFileSync(sidebarPath, 'utf8');
         if (!isSafeV2SidebarClientSource(rawText)) {
           return { minCode: '', codeHash: '' };
+        }
+        if (russian) {
+          const { labels, templates } = JSON.parse(fs.readFileSync(ruPath, 'utf8'));
+          // Keep the original JS expressions. Translate only literal text between them.
+          for (const [key, value] of Object.entries(templates)) {
+            const parts = key.split(/(\$\{[^}]*\})/g);
+            const translated = value.split(/(\$\{[^}]*\})/g);
+            if (parts.length !== translated.length || parts.some((v, i) => i % 2 && v !== translated[i])) continue;
+            const text = translated.map((v, i) => i % 2 ? v : v.replace(/[`$\\]/g, '\\$&')).join('');
+            rawText = rawText.replaceAll('`' + key + '`', () => '`' + text + '`');
+          }
+          for (const [key, value] of Object.entries(labels)) {
+            rawText = rawText.replaceAll("'" + key + "'", () => JSON.stringify(value.replace(/\\n/g, '\n')));
+          }
         }
         const minCode = minifySingleSource(rawText, { allowMemberProps: false });
         const codeHash = computeHash(minCode);

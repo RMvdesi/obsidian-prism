@@ -76,6 +76,7 @@ bundleCache = createBundleCache({
 });
 
 const coreBuilders = createCoreChannelBuilders({
+  detectSystemUiLocale: localeDialog.detectSystemUiLocale,
   rootDir: ROOT_DIR,
   pluginVersion: PLUGIN_VERSION,
   readConfig: configStore.readConfig,

@@ -180,7 +180,7 @@ export function formatTimecodeMs(seconds) {
   return `${pad2(min)}:${pad2(sec)}.${pad3(ms)}`;
 }
 
-// 9-language table: [zh-CN, zh-TW, en, ja, ko, es, fr, de, tr]
+// 10-language table: [zh-CN, zh-TW, en, ja, ko, es, fr, de, tr, ru]
 export const WORKBENCH_I18N = {
   viewCanvas: ['画布', '畫布', 'Canvas', 'キャンバス', '캔버스', 'Lienzo', 'Canevas', 'Leinwand'],
   viewSource: ['源码', '原始碼', 'Source', 'ソース', '소스', 'Código', 'Source', 'Quelltext'],
@@ -514,13 +514,14 @@ html, body {
 `;
 
 function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
-  const LANG_IDX = { 'zh-CN': 0, 'zh-TW': 1, en: 2, ja: 3, ko: 4, es: 5, fr: 6, de: 7, tr: 8 };
+  const LANG_IDX = { 'zh-CN': 0, 'zh-TW': 1, en: 2, ja: 3, ko: 4, es: 5, fr: 6, de: 7, tr: 8, ru: 9 };
   const normalizeLang = (raw) => {
     const s = String(raw || '').trim();
     const lo = s.toLowerCase();
     if (lo === 'yue' || lo.startsWith('yue-') || lo === 'zh-yue' || lo.includes('cantonese')) return 'zh-CN';
     if (lo === 'zh-hk' || lo === 'zh-mo' || lo === 'zh-tw' || lo.startsWith('zh-hant')) return 'zh-TW';
     if (lo === 'tr' || lo.startsWith('tr-') || lo === 'turkish' || lo === 'türkçe') return 'tr';
+    if (/^ru(?:$|[-_])/.test(lo) || lo === 'russian' || lo === 'русский') return 'ru';
     return Object.prototype.hasOwnProperty.call(LANG_IDX, s) ? s : 'zh-CN';
   };
   const urlQs = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
@@ -1424,7 +1425,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     img.src = url;
   }
 
-  // ── Engine 2 & 5: Pan-Zoom Vector / Bitmap / Mermaid Stage ───────────────
+  // ── Engine 2 & 5: Pan-Zoom Vector / Bitmap / Mermaid Stage —
   function mountPanZoomStage({ isVector, svgMarkup, imgUrl, rawSource }) {
     let viewMode = 'canvas';
     let backdrop = 'checker';
@@ -2058,7 +2059,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     };
   }
 
-  // ── Engine 3: HTML Responsive Sandbox & PDF Native Stream ─────────────────
+  // ── Engine 3: HTML Responsive Sandbox & PDF Native Stream —
   // 严格核验目标资源确实为真实 PDF（文件后缀 .pdf 或后端确认 application/pdf），严禁显式 kind=pdf 绕过沙盒加载 HTML/SVG
   function isVerifiedPdfResource() {
     const cleanPath = String(state.path || '').split(/[?#]/)[0].trim().toLowerCase();
@@ -2207,7 +2208,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     return () => {};
   }
 
-  // ── Engine 4a: Data Table Stage (CSV / TSV / JSONL) ───────────────────────
+  // ── Engine 4a: Data Table Stage (CSV / TSV / JSONL) —
   function mountTableStage() {
     toolsEl.replaceChildren();
     stageEl.replaceChildren();
@@ -2396,7 +2397,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     return () => {};
   }
 
-  // ── Engine 4b: Font Waterfall Specimen Stage (TTF / OTF / WOFF2) ──────────
+  // ── Engine 4b: Font Waterfall Specimen Stage (TTF / OTF / WOFF2) —
   function mountFontStage() {
     toolsEl.replaceChildren();
     stageEl.replaceChildren();
@@ -2489,7 +2490,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     };
   }
 
-  // ── Fallback Plain Text Stage ─────────────────────────────────────────────
+  // ── Fallback Plain Text Stage —
   function mountPlainTextStage() {
     toolsEl.replaceChildren();
     stageEl.replaceChildren();
@@ -2546,7 +2547,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     return () => {};
   }
 
-  // ── Master Loader & Dispatcher ────────────────────────────────────────────
+  // ── Master Loader & Dispatcher —
   let loadSeq = 0;
 
   async function mountCurrentResource() {
@@ -2787,6 +2788,7 @@ export function renderWorkbenchHtml(ctx = {}) {
       ? 'zh-TW'
       : rawLangLow === 'tr' || rawLangLow.startsWith('tr-') || rawLangLow === 'turkish' || rawLangLow === 'türkçe'
       ? 'tr'
+      : /^ru(?:$|[-_])|^(?:russian|русский)$/.test(rawLangLow) ? 'ru'
       : ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'ru'].includes(rawLang)
       ? rawLang
       : 'zh-CN';

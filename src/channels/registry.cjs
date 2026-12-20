@@ -99,8 +99,8 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   }),
   defineSpec({
     id: 'sidebar', cacheFormat: 'minCode', channelNumber: 3, order: 30, tier: 'core', topLevelPack: true,
-    label: 'Sidebar Studio', configKeys: ['sidebarStudio'],
-    files: ['vendor/sidebar-studio/sidebar-client.js'], mountGlobal: '__agPrismSidebar', bindingConst: 'SIDEBAR_BINDING',
+    label: 'Sidebar Studio', configKeys: ['sidebarStudio', 'language'],
+    files: ['vendor/sidebar-studio/sidebar-client.js', 'vendor/sidebar-studio/sidebar-ru.json'], mountGlobal: '__agPrismSidebar', bindingConst: 'SIDEBAR_BINDING',
     probeHashKey: '', probeExtraKeys: ['hasSidebarBridge'], hashMode: 'none', budgetBytes: 144 * 1024,
     probeLines: [
       "hasSidebarBridge: Boolean(window.__agPrismSidebarBridge && typeof window.__agPrismSidebarBridge.call === 'function')",
@@ -112,7 +112,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       probeHashField: '', cdpShouldFn: '', cdpBuildFn: 'buildSidebarStudioExpression', cdpRemoveConst: 'SIDEBAR_REMOVE_EXPRESSION',
     },
     defaultShouldEnable: (cfg) => cfg?.sidebarStudio === 'on',
-    cfgSig: (cfg) => (cfg?.sidebarStudio === 'on' ? 'on' : 'off'),
+    cfgSig: (cfg) => (cfg?.sidebarStudio === 'on' ? 'on:' + (cfg.language || cfg.lang || 'auto') : 'off'),
   }),
   defineSpec({
     id: 'hostI18n', cacheFormat: 'runtimeAndDict', channelNumber: 4, order: 40, tier: 'i18n',
@@ -464,7 +464,7 @@ function createChannelRegistry({ builders, readConfig }) {
       'sidebar',
       (cfg) => (cfg && typeof cfg === 'object' ? reconcileConfigAliases(cfg) : readConfig()).sidebarStudio === 'on',
       builders.buildSidebarStudioExpression,
-      (_cfg, opts) => builders.buildSidebarStudioExpression(null, null, opts)
+      (config, opts) => builders.buildSidebarStudioExpression(null, null, { ...opts, config })
     ),
     bindEntry('hostI18n', builders.shouldEnableHostI18n, builders.buildHostI18nExpression, (cfg, opts) => builders.buildHostI18nExpression(cfg, null, opts)),
     bindEntry('swarmI18n', builders.shouldEnableSwarmI18n, builders.buildSwarmI18nExpression, (cfg, opts) => builders.buildSwarmI18nExpression(cfg, null, opts)),

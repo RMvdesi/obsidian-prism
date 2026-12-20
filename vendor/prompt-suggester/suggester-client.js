@@ -116,6 +116,7 @@
     if (/^fr(?:\b|-)/.test(s) || s === 'french') return 'fr';
     if (/^de(?:\b|-)/.test(s) || s === 'german') return 'de';
     if (/^tr(?:\b|-)/.test(s) || s === 'turkish' || s === 'türkçe' || s === 'turkce') return 'tr';
+    if (/^ru(?:$|[-_])/.test(s) || s === 'russian' || s === 'русский') return 'ru';
     if (/^en(?:\b|-)/.test(s) || s === 'english') return 'en';
     return '';
   }
