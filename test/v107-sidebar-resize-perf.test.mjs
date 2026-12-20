@@ -1015,4 +1015,147 @@ test('style.css hygiene & PR #10 / P0-1 / P0-2 CSS contracts (0 :has(), 0 non-AS
     css.includes('html[data-ag-cs-model-menu="1"] :is([data-ag-cs-model-submenu="1"],[data-testid="context-menu-submenu-popup"]){z-index:65 !important;}'),
     'style.css must elevate PR #10 model submenu & context-menu-submenu-popup to z-index:65 above overlay z-index:60'
   );
+  assert.match(
+    css,
+    /&\[data-ag-cs-theme="light"\] \.ag-cs-sidebar-glide-pill\{background-color:color-mix\(in srgb,var\(--ag-cs-accent\) 9%,#0000\);?\}/,
+    'style.css must override light-mode glide pill with translucent background-color without clobbering background-image'
+  );
+  const cssFlatten = require(path.join(ROOT, 'src', 'compiler', 'css-flatten.cjs'));
+  const cssPack = require(path.join(ROOT, 'src', 'compiler', 'css-pack.cjs'));
+  const buckets = cssPack.splitCssIntoBuckets(cssPack.minifyCss(cssFlatten.flattenNestedCss(cssPack.minifyCss(css))));
+  assert.match(
+    buckets.themeLight || '',
+    /\[data-ag-cs-theme="light"\] \.ag-cs-sidebar-glide-pill\{background-color:color-mix\(in srgb,var\(--ag-cs-accent\) 9%,#0000\)\}/,
+    'Light-mode glide pill override must route into the themeLight CSS bucket'
+  );
+});
+
+test('Issue #491 stream-choreography: virtualized AGY 2.42.0 wrappers resolve shared conversation-list-sidebar & preserve glide offset', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'stream-choreography.js'), 'utf8');
+  const env = makeFakeTimers(3000);
+  const html = makeMiniNode('html', { 'data-ag-cs-sidebar': 'on', 'data-ag-cs-motion': 'ultra', 'data-ag-cs-theme': 'light' });
+  const body = makeMiniNode('body');
+  html.appendChild(body);
+
+  const listA = makeMiniNode('div', { 'data-testid': 'conversation-list-sidebar' }, { left: 0, top: 166, width: 260, height: 500 });
+  let listABtnLookups = 0;
+  listA.getElementsByTagName = (tag) => {
+    if (String(tag).toLowerCase() === 'button') listABtnLookups += 1;
+    return listA.querySelectorAll(tag);
+  };
+  const trackA = makeMiniNode('div', { class: 'w-full relative' }, { left: 0, top: 166, width: 260, height: 500 });
+  listA.appendChild(trackA);
+  body.appendChild(listA);
+
+  const wrapVirtualizedRow = (track, row, rect) => {
+    const outer = makeMiniNode('div', { class: 'pb-1 pl-5' }, rect);
+    const mid = makeMiniNode('div', { class: 'w-full h-full' }, rect);
+    const inner = makeMiniNode('div', { class: 'w-full h-full' }, rect);
+    inner.appendChild(row);
+    mid.appendChild(inner);
+    outer.appendChild(mid);
+    track.appendChild(outer);
+    return row;
+  };
+
+  const r0Rect = { left: 28, top: 255, width: 224, height: 31, right: 252, bottom: 286 };
+  const r1Rect = { left: 28, top: 286, width: 224, height: 31, right: 252, bottom: 317 };
+  const row0 = wrapVirtualizedRow(trackA, makeMiniNode('div', {
+    'data-testid': 'conversation-row-sidebar',
+    'data-cascade-id': 'cid-v0',
+    'data-selected': 'true',
+  }, r0Rect), r0Rect);
+  const row1 = wrapVirtualizedRow(trackA, makeMiniNode('div', {
+    'data-testid': 'conversation-row-sidebar',
+    'data-cascade-id': 'cid-v1',
+    'data-selected': 'false',
+  }, r1Rect), r1Rect);
+  const stopBtn = makeMiniNode('button', { 'data-testid': 'sidebar-stop-button', 'aria-label': 'Stop' });
+  row1.appendChild(stopBtn);
+
+  const fakeDoc = {
+    hidden: false,
+    documentElement: html,
+    body,
+    createElement: (t) => makeMiniNode(t),
+    getElementById: (id) => html.querySelector(`#${id}`),
+    querySelector: (s) => html.querySelector(s),
+    querySelectorAll: (s) => html.querySelectorAll(s),
+  };
+
+  const glideCalls = [];
+  const sb = {
+    document: fakeDoc,
+    performance: env.performance,
+    setTimeout: env.setTimeout,
+    clearTimeout: env.clearTimeout,
+    requestAnimationFrame: env.requestAnimationFrame,
+    cancelAnimationFrame: env.cancelAnimationFrame,
+    Map, WeakMap, Set, WeakSet, Array, Object, Math, Number, String, Boolean, Date,
+  };
+  sb.window = sb;
+  sb.globalThis = sb;
+  vm.runInNewContext(src, sb);
+
+  const ctl = sb.__agPrismStreamChoreography.createStreamChoreographyController({
+    motionEngine: {
+      glideIndicator(pill, fromRect, toRect, opts) {
+        glideCalls.push({ pill, fromRect, toRect, opts });
+      },
+    },
+    isDestroyed: () => false,
+    isMotionStandardOrUltra: () => true,
+    isMotionUltra: () => true,
+    isConvRunning: () => false,
+    isThoughtIsolatedNode: () => false,
+    isThoughtMutationRecord: () => false,
+    isManagedThoughtPanel: () => false,
+    setAttrIfChanged: (el, k, v) => { if (el.getAttribute(k) !== v) el.setAttribute(k, v); },
+    runGuardedMut: (fn) => fn(),
+  });
+
+  // 1) Baseline snapshot on row0 inside 3 nested virtualized wrappers
+  const snap0 = ctl.measureSidebarSelectionSnapshot();
+  assert.equal(snap0.s.rx, 28, 'rx must be measured against shared conversation-list-sidebar');
+  assert.equal(snap0.s.ry, 89, 'ry must be measured against shared conversation-list-sidebar (255 - 166)');
+  assert.equal(listABtnLookups, 1, 'batchRun fast path must activate across virtualized wrappers in the same list');
+  ctl.syncSidebarSelectionGlide(snap0);
+  assert.equal(row1.getAttribute('data-ag-cs-row-running'), '1', 'batchRun fast path must detect running stop button in nested wrapper');
+
+  // 2) Switch row0 -> row1 with listA scrolled by +20px (row1 shifts visually to top=266)
+  listA.scrollTop = 20;
+  row0._rect = { ...r0Rect, top: 235, bottom: 266 };
+  row1._rect = { ...r1Rect, top: 266, bottom: 297 };
+  row0.setAttribute('data-selected', 'false');
+  row1.setAttribute('data-selected', 'true');
+  const snap1 = ctl.measureSidebarSelectionSnapshot();
+  assert.equal(snap1.s.ry, 120, 'ry must include scrollTop (266 - 166 + 20)');
+  ctl.syncSidebarSelectionGlide(snap1);
+
+  assert.equal(glideCalls.length, 1, 'Switching between virtualized rows must invoke glideIndicator');
+  assert.equal(glideCalls[0].fromRect.left, 28);
+  assert.equal(glideCalls[0].fromRect.top, 235, 'fromRect.top must reflect previous row shifted by scrollTop (166 + 89 - 20)');
+  assert.equal(glideCalls[0].toRect.top, 266);
+  assert.equal(glideCalls[0].fromRect.top - glideCalls[0].toRect.top, -31, 'Non-zero -31px delta must be preserved (no noop degradation)');
+  assert.equal(glideCalls[0].pill.getAttribute('data-ag-cs-glide-running'), '1');
+
+  // 3) Cross-project list switch must glide from previous viewport rect rather than applying old ry onto listB
+  const listB = makeMiniNode('div', { 'data-testid': 'conversation-list-sidebar' }, { left: 0, top: 420, width: 260, height: 300 });
+  const trackB = makeMiniNode('div', { class: 'w-full relative' }, { left: 0, top: 420, width: 260, height: 300 });
+  listB.appendChild(trackB);
+  body.appendChild(listB);
+  const r2Rect = { left: 28, top: 448, width: 224, height: 31, right: 252, bottom: 479 };
+  const row2 = wrapVirtualizedRow(trackB, makeMiniNode('div', {
+    'data-testid': 'conversation-row-sidebar',
+    'data-cascade-id': 'cid-v2',
+    'data-selected': 'true',
+  }, r2Rect), r2Rect);
+  row1.setAttribute('data-selected', 'false');
+  ctl.syncSidebarSelectionGlide(ctl.measureSidebarSelectionSnapshot());
+  assert.equal(glideCalls.length, 2);
+  assert.equal(glideCalls[1].fromRect.top, 266, 'Cross-list switch must preserve previous row viewport top (266), not listB.top + old ry');
+  assert.equal(glideCalls[1].toRect.top, 448);
+
+  ctl.clearTransientTimers();
+  assert.equal(env.timers.size, 0);
 });
