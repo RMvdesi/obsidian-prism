@@ -86,23 +86,30 @@ const lstatSafeSync = (p, isDir) => {
 const lstatSafeAsync = async (p, isDir) => {
   try { return checkStat(await fs.promises.lstat(p), isDir, p); } catch (err) { if (err?.code === 'ENOENT') return null; throw err; }
 };
-function assertSafeFileSync(filePath, checkRealpath = false) {
+function resolveTrustedDraftsPath(filePath) {
   const resolved = path.resolve(String(filePath || ''));
-  const st = lstatSafeSync(resolved, false);
-  lstatSafeSync(path.dirname(resolved), true);
-  if (st && checkRealpath) fsSafe.assertSafeRegularFileSync(resolved, Number.MAX_SAFE_INTEGER);
+  const rawDir = path.dirname(resolved);
+  const trustedDir = fsSafe.resolveTrustedWindowsGeminiRootJunction(rawDir);
+  const dir = trustedDir || rawDir;
+  const target = trustedDir ? path.join(dir, path.basename(resolved)) : resolved;
+  return { resolved, rawDir, dir, target };
+}
+function assertSafeFileSync(filePath, checkRealpath = false) {
+  const { dir, target } = resolveTrustedDraftsPath(filePath);
+  const st = lstatSafeSync(target, false);
+  lstatSafeSync(dir, true);
+  if (st && checkRealpath) fsSafe.assertSafeRegularFileSync(target, Number.MAX_SAFE_INTEGER);
   return st;
 }
 async function assertSafeFileAsync(filePath, checkRealpath = false) {
-  const resolved = path.resolve(String(filePath || ''));
-  const dir = path.dirname(resolved);
-  const st = await lstatSafeAsync(resolved, false);
+  const { dir, target } = resolveTrustedDraftsPath(filePath);
+  const st = await lstatSafeAsync(target, false);
   await lstatSafeAsync(dir, true);
   if (st && checkRealpath) {
     try {
-      const [real, realParent] = await Promise.all([fs.promises.realpath(resolved), fs.promises.realpath(dir)]);
-      if (fsSafe.normalizeFsComparePath(real) !== fsSafe.normalizeFsComparePath(path.join(realParent, path.basename(resolved)))) {
-        throw new Error(`Refusing reparse point or redirected file: ${resolved}`);
+      const [real, realParent] = await Promise.all([fs.promises.realpath(target), fs.promises.realpath(dir)]);
+      if (fsSafe.normalizeFsComparePath(real) !== fsSafe.normalizeFsComparePath(path.join(realParent, path.basename(target)))) {
+        throw new Error(`Refusing reparse point or redirected file: ${target}`);
       }
     } catch (err) { if (/Refusing /.test(String(err?.message || ''))) throw err; }
   }
@@ -112,7 +119,7 @@ async function assertSafeFileAsync(filePath, checkRealpath = false) {
 const DIRTY_STORE_REFS = new Set();
 const FILE_WRITE_BARRIERS = new Map();
 let beforeExitArmed = false;
-const barrierKeyForPath = (filePath) => fsSafe.normalizeFsComparePath(filePath);
+const barrierKeyForPath = (filePath) => fsSafe.normalizeFsComparePath(resolveTrustedDraftsPath(filePath).target);
 const hasActiveFileBarrier = (filePath) => FILE_WRITE_BARRIERS.has(barrierKeyForPath(filePath));
 
 function enqueueFileBarrier(filePath, taskFn) {
@@ -292,14 +299,14 @@ export class ComposerDraftsStore {
   async _commitAsync(entries, keepKey, iterEpoch) {
     if (this._disposed || this._writeEpoch !== iterEpoch) return { aborted: true, entries, json: '' };
     const json = this._enforceLimits(entries, keepKey);
-    const dir = path.dirname(this.filePath);
+    const { dir, target } = resolveTrustedDraftsPath(this.filePath);
     await lstatSafeAsync(dir, true);
     await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
-    await assertSafeFileAsync(this.filePath, true);
-    const wrote = await writeFileAtomicAsync(this.filePath, json, { mode: 0o600, shouldAbort: () => this._disposed || this._writeEpoch !== iterEpoch });
+    await assertSafeFileAsync(target, true);
+    const wrote = await writeFileAtomicAsync(target, json, { mode: 0o600, shouldAbort: () => this._disposed || this._writeEpoch !== iterEpoch });
     if (!wrote) return { aborted: true, entries, json };
     let mtimeMs = -1, size = -1;
-    try { const st = await fs.promises.lstat(this.filePath); if (!st.isSymbolicLink() && st.isFile()) { mtimeMs = st.mtimeMs; size = st.size; } } catch {}
+    try { const st = await fs.promises.lstat(target); if (!st.isSymbolicLink() && st.isFile()) { mtimeMs = st.mtimeMs; size = st.size; } } catch {}
     return { aborted: false, entries, json, mtimeMs, size };
   }
 

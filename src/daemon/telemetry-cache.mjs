@@ -8,6 +8,7 @@ import {
   USAGE_CACHE_MAX_SCOPES, USAGE_CACHE_MAX_TOTAL_RECORDS, resolveUsageCachePath, discoverActivePort,
 } from './constants.mjs';
 import { assertNotSymlinkSync, assertNotSymlinkAsync, writeFileAtomicSync, writeFileAtomicAsync } from './fs-atomic.mjs';
+import fsSafe from '../utils/fs-safe.cjs';
 import { normalizeUsageScopeKey, resolveUsageScopeKey, sanitizeUsageRecord, hasRealUsageRecord } from './telemetry-scope.mjs';
 import { hasAnyLocalConversationFile, resolveParentRefWorkspace } from './telemetry-rollup-helpers.mjs';
 
@@ -477,11 +478,13 @@ export function loadUsageDiskCache(tel) {
     return m;
   };
   try {
-    const dir = path.dirname(cacheFile);
-    if (fs.existsSync(cacheFile)) {
-      const dirStat = fs.lstatSync(dir), lst = fs.lstatSync(cacheFile);
+    const rawDir = path.dirname(cacheFile);
+    const dir = fsSafe.resolveTrustedWindowsGeminiRootJunction(rawDir) || rawDir;
+    const safeFile = dir !== rawDir ? path.join(dir, path.basename(cacheFile)) : cacheFile;
+    if (fs.existsSync(safeFile)) {
+      const dirStat = fs.lstatSync(dir), lst = fs.lstatSync(safeFile);
       if (!dirStat.isSymbolicLink() && dirStat.isDirectory() && !lst.isSymbolicLink() && lst.isFile() && lst.size > 0 && lst.size <= USAGE_CACHE_MAX_BYTES) {
-        const raw = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+        const raw = JSON.parse(fs.readFileSync(safeFile, 'utf8'));
         if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
           if (raw.version === 2 && raw.scopes && typeof raw.scopes === 'object' && !Array.isArray(raw.scopes)) {
             for (const [rawScope, bucketObj] of Object.entries(raw.scopes)) {

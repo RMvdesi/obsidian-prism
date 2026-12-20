@@ -217,6 +217,8 @@ function assertNotSymlinkSync(targetPath, label = 'path') {
   try {
     const st = fs.lstatSync(targetPath);
     if (st.isSymbolicLink()) {
+      const trusted = fsSafe.resolveTrustedWindowsGeminiRootJunction(targetPath);
+      if (trusted) return fs.lstatSync(trusted);
       throw new Error(`Refusing symbolic link ${label}: ${targetPath}`);
     }
     return st;
@@ -234,6 +236,8 @@ async function assertNotSymlinkAsync(targetPath, label = 'path') {
   try {
     const st = await fs.promises.lstat(targetPath);
     if (st.isSymbolicLink()) {
+      const trusted = fsSafe.resolveTrustedWindowsGeminiRootJunction(targetPath);
+      if (trusted) return await fs.promises.lstat(trusted);
       throw new Error(`Refusing symbolic link ${label}: ${targetPath}`);
     }
     return st;
@@ -246,8 +250,11 @@ async function assertNotSymlinkAsync(targetPath, label = 'path') {
 async function writeFileAtomicAsync(targetPath, content, { mode = 0o600, shouldAbort = null } = {}) {
   const aborted = () => typeof shouldAbort === 'function' && Boolean(shouldAbort());
   if (aborted()) return false;
-  const resolvedTarget = path.resolve(targetPath);
-  const dir = path.dirname(resolvedTarget);
+  const rawResolvedTarget = path.resolve(targetPath);
+  const rawDir = path.dirname(rawResolvedTarget);
+  const trustedDir = fsSafe.resolveTrustedWindowsGeminiRootJunction(rawDir);
+  const dir = trustedDir || rawDir;
+  const resolvedTarget = trustedDir ? path.join(dir, path.basename(rawResolvedTarget)) : rawResolvedTarget;
   const dirStat = await assertNotSymlinkAsync(dir, 'target directory');
   if (dirStat && !dirStat.isDirectory()) {
     throw new Error(`Target parent is not a directory: ${dir}`);
