@@ -79,11 +79,16 @@
 
   function openSidebarTarget(ctx, rawRef, omni) {
     if (typeof omni?.openFile === 'function' && rawRef) {
-      return omni.openFile(rawRef, { target: 'workbench' });
+      return omni.openFile(rawRef, { mode: 'workbench' });
     }
     if (typeof ctx?.node?.click === 'function') {
-      ctx.node.click();
-      return true;
+      ctx.node.setAttribute?.('data-ag-bypass-inline-diff', '1');
+      try {
+        ctx.node.click();
+        return true;
+      } finally {
+        ctx.node.removeAttribute?.('data-ag-bypass-inline-diff');
+      }
     }
     return false;
   }

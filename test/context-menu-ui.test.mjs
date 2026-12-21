@@ -553,3 +553,65 @@ test('5. Wave 4-B: turn-bar reads rect before appendChild, uses __agDomBus incre
   assert.equal(bridge.readTurnMeta(el3)?.cascadeId, 'cid-3');
   assert.equal(keysCalls, afterFirst, 'Subsequent findFiber calls must hit cachedFiberKey in O(1) with 0 Object.keys calls');
 });
+
+test('diff-chip openInSidebar uses mode:"workbench" for omni.openFile and bypasses inline-diff interception via data-ag-bypass-inline-diff', () => {
+  const actions = require(path.join(ROOT, 'vendor', 'context-menu', 'context-menu-actions.js'));
+  const { createInlineDiffClient } = require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-client.js'));
+  const { doc } = createSettingsMiniDom();
+  const winListeners = [];
+  const openFileCalls = [];
+  const win = {
+    document: doc,
+    addEventListener: (t, fn, o) => winListeners.push({ t, fn, o }),
+    removeEventListener: () => {},
+    __agPrismInlineDiffCall: () => {},
+    __agPrismHostLsBridge: { readStepMeta: () => ({ cascadeId: 'c1', stepIndex: 1, uri: '' }), callLs: async () => ({ lines: ['+ok'] }) },
+  };
+  const col = doc.createElement('div');
+  col.className = 'flex flex-col';
+  col.insertBefore = (n) => col.appendChild(n);
+  const row = doc.createElement('div');
+  row.className = 'group flex w-full';
+  row.setAttribute('data-ag-tool-row', '1');
+  const chip = doc.createElement('button');
+  chip.setAttribute('data-ag-diff-chip', '1');
+  const badge = doc.createElement('span');
+  badge.setAttribute('data-testid', 'diff-line-count');
+  badge.textContent = '+1 -0';
+  chip.appendChild(badge);
+  row.appendChild(chip);
+  col.appendChild(row);
+  doc.body.appendChild(col);
+
+  let nativeOpens = 0;
+  chip.click = () => {
+    let stopped = false;
+    const ev = { target: chip, preventDefault() {}, stopPropagation() { stopped = true; }, stopImmediatePropagation() { stopped = true; } };
+    for (const l of winListeners) if (l.t === 'click') l.fn(ev);
+    if (!stopped) nativeOpens += 1;
+  };
+
+  const idc = createInlineDiffClient({ win, doc });
+  try {
+    // 1) Primary path: omni.openFile receives { mode: 'workbench' }
+    const omni = { openFile: (p, opts) => { openFileCalls.push({ p, opts }); return true; } };
+    const m1 = actions.buildDiffChipFlatMenu(
+      { zone: 'conversation', kind: 'diff-chip', target: chip, node: chip, uri: '/tmp/a.js', rawUri: '', isExpanded: false },
+      { doc, win, env: { omni }, t: (k) => k, quoteToComposer: () => {}, openTurnAllDiffs: () => {} }
+    );
+    m1.find((i) => i.id === 'openInSidebar').run();
+    assert.deepEqual(openFileCalls, [{ p: '/tmp/a.js', opts: { mode: 'workbench' } }]);
+
+    // 2) Fallback path (no rawRef, zero global coupling): bypasses inline-diff interception and cleans attribute afterward
+    const m2 = actions.buildDiffChipFlatMenu(
+      { zone: 'conversation', kind: 'diff-chip', target: chip, node: chip, uri: '', rawUri: '', isExpanded: false },
+      { doc, win, env: {}, t: (k) => k, quoteToComposer: () => {}, openTurnAllDiffs: () => {} }
+    );
+    m2.find((i) => i.id === 'openInSidebar').run();
+    assert.equal(nativeOpens, 1, 'openInSidebar fallback must invoke host native click');
+    assert.equal(idc.getDebugState().inlineDiffToggleCount, 0, 'openInSidebar fallback must not toggle inline-diff');
+    assert.equal(chip.hasAttribute('data-ag-bypass-inline-diff'), false, 'temporary bypass attribute must be cleaned after click');
+  } finally {
+    idc.destroy();
+  }
+});
