@@ -470,6 +470,13 @@ test('Issue #516: ui-runtime.js resets outer scrollTop !== 0 without touching au
   ctx.window.__agPrism.sync();
   assert.equal(compWrap.hasAttribute('data-ag-cs-comp-overflow'), false, 'shrunk compWrap must remove data-ag-cs-comp-overflow');
 
+  // 4) Minor outer scrollHeight drift (> cvH + 2) with a normal short compWrap must NOT stamp overflow clip (which clips mascots above composer)
+  convView.scrollHeight = convView.clientHeight + 12;
+  compWrap.scrollHeight = 140;
+  ctx.window.__agPrism.sync();
+  assert.equal(compWrap.hasAttribute('data-ag-cs-comp-overflow'), false, 'short compWrap must not get overflow-y:auto on minor convView drift');
+  convView.scrollHeight = convView.clientHeight;
+
   compWrap.scrollHeight = 500;
   ctx.window.__agPrism.sync();
   assert.equal(compWrap.getAttribute('data-ag-cs-comp-overflow'), '1');
