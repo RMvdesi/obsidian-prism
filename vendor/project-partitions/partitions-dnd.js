@@ -7,8 +7,12 @@ const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof windo
 if (!G) return;
 const STYLE_ID = 'ag-prism-partitions-dnd-css';
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const DROP_A = 'data-sidebar-section-drop-id', SHIFT_A = 'data-ag-pp-shift-item', OWNED_A = 'data-ag-owned';
-const ga = (e, k) => e?.getAttribute?.(k);
+const DROP_A = 'data-sidebar-section-drop-id', SHIFT_A = 'data-ag-pp-shift-item', OWNED_A = 'data-ag-owned', MAIN_HDR = 'main-section-header', ROOT_C = 'ag-prism-partitions-root', ROOT_S = '.' + ROOT_C, PART_A = 'data-part-id', PROJ_A = 'data-project-id', SEC_S = '.ag-prism-part-section', VIRT_A = 'virtual-after-projects', ANCHOR_A = 'data-ag-part-anchor', TID_A = 'data-testid';
+const MAIN_SEL = `[${DROP_A}="${MAIN_HDR}"]`, ANCHOR_SEL = `${MAIN_SEL},[${TID_A}="projects-section-header"],[${TID_A}="pinned-section-header"],[${TID_A}="pinned-section"],[data-pinned-section="true"]`;
+const ga = (e, k) => e?.getAttribute?.(k), sa = (e, k, v) => e?.setAttribute?.(k, v), qs = (e, s) => e?.querySelector?.(s);
+const isOwn = (n, r) => !n || n === r || ga(n, OWNED_A) === '1' || n.classList?.contains?.(ROOT_C);
+const hasAnchor = (nl, r, any) => { for (const n of nl || []) if (n?.nodeType === 1 && !isOwn(n, r) && (any || n.matches?.(ANCHOR_SEL) || qs(n, ANCHOR_SEL))) return true; return false; };
+const isAnchorMut = (m, l, r) => m && (m.type === 'childList' ? ((!m.addedNodes?.length && !m.removedNodes?.length) ? !isOwn(m.target, r) : hasAnchor(m.addedNodes, r, m.target === l) || hasAnchor(m.removedNodes, r, m.target === l)) : m.type === 'attributes' && !isOwn(m.target, r) && (m.attributeName === 'style' ? (ga(m.target, DROP_A) === MAIN_HDR || Boolean(qs(m.target, MAIN_SEL))) : (m.attributeName === DROP_A || m.attributeName === TID_A || m.attributeName === 'data-pinned-section')));
 const DRAG_THRESHOLD_PX = 5;
 const EDGE_ZONE_PX = 40;
 const AUTO_ASSIGN_TTL_MS = 60000;
@@ -70,11 +74,12 @@ function findVirtualCanvas(listEl) {
 const kids = [...(listEl?.children || [])];
 for (let i = 0; i < kids.length; i++) {
 const ch = kids[i];
-if (!ch || ch.getAttribute?.('data-ag-owned') === '1' || ch.classList?.contains?.('ag-prism-partitions-root')) continue;
-if (ch.querySelector?.('[data-sidebar-section-drop-id="main-section-header"],[data-sidebar-section-drop-id="pinned"],[data-testid="pinned-section-header"]')) return ch;
+if (isOwn(ch)) continue;
+if (qs(ch, `${MAIN_SEL},[${DROP_A}="pinned"],[${TID_A}="pinned-section-header"]`)) return ch;
 }
 return null;
 }
+const findVirtualProjectsHdr = (cv) => [...(cv?.children || [])].find((c) => c && (ga(c, DROP_A) === MAIN_HDR || qs(c, MAIN_SEL))) || null;
 const isHiddenBox = (el) => el?.offsetHeight === 0 && isFn(el?.getBoundingClientRect) && !(Number(el.getBoundingClientRect()?.height) > 0);
 function measureVirtualAnchorY(canvas) {
 if (!canvas?.children) return 60;
@@ -83,17 +88,17 @@ const items = canvas.children, rawH = (el) => Number(el.offsetHeight) || Number(
 let projBottom = null, pinnedBottom = null;
 for (let i = 0; i < items.length; i++) {
 const ch = items[i];
-if (!ch || ga(ch, OWNED_A) === '1' || ch.classList?.contains?.('ag-prism-partitions-root')) continue;
+if (isOwn(ch)) continue;
 let drop = ga(ch, DROP_A) || '', ty = null;
-if (!drop) { ty = parseTranslateY(ch); if (ty !== null && ty > 1200) continue; drop = ga(ch.querySelector?.(`[${DROP_A}]`), DROP_A) || ''; }
-if (drop === 'main-section-header') {
+if (!drop) { ty = parseTranslateY(ch); if (ty !== null && ty > 1200) continue; drop = ga(qs(ch, `[${DROP_A}]`), DROP_A) || ''; }
+if (drop === MAIN_HDR) {
 const py = ty !== null ? ty : parseTranslateY(ch), h = rawH(ch);
 if (py === null && canvas._agPpAnchorY > 0) return canvas._agPpAnchorY;
 if (h <= 0 && canvas._agPpAnchorY > 0) return canvas._agPpAnchorY;
 projBottom = Math.round((py ?? (pinnedBottom ?? 37)) + (h > 0 ? h : 23));
 break;
 }
-if (drop === 'pinned' || (!drop && ch.querySelector?.('[data-testid="pinned-section-header"]'))) {
+if (drop === 'pinned' || (!drop && qs(ch, `[${TID_A}="pinned-section-header"]`))) {
 const h = rawH(ch);
 if (h > 0) pinnedBottom = Math.round(((ty !== null ? ty : parseTranslateY(ch)) ?? 0) + h);
 }
@@ -102,12 +107,12 @@ const y = projBottom !== null ? projBottom : (pinnedBottom !== null ? pinnedBott
 canvas._agPpAnchorY = y;
 return y;
 }
-const findProjectsHeader = (listEl, doc) => listEl?.querySelector?.('[data-testid="section-header"][data-section-id="main-section-header"]') || doc?.querySelector?.('[data-testid="section-header"][data-section-id="main-section-header"]') || null;
+const findProjectsHeader = (listEl, doc) => { const s = `[${TID_A}="section-header"][data-section-id="${MAIN_HDR}"]`; return qs(listEl, s) || qs(doc, s) || null; };
 function isNativeProjectsCollapsed(listEl, doc) {
 const hdr = findProjectsHeader(listEl, doc);
 if (!hdr) return false;
 if (ga(hdr, 'data-collapsed') === 'true') return true;
-const btn = hdr.querySelector?.('button[aria-expanded]');
+const btn = qs(hdr, 'button[aria-expanded]');
 return Boolean(btn && ga(btn, 'aria-expanded') === 'false');
 }
 const rootHeightCache = new WeakMap();
@@ -138,7 +143,7 @@ for (let i = 0; i < items.length; i++) {
 const ch = items[i];
 if (!ch || ch === rootEl || ga(ch, OWNED_A) === '1') continue;
 const ty = collapsed ? null : parseTranslateY(ch);
-const drop = ty !== null && ty >= y - 1 ? (ga(ch, DROP_A) || ga(ch.querySelector?.(`[${DROP_A}]`), DROP_A) || '') : null;
+const drop = ty !== null && ty >= y - 1 ? (ga(ch, DROP_A) || ga(qs(ch, `[${DROP_A}]`), DROP_A) || '') : null;
 const want = drop !== null && drop !== 'pinned' && drop !== 'main-section-header';
 if (want) { if (ga(ch, SHIFT_A) !== '1') ch.setAttribute?.(SHIFT_A, '1'); }
 else if (ch.hasAttribute?.(SHIFT_A)) ch.removeAttribute?.(SHIFT_A);
@@ -158,36 +163,31 @@ const kids = [...listEl.children];
 let afterNode = null, anchorKind = 'top-fallback';
 for (let i = 0; i < kids.length; i++) {
 const ch = kids[i];
-if (!ch || ch.getAttribute?.('data-ag-owned') === '1' || ch.classList?.contains?.('ag-prism-partitions-root')) continue;
-const tid = String(ch.getAttribute?.('data-testid') || ''), dropId = String(ch.getAttribute?.('data-sidebar-section-drop-id') || '');
-if (dropId === 'main-section-header' || tid === 'projects-section-header') { afterNode = ch; anchorKind = 'after-projects-header'; break; }
-const isPinnedBlock = tid === 'pinned-section-header' || tid === 'pinned-section' || ch.getAttribute?.('data-pinned-section') === 'true' ||
-Boolean(ch.querySelector?.('[data-testid="pinned-section-header"]') && !ch.querySelector?.('[data-sidebar-section-drop-id="main-section-header"]'));
+if (isOwn(ch)) continue;
+const tid = String(ga(ch, TID_A) || ''), dropId = String(ga(ch, DROP_A) || '');
+if (dropId === MAIN_HDR || tid === 'projects-section-header') { afterNode = ch; anchorKind = 'after-projects-header'; break; }
+const isPinnedBlock = tid === 'pinned-section-header' || tid === 'pinned-section' || ga(ch, 'data-pinned-section') === 'true' || Boolean(qs(ch, `[${TID_A}="pinned-section-header"]`) && !qs(ch, MAIN_SEL));
 if (isPinnedBlock) { afterNode = ch; anchorKind = 'below-pinned'; continue; }
 if (anchorKind === 'below-pinned') {
-if (ch.getAttribute?.('data-pinned') === 'true' || Boolean(ch.querySelector?.('[data-pinned="true"]')) || tid === 'pinned-conversation-row') { afterNode = ch; continue; }
+if (ga(ch, 'data-pinned') === 'true' || Boolean(qs(ch, '[data-pinned="true"]')) || tid === 'pinned-conversation-row') { afterNode = ch; continue; }
 break;
 }
 }
 if (afterNode) { const idx = kids.indexOf(afterNode); return { parent: listEl, before: idx >= 0 && idx + 1 < kids.length ? kids[idx + 1] : null, anchorKind }; }
-const vCanvas = findVirtualCanvas(listEl);
-if (vCanvas) {
-const mHdr = [...(vCanvas.children || [])].find((c) => c && (c.getAttribute?.('data-sidebar-section-drop-id') === 'main-section-header' || c.querySelector?.('[data-sidebar-section-drop-id="main-section-header"]')));
-if (mHdr && parseTranslateY(mHdr) !== null) return { parent: vCanvas, before: null, anchorKind: 'virtual-after-projects', canvas: vCanvas, anchorY: measureVirtualAnchorY(vCanvas) };
-}
-const firstNative = kids.find((ch) => ch && ch.getAttribute?.('data-ag-owned') !== '1' && !ch.classList?.contains?.('ag-prism-partitions-root')) || null;
-return { parent: listEl, before: firstNative, anchorKind: 'before-canvas' };
+const vCanvas = findVirtualCanvas(listEl), mHdr = vCanvas ? findVirtualProjectsHdr(vCanvas) : null;
+if (mHdr && parseTranslateY(mHdr) !== null) return { parent: vCanvas, before: null, anchorKind: VIRT_A, canvas: vCanvas, anchorY: measureVirtualAnchorY(vCanvas) };
+return { parent: listEl, before: kids.find((ch) => !isOwn(ch)) || null, anchorKind: 'before-canvas' };
 }
 function mountPartitionsRoot(listEl, rootEl) {
 if (!listEl || !rootEl) return 'none';
 const info = resolvePartitionsMountAnchor(listEl), { parent, before, anchorKind } = info;
-applyProjectsCollapseState(rootEl, anchorKind === 'virtual-after-projects' ? isNativeProjectsCollapsed(listEl, rootEl.ownerDocument) : false);
-rootEl.setAttribute?.('data-ag-part-anchor', anchorKind);
+applyProjectsCollapseState(rootEl, anchorKind === VIRT_A ? isNativeProjectsCollapsed(listEl, rootEl.ownerDocument) : false);
+sa(rootEl, ANCHOR_A, anchorKind);
 if (!(rootEl.parentNode === parent && rootEl.nextSibling === before)) {
 if (before && before !== rootEl && before.parentNode === parent && isFn(parent.insertBefore)) parent.insertBefore(rootEl, before);
 else if (!before || before !== rootEl) parent.appendChild(rootEl);
 }
-if (anchorKind === 'virtual-after-projects' && info.canvas) syncVirtualCanvasShift(info.canvas, rootEl, info.anchorY);
+if (anchorKind === VIRT_A && info.canvas) syncVirtualCanvasShift(info.canvas, rootEl, info.anchorY);
 else { clearVirtualCanvasShift(findVirtualCanvas(listEl)); rootEl.style?.removeProperty?.('--ag-pp-anchor-y'); if (rootEl.style) rootEl.style.top = ''; }
 return anchorKind;
 }
@@ -240,7 +240,7 @@ const onTogglePartAll = isFn(opts.onTogglePartAll) ? opts.onTogglePartAll : () =
 const onToast = isFn(opts.onToast) ? opts.onToast : () => {};
 let dead = false, styleEl = null, drag = null, ghostEl = null, lineEl = null, dropHighlightEl = null;
 let scrollRaf = 0, scrollListEl = null, scrollSpeed = 0, moveRaf = 0, pendingMove = null, pendingAutoAssign = null;
-let vCanvasEl = null, vRootEl = null, vListEl = null, vCanvasMo = null, vRootRo = null, vProjEl = null, vProjMo = null, vShiftRaf = 0;
+let vCanvasEl = null, vRootEl = null, vListEl = null, vCanvasMo = null, vRootRo = null, vProjEl = null, vProjMo = null, vShiftRaf = 0, vAnchorEl = null, vAnchorMo = null;
 const unsubs = [];
 const onCollapseSync = isFn(opts.onCollapseSync) ? opts.onCollapseSync : null;
 const tr = (k, v) => t(getLang(), k, v);
@@ -296,44 +296,44 @@ const els = isFn(doc?.elementsFromPoint) ? doc.elementsFromPoint(clientX, client
 const elAt = (els && [...els].find((n) => n && !n.matches?.('[data-testid="pointer-drag-shield"],.ag-pp-drag-ghost,.ag-pp-drop-line'))) || (isFn(doc?.elementFromPoint) ? doc.elementFromPoint(clientX, clientY) : null) || targetNode;
 if (!elAt || !drag) return null;
 if (drag.kind === 'partition') {
-const sec = elAt.closest?.('.ag-prism-part-section'), pid = sec?.getAttribute?.('data-part-id');
+const sec = elAt.closest?.(SEC_S), pid = ga(sec, PART_A);
 if (!sec || !pid || pid === drag.id) return null;
 const r = sec.getBoundingClientRect?.() || { left: 10, top: 0, width: 220, height: 32 };
 return { kind: 'partition-order', targetPartId: pid, before: clientY < r.top + r.height / 2, rect: r, el: sec };
 }
-const projBox = elAt.closest?.('.ag-prism-part-project[data-project-id], .ag-prism-part-proj-row[data-project-id]');
+const projBox = elAt.closest?.(`.ag-prism-part-project[${PROJ_A}], .ag-prism-part-proj-row[${PROJ_A}]`);
 if (projBox) {
-const targetPid = projBox.getAttribute?.('data-project-id'), targetPartId = projBox.closest?.('.ag-prism-part-section')?.getAttribute?.('data-part-id');
+const targetPid = ga(projBox, PROJ_A), targetPartId = ga(projBox.closest?.(SEC_S), PART_A);
 if (targetPid && targetPartId && targetPid !== drag.id) {
 const r = projBox.getBoundingClientRect?.() || { left: 12, top: 0, width: 210, height: 28 };
 return { kind: 'project-order', targetPartId, targetProjectId: targetPid, before: clientY < r.top + r.height / 2, rect: r, el: projBox };
 }
 }
-const sec = elAt.closest?.('.ag-prism-part-section');
-if (sec?.getAttribute?.('data-part-id')) return { kind: 'project-into-part', targetPartId: sec.getAttribute('data-part-id'), el: sec };
-const inSidebar = elAt.closest?.('[data-testid="conversation-list-sidebar"]');
-if (inSidebar && !elAt.closest?.('.ag-prism-partitions-root') && drag.fromPartId) return { kind: 'project-remove', targetPartId: null, el: inSidebar };
+const sec = elAt.closest?.(SEC_S);
+if (ga(sec, PART_A)) return { kind: 'project-into-part', targetPartId: ga(sec, PART_A), el: sec };
+const inSidebar = elAt.closest?.(`[${TID_A}="conversation-list-sidebar"]`);
+if (inSidebar && !elAt.closest?.(ROOT_S) && drag.fromPartId) return { kind: 'project-remove', targetPartId: null, el: inSidebar };
 return null;
 }
 function resolveDragCandidate(target) {
 if (!target || target.closest?.('button[data-ag-owned="1"], .ag-prism-part-sec-actions, .ag-prism-part-proj-actions, .ag-pp-sec-expall, .ag-pp-sec-addproj, input, textarea, [data-testid="conversation-row-sidebar"], .ag-pp-cw')) return null;
 const secHead = target.closest?.('.ag-prism-part-sec-head');
 if (secHead) {
-const sec = secHead.closest?.('.ag-prism-part-section'), partId = sec?.getAttribute?.('data-part-id');
-if (partId) return { kind: 'partition', id: partId, fromPartId: partId, label: secHead.querySelector?.('.ag-prism-part-sec-title')?.textContent?.trim() || tr('draggingPart'), srcEl: sec };
+const sec = secHead.closest?.(SEC_S), partId = ga(sec, PART_A);
+if (partId) return { kind: 'partition', id: partId, fromPartId: partId, label: qs(secHead, '.ag-prism-part-sec-title')?.textContent?.trim() || tr('draggingPart'), srcEl: sec };
 }
 const partProjRow = target.closest?.('.ag-prism-part-proj-row');
-const partProjBox = partProjRow?.closest?.('.ag-prism-part-project[data-project-id]') || (partProjRow?.getAttribute?.('data-project-id') ? partProjRow : null);
-if (partProjBox?.getAttribute?.('data-project-id')) {
-const sec = partProjBox.closest?.('.ag-prism-part-section');
-const label = partProjBox.querySelector?.('.ag-prism-part-proj-name')?.textContent?.trim() || partProjRow.textContent?.trim()?.slice(0, 36) || tr('draggingProj');
-return { kind: 'project', id: partProjBox.getAttribute('data-project-id'), fromPartId: sec?.getAttribute?.('data-part-id') || null, label, srcEl: partProjBox };
+const partProjBox = partProjRow?.closest?.(`.ag-prism-part-project[${PROJ_A}]`) || (ga(partProjRow, PROJ_A) ? partProjRow : null);
+if (ga(partProjBox, PROJ_A)) {
+const sec = partProjBox.closest?.(SEC_S);
+const label = qs(partProjBox, '.ag-prism-part-proj-name')?.textContent?.trim() || partProjRow.textContent?.trim()?.slice(0, 36) || tr('draggingProj');
+return { kind: 'project', id: ga(partProjBox, PROJ_A), fromPartId: ga(sec, PART_A) || null, label, srcEl: partProjBox };
 }
-const dropRow = target.closest?.('[data-sidebar-section-drop-id]');
-if (dropRow && !dropRow.closest?.('.ag-prism-partitions-root')) {
-const pid = dropRow.getAttribute?.('data-sidebar-section-drop-id') || '', ph = dropRow.querySelector?.('[data-testid="project-header"]');
-if (pid && pid !== 'main-section-header' && pid !== 'standalone' && ph) {
-return { kind: 'project', id: pid, fromPartId: null, label: ph.getAttribute?.('data-project-label') || ph.textContent?.trim()?.slice(0, 36) || tr('draggingProj'), srcEl: dropRow };
+const dropRow = target.closest?.(`[${DROP_A}]`);
+if (dropRow && !dropRow.closest?.(ROOT_S)) {
+const pid = ga(dropRow, DROP_A) || '', ph = qs(dropRow, `[${TID_A}="project-header"]`);
+if (pid && pid !== MAIN_HDR && pid !== 'standalone' && ph) {
+return { kind: 'project', id: pid, fromPartId: null, label: ga(ph, 'data-project-label') || ph.textContent?.trim()?.slice(0, 36) || tr('draggingProj'), srcEl: dropRow };
 }
 }
 return null;
@@ -392,19 +392,35 @@ onAssign(newProjectIds[0], targetPartId);
 onToast(tr('autoAssigned', { name: part.name }));
 return true;
 }
-function flushVirtualShift() { vShiftRaf = 0; if (dead) return; if (vCanvasEl && vRootEl?.isConnected !== false) syncVirtualCanvasShift(vCanvasEl, vRootEl); else detachVirtualObservers(); }
+function clrShiftRaf() { if (vShiftRaf) { sf(() => win?.cancelAnimationFrame?.(vShiftRaf)); vShiftRaf = 0; } }
+const reanchor = (l, r) => { if (!dead && l?.isConnected !== false && r?.isConnected !== false) { mountPartitionsRoot(l, r); syncAfterRender(l, r); sf(() => onCollapseSync?.(l, r)); } };
+function flushVirtualShift() {
+vShiftRaf = 0; if (dead) return;
+if (vCanvasEl) {
+if (vRootEl?.isConnected === false) { detachVirtualObservers(); return; }
+if (!isHiddenBox(vCanvasEl) && vListEl?.isConnected !== false && (vRootEl.parentNode !== vCanvasEl || parseTranslateY(findVirtualProjectsHdr(vCanvasEl)) === null)) { reanchor(vListEl, vRootEl); return; }
+syncVirtualCanvasShift(vCanvasEl, vRootEl);
+} else if (vAnchorMo && vListEl?.isConnected !== false && vRootEl?.isConnected !== false && !isHiddenBox(vListEl)) {
+const info = resolvePartitionsMountAnchor(vListEl);
+if (info.anchorKind !== ga(vRootEl, ANCHOR_A) || vRootEl.parentNode !== info.parent || vRootEl.nextSibling !== info.before) reanchor(vListEl, vRootEl);
+}
+}
 function scheduleVirtualShift() { if (dead) return; if (!isFn(win?.requestAnimationFrame)) { flushVirtualShift(); return; } if (!vShiftRaf) vShiftRaf = win.requestAnimationFrame(flushVirtualShift); }
 function detachVirtualObservers() {
-if (vShiftRaf) { try { win?.cancelAnimationFrame?.(vShiftRaf); } catch {} vShiftRaf = 0; }
-try { vCanvasMo?.disconnect?.(); } catch {} try { vRootRo?.disconnect?.(); } catch {}
+clrShiftRaf(); sf(() => vCanvasMo?.disconnect?.()); sf(() => vRootRo?.disconnect?.());
 vCanvasMo = null; vRootRo = null;
 if (vCanvasEl) { clearVirtualCanvasShift(vCanvasEl); vCanvasEl = null; }
 if (vRootEl) { rootHeightCache.delete(vRootEl); vRootEl = null; }
 }
-function detachProjectsHeaderObserver() {
-if (vProjMo) { try { vProjMo.disconnect(); } catch {} vProjMo = null; }
-vProjEl = null; vListEl = null;
+function detachAnchorObserver() { clrShiftRaf(); sf(() => vAnchorMo?.disconnect?.()); vAnchorMo = null; vAnchorEl = null; }
+function bindAnchorObserver(listEl) {
+if (!listEl) { detachAnchorObserver(); return; }
+if (vAnchorMo && vAnchorEl === listEl) return;
+detachAnchorObserver(); vAnchorEl = listEl; const MO = win?.MutationObserver || G.MutationObserver; if (!isFn(MO)) return;
+vAnchorMo = new MO((ms) => { if (!dead && (!ms?.length || ms.some((m) => isAnchorMut(m, vListEl, vRootEl)))) scheduleVirtualShift(); });
+sf(() => vAnchorMo.observe(listEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', DROP_A, TID_A, 'data-pinned-section'] }));
 }
+function detachProjectsHeaderObserver() { if (vProjMo) { sf(() => vProjMo.disconnect()); vProjMo = null; } vProjEl = null; }
 function bindProjectsHeaderObserver(listEl, rootEl) {
 const hdr = findProjectsHeader(listEl, doc), collapsed = applyProjectsCollapseState(rootEl, isNativeProjectsCollapsed(listEl, doc));
 if (!hdr) { detachProjectsHeaderObserver(); return collapsed; }
@@ -416,13 +432,13 @@ const MO = win?.MutationObserver || G.MutationObserver;
 if (isFn(MO)) {
 vProjMo = new MO(() => {
 if (dead) return;
-const curRoot = vRootEl || vListEl?.querySelector?.('.ag-prism-partitions-root') || doc?.querySelector?.('.ag-prism-partitions-root');
+const curRoot = vRootEl || qs(vListEl, ROOT_S) || qs(doc, ROOT_S);
 if (!curRoot) return;
 applyProjectsCollapseState(curRoot, isNativeProjectsCollapsed(vListEl, doc));
 if (vCanvasEl && curRoot.isConnected !== false) syncVirtualCanvasShift(vCanvasEl, curRoot);
-if (onCollapseSync) try { onCollapseSync(vListEl, curRoot); } catch {}
+sf(() => onCollapseSync?.(vListEl, curRoot));
 });
-try { vProjMo.observe(hdr, { attributes: true, subtree: true, attributeFilter: ['data-collapsed', 'aria-expanded'] }); } catch {}
+sf(() => vProjMo.observe(hdr, { attributes: true, subtree: true, attributeFilter: ['data-collapsed', 'aria-expanded'] }));
 }
 return collapsed;
 }
@@ -433,10 +449,10 @@ detachVirtualObservers(); vCanvasEl = canvas; vRootEl = rootEl; syncVirtualCanva
 const MO = win?.MutationObserver || G.MutationObserver, RO = win?.ResizeObserver || G.ResizeObserver;
 if (isFn(MO)) {
 vCanvasMo = new MO((muts) => {
-if (dead || (Array.isArray(muts) && muts.length && !muts.some((m) => (m.type === 'childList' && m.target === canvas) || (m.type === 'attributes' && (m.target === canvas || (m.target?.parentNode === canvas && m.target !== vRootEl && ga(m.target, OWNED_A) !== '1')))))) return;
+if (dead || (Array.isArray(muts) && muts.length && !muts.some((m) => (m.type === 'childList' && (m.target === canvas || hasAnchor(m.addedNodes, vRootEl) || hasAnchor(m.removedNodes, vRootEl))) || (m.type === 'attributes' && (m.target === canvas || (m.target?.parentNode === canvas && m.target !== vRootEl && ga(m.target, OWNED_A) !== '1')))))) return;
 scheduleVirtualShift();
 });
-try { vCanvasMo.observe(canvas, { childList: true, attributes: true, subtree: true, attributeFilter: ['style'] }); } catch {}
+sf(() => vCanvasMo.observe(canvas, { childList: true, attributes: true, subtree: true, attributeFilter: ['style'] }));
 }
 if (isFn(RO)) {
 let prevH = rootHeightCache.get(rootEl) || 0;
@@ -448,65 +464,63 @@ syncVirtualCanvasShift(vCanvasEl, vRootEl);
 if (prevH === 0 && h > 0) scheduleVirtualShift();
 prevH = h;
 });
-try { vRootRo.observe(rootEl); } catch {}
+sf(() => vRootRo.observe(rootEl));
 }
 }
+const pre = (p, c) => (p.firstChild && isFn(p.insertBefore) ? p.insertBefore(c, p.firstChild) : p.appendChild(c));
 function syncAfterRender(listEl, rootEl) {
 if (dead || !rootEl?.querySelectorAll) return;
 ensureStyle();
-vRootEl = rootEl;
-const isVirtual = rootEl.getAttribute?.('data-ag-part-anchor') === 'virtual-after-projects';
-const vCanvas = isVirtual ? findVirtualCanvas(listEl) : null;
+const isVirtual = ga(rootEl, ANCHOR_A) === VIRT_A, vCanvas = isVirtual ? findVirtualCanvas(listEl) : null;
+if (vCanvas) { detachAnchorObserver(); bindVirtualObservers(vCanvas, rootEl); }
+else { detachVirtualObservers(); bindAnchorObserver(listEl); }
+vListEl = listEl; vRootEl = rootEl;
 if (isVirtual) bindProjectsHeaderObserver(listEl, rootEl);
 else detachProjectsHeaderObserver();
-if (vCanvas) bindVirtualObservers(vCanvas, rootEl);
-else detachVirtualObservers();
-const expMap = getState()?.expandedProjects || {}, secs = rootEl.querySelectorAll('.ag-prism-part-section');
+const expMap = getState()?.expandedProjects || {}, secs = rootEl.querySelectorAll(SEC_S);
 for (let i = 0; i < secs.length; i++) {
-const sec = secs[i], partId = sec.getAttribute?.('data-part-id'), actions = sec.querySelector?.('.ag-prism-part-sec-actions');
+const sec = secs[i], partId = ga(sec, PART_A), actions = qs(sec, '.ag-prism-part-sec-actions');
 if (!partId || !actions) continue;
-let addBtn = actions.querySelector?.('.ag-pp-sec-addproj');
+let addBtn = qs(actions, '.ag-pp-sec-addproj');
 const addTip = tr('addProj');
 if (!addBtn) {
 addBtn = markOwned(doc.createElement('button'));
-addBtn.type = 'button'; addBtn.className = 'ag-pp-sec-addproj'; addBtn.setAttribute('data-ag-pp-addproj', partId);
+addBtn.type = 'button'; addBtn.className = 'ag-pp-sec-addproj'; sa(addBtn, 'data-ag-pp-addproj', partId);
 addBtn.addEventListener('click', (e) => {
 e.preventDefault?.(); e.stopPropagation?.();
 armNewProjectForPartition(partId);
-doc.querySelector?.('[data-testid="sidebar-add-project-button"]')?.click?.();
+qs(doc, `[${TID_A}="sidebar-add-project-button"]`)?.click?.();
 });
 addBtn.appendChild(mkSvg(doc, ['M12 5v14', 'M5 12h14'], 12));
-if (actions.firstChild && isFn(actions.insertBefore)) actions.insertBefore(addBtn, actions.firstChild);
-else actions.appendChild(addBtn);
+pre(actions, addBtn);
 }
-addBtn.setAttribute('title', addTip); addBtn.setAttribute('aria-label', addTip);
-const projRows = sec.querySelectorAll?.('.ag-prism-part-project[data-project-id], .ag-prism-part-proj-row[data-project-id]') || [];
-let btn = actions.querySelector?.('.ag-pp-sec-expall');
-if (!projRows.length) { if (btn) try { btn.remove(); } catch {} continue; }
+sa(addBtn, 'title', addTip); sa(addBtn, 'aria-label', addTip);
+const projRows = sec.querySelectorAll?.(`.ag-prism-part-project[${PROJ_A}], .ag-prism-part-proj-row[${PROJ_A}]`) || [];
+let btn = qs(actions, '.ag-pp-sec-expall');
+if (!projRows.length) { if (btn) sf(() => btn.remove()); continue; }
 let allExpanded = true;
-for (let j = 0; j < projRows.length; j++) { const pid = projRows[j].getAttribute?.('data-project-id'); if (pid && !expMap[pid]) { allExpanded = false; break; } }
+for (let j = 0; j < projRows.length; j++) { const pid = ga(projRows[j], PROJ_A); if (pid && !expMap[pid]) { allExpanded = false; break; } }
 const tip = tr(allExpanded ? 'collapseAll' : 'expandAll');
 if (!btn) {
 btn = markOwned(doc.createElement('button'));
-btn.type = 'button'; btn.className = 'ag-pp-sec-expall'; btn.setAttribute('data-ag-pp-expall', partId);
+btn.type = 'button'; btn.className = 'ag-pp-sec-expall'; sa(btn, 'data-ag-pp-expall', partId);
 btn.addEventListener('click', (e) => { e.preventDefault?.(); e.stopPropagation?.(); onTogglePartAll(partId); });
-if (actions.firstChild && isFn(actions.insertBefore)) actions.insertBefore(btn, actions.firstChild);
-else actions.appendChild(btn);
+pre(actions, btn);
 }
-btn.setAttribute('title', tip); btn.setAttribute('aria-label', tip); btn.setAttribute('data-expanded-all', allExpanded ? '1' : '0');
+sa(btn, 'title', tip); sa(btn, 'aria-label', tip); sa(btn, 'data-expanded-all', allExpanded ? '1' : '0');
 while (btn.firstChild) btn.removeChild(btn.firstChild);
 btn.appendChild(mkSvg(doc, allExpanded ? ['M7 10l5-5 5 5', 'M7 19l5-5 5 5'] : ['M7 5l5 5 5-5', 'M7 14l5 5 5-5'], 12));
 }
 }
-const bind = (tObj, ev, fn, cap) => { if (!isFn(tObj?.addEventListener)) return; tObj.addEventListener(ev, fn, cap); unsubs.push(() => { try { tObj.removeEventListener?.(ev, fn, cap); } catch {} }); };
+const bind = (tObj, ev, fn, cap) => { if (!isFn(tObj?.addEventListener)) return; tObj.addEventListener(ev, fn, cap); unsubs.push(() => sf(() => tObj.removeEventListener?.(ev, fn, cap))); };
 bind(doc, 'pointerdown', onPointerDown, true); bind(win, 'pointermove', onPointerMove, false); bind(win, 'pointerup', onPointerUp, true);
 bind(win, 'pointercancel', cancelDrag, false); bind(win, 'blur', cancelDrag, false); bind(doc, 'keydown', onKeyDown, true);
 function destroy() {
 if (dead) return;
-dead = true; cancelDrag(); pendingAutoAssign = null; detachVirtualObservers(); detachProjectsHeaderObserver();
-while (unsubs.length) try { unsubs.pop()(); } catch {}
-try { doc?.querySelectorAll?.('.ag-pp-sec-expall,.ag-pp-sec-addproj')?.forEach?.((n) => n.remove()); } catch {}
-try { (isFn(doc?.getElementById) ? doc.getElementById(STYLE_ID) : styleEl)?.remove?.(); } catch {}
+dead = true; cancelDrag(); pendingAutoAssign = null; detachVirtualObservers(); detachProjectsHeaderObserver(); detachAnchorObserver(); vListEl = null; vRootEl = null;
+while (unsubs.length) sf(unsubs.pop());
+sf(() => doc?.querySelectorAll?.('.ag-pp-sec-expall,.ag-pp-sec-addproj')?.forEach?.((n) => n.remove()));
+sf(() => (isFn(doc?.getElementById) ? doc.getElementById(STYLE_ID) : styleEl)?.remove?.());
 styleEl = null;
 }
 return { syncAfterRender, armNewProjectForPartition, consumeAutoAssign, cancelDrag, destroy, getPendingAutoAssign: () => (pendingAutoAssign ? { ...pendingAutoAssign } : null) };

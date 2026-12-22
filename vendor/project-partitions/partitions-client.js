@@ -22,6 +22,7 @@
   } = UI;
   const { normalizeUriKey, parseTsMs, normalizePartitionsState, buildPartitionsRenderSig, createHostBridge } = HOST;
   const makeId = () => 'part-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+  const ROOT_SEL = '.ag-prism-partitions-root';
   const hasOwn = Object.prototype.hasOwnProperty;
   const FORBIDDEN_MAP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   const isStr = (v) => typeof v === 'string';
@@ -467,7 +468,7 @@
       const listChanged = obsList !== listEl; obsList = listEl;
       ensureProjectsHeaderAddBtn(listEl);
 
-      const existingRoot = qs(listEl, '.ag-prism-partitions-root');
+      const existingRoot = qs(listEl, ROOT_SEL);
       if (!enabled || state.partitions.length === 0) {
         lastSig = ''; rmNode(existingRoot); syncProjectsHeaderPeer(doc, listEl, -1); host.syncScrollMargin(null, null); syncHideStyleSheet(); return;
       }
@@ -581,6 +582,7 @@
     }
 
     const isWantMenu = () => Boolean(trig && Date.now() - trig.ts < 2000);
+    const missRoot = (m) => obsList && m?.target === obsList && state.partitions.length > 0 && !qs(obsList, ROOT_SEL);
     function scanAddedNodes(added, wantMenu, inject) {
       let needSidebar = false;
       for (const n of added || []) {
@@ -602,7 +604,7 @@
       if (natEl && natEl.isConnected === false) { natEl = null; closeSubmenu(); }
       let needSidebarCheck = false;
       const wantMenu = isWantMenu();
-      for (const m of mutations || []) { if (m?.type === 'childList' && scanAddedNodes(m.addedNodes, wantMenu, true)) needSidebarCheck = true; }
+      for (const m of mutations || []) { if (m?.type === 'childList' && (scanAddedNodes(m.addedNodes, wantMenu, true) || missRoot(m))) needSidebarCheck = true; }
       if (needSidebarCheck) scheduleRender(false);
     }
 
@@ -611,9 +613,9 @@
     const stopPoll = () => { if (pollTm) { if (isFn(win?.clearInterval)) win.clearInterval(pollTm); else clearInterval(pollTm); pollTm = 0; } };
     function runPartitionPollTick() {
       if (isPartitionPollPaused()) { stopPoll(); return; }
-      if (obsList?.isConnected && (state.partitions.length === 0 || qs(obsList, '.ag-prism-partitions-root'))) return;
+      if (obsList?.isConnected && (state.partitions.length === 0 || qs(obsList, ROOT_SEL))) return;
       const listEl = qs(doc, '[data-testid="conversation-list-sidebar"]');
-      if (listEl && (obsList !== listEl || (state.partitions.length > 0 && !qs(listEl, '.ag-prism-partitions-root')))) scheduleRender(false);
+      if (listEl && (obsList !== listEl || (state.partitions.length > 0 && !qs(listEl, ROOT_SEL)))) scheduleRender(false);
     }
     function startPoll() {
       if (isPartitionPollPaused()) { stopPoll(); return; }
@@ -669,7 +671,7 @@
       if (domBus && isFn(domBus.subscribe)) {
         domBusUnsub = domBus.subscribe('project-partitions', handleDomMutations, {
           doc, win, priority: 'normal', observeOptions: { childList: true, subtree: true },
-          filter: (m) => !destroyed && enabled && m?.type === 'childList' && ((natEl && natEl.isConnected === false) || scanAddedNodes(m.addedNodes, isWantMenu(), false)),
+          filter: (m) => !destroyed && enabled && m?.type === 'childList' && ((natEl && natEl.isConnected === false) || missRoot(m) || scanAddedNodes(m.addedNodes, isWantMenu(), false)),
         });
       } else {
         const MO = win.MutationObserver || G.MutationObserver;
