@@ -15,6 +15,7 @@ const { MAX_THEME_PACK_FILE_COUNT, MAX_THEME_PACK_TOTAL_BYTES, readVerifiedTheme
 
 const DEFAULT_ROOT_DIR = path.resolve(__dirname, '..', '..');
 const GENERIC_ASSET_BRIDGE_REL = 'src/runtime/theme-asset-bridge.js';
+const BOREALIS_PACE_REL = 'src/runtime/borealis-quota-pace.js';
 const BOREALIS_LEGACY_ORDER = Object.freeze([
   'borealis-styles-tokens.css',
   'borealis-styles-host-native.css',
@@ -69,6 +70,7 @@ const MEM_CACHE = new Map();
 const MAX_MEM_CACHE_ENTRIES = 8;
 
 const THEME_PACK_REMOVE_EXPRESSION = `(() => {
+  try { window.__agPrismBrQuotaPace?.destroy?.(); } catch {}
   try { window.__agPrismBorealis?.destroy?.(); } catch {}
   try { window.__agPrismThemePack?.destroy?.(); } catch {}
   try { window.__agPrismThemeAssetBridge?.revokeAll?.(); } catch {}
@@ -81,6 +83,7 @@ const THEME_PACK_REMOVE_EXPRESSION = `(() => {
   try { document.getElementById?.('ag-prism-borealis-aux-style')?.remove?.(); } catch {}
   try { document.getElementById?.('ag-prism-borealis-pop-style')?.remove?.(); } catch {}
   try { document.getElementById?.('ag-prism-theme-pack-runtime')?.remove?.(); } catch {}
+  try { document.getElementById?.('ag-prism-br-quota-pace-css')?.remove?.(); } catch {}
   try {
     document.querySelectorAll?.('[data-ag-prism-theme-pack-owned="1"]')?.forEach?.((node) => node.remove?.());
     ['.ag-br-ambient-host', '.ag-br-celebrate-burst', '.ag-br-masthead-particle'].forEach((sel) => {
@@ -177,6 +180,7 @@ const THEME_PACK_REMOVE_EXPRESSION = `(() => {
   }
   for (const key of [
     '__agPrismThemePack',
+    '__agPrismBrQuotaPace',
     '__agPrismThemePackFactory',
     '__agPrismThemePackPending',
     '__agPrismBorealis',
@@ -387,7 +391,7 @@ function resolveDefaultDlcDir(opts) {
 function compileRuntime({ themeId, cssText, assets = [], sourceBodies, hasSignedScripts = false }) {
   const isScripted = themeId === 'borealis' || hasSignedScripts;
   const runtimeBody = isScripted
-    ? `${sourceBodies.bridge}\n__AG_BOREALIS_ENGINES__();\n${sourceBodies.rest || ''}\nconst api=window.__agPrismThemePack;if(!api||typeof api.sync!=='function')return{ok:false,status:'mount-failed'};const style=document.createElement('style');style.id='ag-prism-theme-pack-css';style.setAttribute('data-ag-prism-theme-pack-owned','1');style.textContent=css;(document.head||document.documentElement).appendChild(style);api.init?.(bootCfg);api.sync(Object.assign({},bootCfg,{cssText:css}));`
+    ? `${sourceBodies.bridge}\n__AG_BOREALIS_ENGINES__();\n${sourceBodies.rest || ''}\nconst api=window.__agPrismThemePack;if(!api||typeof api.sync!=='function')return{ok:false,status:'mount-failed'};const style=document.createElement('style');style.id='ag-prism-theme-pack-css';style.setAttribute('data-ag-prism-theme-pack-owned','1');style.textContent=css;(document.head||document.documentElement).appendChild(style);api.init?.(bootCfg);api.sync(Object.assign({},bootCfg,{cssText:css}));try{window.__agPrismBrQuotaPace?.mount?.(bootCfg);}catch{}`
     : `${sourceBodies.bridge}\nconst prior=window.__agPrismThemePack;if(prior&&typeof prior.destroy==='function')prior.destroy();const style=document.createElement('style');style.id='ag-prism-theme-pack-css';style.setAttribute('data-ag-prism-theme-pack-owned','1');style.textContent=css;(document.head||document.documentElement).appendChild(style);const root=document.documentElement;root.setAttribute('data-ag-theme-id',themeId);let dead=false;const api={status:'loading',destroy:function(){if(dead)return;dead=true;this.status='destroyed';style.remove();root.removeAttribute('data-ag-theme-id');(window.__agPrismThemeAssetBridge||window.__agPrismBorealisAssetBridge)?.revokeAll?.();window.__agPrismThemePack=null;},sync:function(){if(!dead)root.setAttribute('data-ag-theme-id',themeId);},getStatus:function(){return{status:this.status};},getDebugState:function(){return{destroyed:dead,themeId:themeId};}};window.__agPrismThemePack=api;Promise.all(assets.map((asset)=>(window.__agPrismThemeAssetBridge||window.__agPrismBorealisAssetBridge).loadAssetObjectUrl(asset.path,themeId))).then((urls)=>{if(dead)return;let rendered=css;for(let i=0;i<urls.length;i+=1)rendered=rendered.split(assets[i].marker).join(urls[i]+assets[i].fragment);style.textContent=rendered;api.status='active';}).catch(()=>api.destroy());`;
   const raw = `(() => {try {
 ${CHANNEL_MAIN_FRAME_HOST_GUARD}
@@ -398,6 +402,7 @@ document.documentElement.setAttribute('data-ag-prism-master','1');
 const previous=rootWin.__agPrismThemePack;
 if(${isScripted ? 'true' : 'false'}&&previous&&previous.__prismCodeHash===targetHash&&typeof previous.syncConfig==='function'&&previous.getStatus?.()?.status!=='destroyed'){
   previous.syncConfig(Object.assign({},bootCfg,{cssText:css}));
+  try{window.__agPrismBrQuotaPace?.sync?.(bootCfg);}catch{}
   return{ok:true,status:'mounted',syncedInPlace:true,themeId:themeId,codeHash:targetHash};
 }
 if(previous&&typeof previous.destroy==='function')previous.destroy();
@@ -430,6 +435,14 @@ function resolveGenericBridgePath(effectiveRoot) {
   if (fs.existsSync(generic) && !fs.lstatSync(generic).isSymbolicLink()) return generic;
   const legacy = path.join(DEFAULT_ROOT_DIR, ...GENERIC_ASSET_BRIDGE_REL.split('/'));
   if (fs.existsSync(legacy) && !fs.lstatSync(legacy).isSymbolicLink()) return legacy;
+  return '';
+}
+
+function resolveBorealisPacePath(effectiveRoot) {
+  const candidate = path.join(effectiveRoot, ...BOREALIS_PACE_REL.split('/'));
+  if (fs.existsSync(candidate) && !fs.lstatSync(candidate).isSymbolicLink()) return candidate;
+  const fallback = path.join(DEFAULT_ROOT_DIR, ...BOREALIS_PACE_REL.split('/'));
+  if (fs.existsSync(fallback) && !fs.lstatSync(fallback).isSymbolicLink()) return fallback;
   return '';
 }
 
@@ -491,6 +504,10 @@ function resolveSignedThemeEntries(themeId, options, fallbackRootDir) {
 
   if (!ordered.length) return null;
   const entries = [{ rel: GENERIC_ASSET_BRIDGE_REL, fullPath: bridgePath, buf: null }, ...ordered];
+  if (themeId === 'borealis') {
+    const pacePath = resolveBorealisPacePath(effectiveRoot);
+    if (pacePath) entries.push({ rel: BOREALIS_PACE_REL, fullPath: pacePath, buf: null });
+  }
   return { entries, homeStyleSet, wsStyleSet, engineSet, verified };
 }
 

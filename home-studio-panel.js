@@ -523,9 +523,16 @@ pt-BR|Total|Cobrável|Tokens cobráveis|Inclui leituras de cache|Exclui leituras
         const b = minRem > 1 ? ['idle', '—'] : minRem <= 0.15 ? ['low', ui.quotaLow || qFb[5]] : minRem <= 0.35 ? ['tight', ui.quotaTight || qFb[6]] : ['ok', ui.quotaHealthy || qFb[7]];
         ap(card, ap(dv(QC + 'card-head'), sp(QC + 'name', usageCore.quotaGroupLabel?.(grp, lang) || grp.name || grp.id), sp(QC + 'pace', b[1], { 'data-pace': b[0] })));
         for (const [wk, fc, rem] of wins) {
-          const eta = fc.resetInMs > 0 && usageCore.shortEta ? ` · ${usageCore.shortEta(fc.resetInMs, lang)}` : '', solid = mk('i', 'ag-cs-qbar-solid');
+          const eta = fc.resetInMs > 0 && usageCore.shortEta ? ` · ${usageCore.shortEta(fc.resetInMs, lang)}` : '', solid = mk('i', 'ag-cs-qbar-solid'), pm = usageCore.quotaPaceMeta?.(fc, lang) || null;
           solid.style.width = `${(rem * 100).toFixed(1)}%`;
-          ap(card, ap(dv(QC + 'win', rem <= 0.35 ? { 'data-warn': rem <= 0.15 ? '2' : '1' } : null), ap(dv(QC + 'win-row'), sp(QC + 'win-lbl', wk === 'weekly' ? ui.weeklyLabel || 'Weekly' : ui.fiveHourLabel || '5h'), sp(QC + 'win-val', `${Math.round(rem * 100)}%${eta}`)), ap(dv(QC + 'bar'), solid)));
+          const bar = ap(dv(QC + 'bar'), solid);
+          if (pm) {
+            const mark = mk('i', 'ag-cs-qbar-mark', null, { 'data-pace-trend': pm.trend, 'data-expected-pct': String(pm.expectedPct), 'aria-hidden': 'true' });
+            mark.style.left = `${(pm.expectedRemaining * 100).toFixed(1)}%`;
+            ap(bar, mark);
+          }
+          const winAttrs = { ...(rem <= 0.35 ? { 'data-warn': rem <= 0.15 ? '2' : '1' } : {}), ...(pm ? { 'data-pace-trend': pm.trend, title: pm.full } : {}) };
+          ap(card, ap(dv(QC + 'win', Object.keys(winAttrs).length ? winAttrs : null), ap(dv(QC + 'win-row'), sp(QC + 'win-lbl', wk === 'weekly' ? ui.weeklyLabel || 'Weekly' : ui.fiveHourLabel || '5h'), sp(QC + 'win-val', `${Math.round(rem * 100)}%${eta}`)), bar));
         }
         const tok = qUsage?.[grp.id]?.totalTokens;
         if (tok > 0) ap(card, dv(QC + 'foot', `${fmtTok(tok)} tok`));

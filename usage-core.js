@@ -175,7 +175,11 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
 配速偏紧|配速偏緊|Burning fast|消費やや速め|소모 빠름|Consumo rápido|Conso rapide|Hoher Verbrauch|Hızlı tüketim|Tiêu thụ nhanh|Consumo rápido
 配额充裕|配額充裕|On track|ペース良好|정상 페이스|En rango|Dans les temps|Im Plan|Normal tempo|Ổn định|No ritmo
 待命充裕|待命充裕|Standby|待機中|대기 중|En espera|En veille|Bereit|Beklemede|Sẵn sàng|Em espera
-你的计费 Token 用量相当于 {c} 本{t}。|您的計費 Token 用量相當於 {c} 本{t}。|Your billable token usage equals ~{c}× {t}.|課金トークン使用量は{t} {c} 冊分に相当します。|과금 토큰 사용량은 {t} 약 {c}권 분량입니다.|Tu uso de tokens facturables equivale a ~{c}× {t}.|Vos jetons facturés équivalent à ~{c}× {t}.|Dein berechneter Token-Verbrauch entspricht ~{c}× {t}.|Ücretli token kullanımınız yaklaşık {c} adet {t} değerindedir.|Lượng token tính phí tương đương ~{c}× cuốn {t}.|Seu uso de tokens cobráveis equivale a ~{c}× {t}.`.split('\n').map((s) => s.split('|'));
+你的计费 Token 用量相当于 {c} 本{t}。|您的計費 Token 用量相當於 {c} 本{t}。|Your billable token usage equals ~{c}× {t}.|課金トークン使用量は{t} {c} 冊分に相当します。|과금 토큰 사용량은 {t} 약 {c}권 분량입니다.|Tu uso de tokens facturables equivale a ~{c}× {t}.|Vos jetons facturés équivalent à ~{c}× {t}.|Dein berechneter Token-Verbrauch entspricht ~{c}× {t}.|Ücretli token kullanımınız yaklaşık {c} adet {t} değerindedir.|Lượng token tính phí tương đương ~{c}× cuốn {t}.|Seu uso de tokens cobráveis equivale a ~{c}× {t}.
+偏快|偏快|Fast|速め|빠름|Rápido|Rapide|Schnell|Hızlı|Nhanh|Rápido
+正常|正常|On pace|適正|적정|Normal|Normal|Im Takt|Dengeli|Ổn định|No ritmo
+偏慢|偏慢|Slow|緩やか|여유|Lento|Lent|Langsam|Yavaş|Chậm|Lento
+应余 {p}%|應餘 {p}%|Exp {p}%|目安 {p}%|예상 {p}%|Esp. {p}%|Att. {p}%|Soll {p}%|Bekl. %{p}|Dự kiến {p}%|Esp. {p}%`.split('\n').map((s) => s.split('|'));
   const t8 = (i, l) => pick8(L8_T[i], l);
 
   // ── v0.9.1 Unified Quota Pools (Gemini + Claude / GPT) & Linear Depletion Forecast ──
@@ -203,14 +207,32 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
     if (rem === null) return null;
     const now = numOr(nowMs), spanMs = windowKey === 'weekly' ? 6048e5 : 18e6, r0 = numOr(bucket?.resetAt ?? bucket?.resetTime);
     const resetMs = isN(r0) ? (r0 > 1e11 ? r0 : r0 * 1000) : (tsToMs(r0) || NaN);
-    const mk = (endRemaining, forecastDrop, willExhaust, exhaustInMs, paceRatio, status, resetAtMs, resetInMs) => ({ window: windowKey, remaining: rem, endRemaining, forecastDrop, willExhaust, exhaustInMs, paceRatio, status, resetAtMs, resetInMs });
+    const mk = (endRemaining, forecastDrop, willExhaust, exhaustInMs, paceRatio, status, resetAtMs, resetInMs, expectedRemaining = null, paceDelta = null, paceTrend = 'idle') => ({ window: windowKey, remaining: rem, endRemaining, forecastDrop, willExhaust, exhaustInMs, paceRatio, status, resetAtMs, resetInMs, expectedRemaining, paceDelta, paceTrend });
     if (!fin(resetMs) || resetMs <= now) return mk(rem, 0, false, null, 0, rem < 1 ? 'ok' : 'idle', fin(resetMs) ? resetMs : null, 0);
     const leftMs = mx(0, mn(spanMs, resetMs - now)), elapsedMs = mx(0, spanMs - leftMs), used = mx(0, 1 - rem);
-    if (used < 0.005 || elapsedMs < 18e4) return mk(rem, 0, rem <= 0.005, rem <= 0.005 ? 0 : null, 0, rem <= 0.005 ? 'exhaust' : 'idle', resetMs, leftMs);
+    const hasExp = leftMs > 0 && leftMs < spanMs && (rem < 0.995 || leftMs < spanMs * 0.98);
+    const expRem = hasExp ? +mx(0, mn(1, leftMs / spanMs)).toFixed(4) : null;
+    const paceDelta = expRem === null ? null : +(rem - expRem).toFixed(4);
+    const paceTrend = expRem === null ? 'idle' : ((rem <= 0.01 && expRem > 0.02) || paceDelta <= -0.05) ? 'fast' : paceDelta >= 0.05 ? 'slow' : 'steady';
+    if (used < 0.005 || elapsedMs < 18e4) return mk(rem, 0, rem <= 0.005, rem <= 0.005 ? 0 : null, 0, rem <= 0.005 ? 'exhaust' : 'idle', resetMs, leftMs, expRem, paceDelta, paceTrend);
     const burn = used / mx(elapsedMs, windowKey === 'weekly' ? 72e5 : 9e5), endRem = mx(0, mn(rem, rem - burn * leftMs));
     const ideal = spanMs > 0 ? elapsedMs / spanMs : 0, pace = ideal > 0.02 ? used / ideal : used / 0.02, toZero = burn > 0 ? rem / burn : Infinity;
     const exh = rem <= 0.01 || (toZero < leftMs * 0.95 && used >= 0.06);
-    return mk(endRem, mx(0, rem - endRem), exh, fin(toZero) && exh ? mx(0, rd(toZero)) : null, +pace.toFixed(2), exh ? 'exhaust' : pace > 1.18 && used >= 0.05 ? 'tight' : used < 0.01 ? 'idle' : 'ok', resetMs, leftMs);
+    return mk(endRem, mx(0, rem - endRem), exh, fin(toZero) && exh ? mx(0, rd(toZero)) : null, +pace.toFixed(2), exh ? 'exhaust' : pace > 1.18 && used >= 0.05 ? 'tight' : used < 0.01 ? 'idle' : 'ok', resetMs, leftMs, expRem, paceDelta, paceTrend);
+  };
+  const quotaPaceMeta = (fc, langOrZh) => {
+    if (!isObj(fc) || !isN(fc.expectedRemaining) || !fin(fc.expectedRemaining)) return null;
+    const l = resolveLang(langOrZh), rem = isN(fc.remaining) ? mx(0, mn(1, fc.remaining)) : 0, exp = mx(0, mn(1, fc.expectedRemaining));
+    const delta = isN(fc.paceDelta) ? fc.paceDelta : +(rem - exp).toFixed(4);
+    const trend = fc.paceTrend === 'fast' || fc.paceTrend === 'slow' || fc.paceTrend === 'steady' ? fc.paceTrend : ((rem <= 0.01 && exp > 0.02) || delta <= -0.05 ? 'fast' : delta >= 0.05 ? 'slow' : 'steady');
+    const sev = trend === 'fast' ? (rem <= 0.15 || delta <= -0.2 ? 2 : 1) : 0;
+    const label = t8(trend === 'fast' ? 10 : trend === 'slow' ? 12 : 11, l);
+    const remPct = rd(rem * 100), expPct = rd(exp * 100), signedDiff = remPct - expPct, diffPct = M.abs(signedDiff);
+    const expectedText = t8(13, l).replace('{p}', S(expPct));
+    const onFill = exp <= rem;
+    const diffTag = trend === 'fast' && diffPct > 0 ? ` (-${diffPct}%)` : trend === 'slow' && diffPct > 0 ? ` (+${diffPct}%)` : '';
+    const full = `${expectedText} · ${label}${diffTag}`;
+    return { expectedRemaining: exp, expectedPct: expPct, remainingPct: remPct, delta, signedDiff, diffPct, trend, sev, onFill, label, expectedText, detail: expectedText, full };
   };
   const durSec = (d) => (!d ? 0 : isObj(d) ? toNum(d.seconds) + toNum(d.nanos) / 1e9 : toNum(d));
   const tsSec = (ts) => (!ts ? 0 : isS(ts) ? (fin(Date.parse(ts)) ? Date.parse(ts) / 1000 : toNum(ts)) : durSec(ts));
@@ -240,7 +262,7 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
   return {
     HOME_CHART_DAYS: 30, HOME_MODEL_ROWS: 6, HOME_RANGES, HOME_BOOKS,
     resolveLang, homeDayKey: hDayK, formatHomeCount: fmtHC, formatHomeHour: fmtHH,
-    isSubagentSummary: isSub, extractWorkspaceId: extWs, homeHeatGrid: hGrid, quotaGroupKind, quotaRemaining, quotaWindows, shortEta, quotaForecast, durSec, tsSec,
+    isSubagentSummary: isSub, extractWorkspaceId: extWs, homeHeatGrid: hGrid, quotaGroupKind, quotaRemaining, quotaWindows, shortEta, quotaForecast, quotaPaceMeta, durSec, tsSec,
     analyzeTrajectoryForUsage: (t0, s0, cid) => {
       const t = t0?.response?.trajectory || t0?.trajectory || t0 || {}, st = isA(t.steps) ? t.steps : [], gmL = isA(t.generatorMetadata) ? t.generatorMetadata : [], sTm = new Map();
       for (let i = 0; i < st.length; i++) { const ms = tsToMs(st[i]?.metadata?.createdAt || st[i]?.createdAt); if (ms > 0) sTm.set(i, ms); }
