@@ -2542,13 +2542,13 @@ state.active = false; state.status = 'yielded'; state.reason = extCheck.reason |
 state.detectedProvider = extCheck.provider || 'generic-external'; state.yielded = true; setRootStatusAttr('yielded');
 return;
 }
-if ((locale === 'tr' || locale === 'vi' || locale === 'pt-BR') && doc && doc.documentElement) try {
-initialHtmlLang = getAttr(doc.documentElement, 'lang');
-doc.documentElement.setAttribute('lang', locale);
-ownedLang = locale;
-} catch (e) {}
 if (mode === 'off') {
 var l1Pre = detectLayer1External(win, doc, ownedLang);
+if (l1Pre.hit && l1Pre.provider === 'native-host-i18n') {
+state.active = false; state.status = 'yielded'; state.reason = 'native-host-i18n';
+state.detectedProvider = 'native-host-i18n'; state.yielded = true; setRootStatusAttr('yielded');
+return;
+}
 if (l1Pre.hit) state.detectedProvider = l1Pre.provider || null;
 _at1s(); state.active = true; state.status = 'off-enforced'; setRootStatusAttr('off-enforced');
 if (doc) {
@@ -2559,6 +2559,11 @@ doc.addEventListener('DOMContentLoaded', domReadyHandler, { once: true });
 }
 return;
 }
+if ((locale === 'tr' || locale === 'vi' || locale === 'pt-BR') && doc && doc.documentElement) try {
+initialHtmlLang = getAttr(doc.documentElement, 'lang');
+doc.documentElement.setAttribute('lang', locale);
+ownedLang = locale;
+} catch (e) {}
 state.active = true;
 state.status = 'active';
 setRootStatusAttr('active');

@@ -6580,3 +6580,55 @@ test('queued-messages-title and queued-messages-status translate inside agent-in
   assert.equal(qTitle.textContent, 'Queued Messages');
   assert.equal(qStatus.textContent, 'Sends after agent finishes working');
 });
+
+test('mode=off yields to native host i18n without reverse-translating or rewriting html[lang]', () => {
+  const dict = { exact: { Appearance: '外观', Language: '语言' }, patterns: [] };
+  const env = createTestEnv(1000);
+  const html = env.doc.documentElement;
+  html.setAttribute('lang', 'zh-CN');
+  const h = env.makeEl('h2', { text: '外观' });
+  const lbl = env.makeEl('span', { text: '语言' });
+  env.doc.body.append(h, lbl);
+
+  const inst = runtime.mountHostI18n({
+    root: env.win, doc: env.doc, mode: 'off', dict,
+    nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn,
+  });
+  const st = inst.getStatus();
+  assert.equal(st.yielded, true);
+  assert.equal(st.active, false);
+  assert.equal(st.status, 'yielded');
+  assert.equal(st.detectedProvider, 'native-host-i18n');
+  assert.equal(html.getAttribute('lang'), 'zh-CN');
+  assert.equal(h.textContent, '外观');
+  assert.equal(lbl.textContent, '语言');
+  assert.equal(env.observerInstances.length, 0);
+  inst.destroy();
+
+  // Third-party localization globals alongside html[lang="zh-CN"] still enforce off reverse-EN.
+  const extEnv = createTestEnv(1000);
+  extEnv.doc.documentElement.setAttribute('lang', 'zh-CN');
+  const extCalls = [];
+  extEnv.win.__antigravityZhSetLang = (l) => extCalls.push(l);
+  const extInst = runtime.mountHostI18n({
+    root: extEnv.win, doc: extEnv.doc, mode: 'off', dict,
+    nowFn: extEnv.nowFn, setTimeoutFn: extEnv.setTimeoutFn, clearTimeoutFn: extEnv.clearTimeoutFn,
+  });
+  assert.equal(extInst.getStatus().status, 'off-enforced');
+  assert.equal(extInst.getStatus().detectedProvider, 'yuexps/Antigravity-Hans');
+  assert.ok(extCalls.includes('en'));
+  assert.equal(extEnv.doc.documentElement.getAttribute('lang'), 'en');
+  extInst.destroy();
+
+  // mode=off with locale='vi' must yield before ownedLang/html[lang] is overwritten.
+  const viEnv = createTestEnv(1000);
+  viEnv.doc.documentElement.setAttribute('lang', 'vi');
+  const viInst = runtime.mountHostI18n({
+    root: viEnv.win, doc: viEnv.doc, mode: 'off', locale: 'vi', dict,
+    nowFn: viEnv.nowFn, setTimeoutFn: viEnv.setTimeoutFn, clearTimeoutFn: viEnv.clearTimeoutFn,
+  });
+  assert.equal(viInst.getStatus().yielded, true);
+  assert.equal(viInst.getStatus().detectedProvider, 'native-host-i18n');
+  assert.equal(viEnv.doc.documentElement.getAttribute('lang'), 'vi');
+  viInst.destroy();
+});

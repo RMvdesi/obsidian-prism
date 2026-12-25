@@ -110,8 +110,6 @@ return { hit: true, provider: 'native-host-i18n', detail: 'dom:auto-locale-butte
 return null;
 }
 function detectLayer1External(rootObj, doc, ownedLang) {
-var nativeHost = detectNativeHostI18n(doc, ownedLang);
-if (nativeHost) return nativeHost;
 var acePanelOnly = isAcePanelOnly(rootObj);
 if (rootObj) {
 for (var g = 0; g < EXTERNAL_GLOBAL_SIGNATURE_GROUPS.length; g++) {
@@ -178,6 +176,8 @@ return { hit: true, provider: 'generic-external', detail: 'attr:' + attr };
 }
 }
 }
+var nativeHost = detectNativeHostI18n(doc, ownedLang);
+if (nativeHost) return nativeHost;
 return { hit: false, provider: null, detail: null };
 }
 function collectTextSkippingIgnored(el, outChunks, textSnapshots) {
