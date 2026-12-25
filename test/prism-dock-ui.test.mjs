@@ -266,6 +266,60 @@ test('4. dock-ui-kit.js zero innerHTML, no .dot-core, resetButton visibility, an
     options: [['a', 'Alpha'], ['b', 'Beta']],
   });
   assert.equal(seg.classList.contains('is-stacked'), true, 'segmentRow must apply .is-stacked by default');
+
+  let segResetArg = null;
+  const hostLocSeg = kit.segmentRow(ctx, {
+    key: 'hostLocalization',
+    title: 'Host Localization',
+    value: 'off',
+    defaultValue: 'auto',
+    itemRole: 'radio',
+    options: [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']],
+    onReset: (def, k) => { segResetArg = [def, k]; },
+  });
+  const segResetBtn = hostLocSeg.querySelector('[data-reset-key="hostLocalization"]');
+  assert.equal(segResetBtn.hidden, false);
+  assert.equal(segResetBtn.classList.contains('is-modified'), true);
+  segResetBtn.click();
+  assert.deepEqual(segResetArg, ['auto', 'hostLocalization']);
+  assert.equal(segResetBtn.hidden, true);
+  assert.equal(segResetBtn.classList.contains('is-modified'), false);
+  const autoBtn = hostLocSeg.querySelector('[data-value="auto"]');
+  const offBtn = hostLocSeg.querySelector('[data-value="off"]');
+  assert.equal(autoBtn.classList.contains('is-active'), true);
+  assert.equal(autoBtn.getAttribute('aria-checked'), 'true');
+  assert.equal(offBtn.classList.contains('is-active'), false);
+  assert.equal(offBtn.getAttribute('aria-checked'), 'false');
+  offBtn.click();
+  assert.equal(segResetBtn.hidden, false);
+  assert.equal(segResetBtn.classList.contains('is-modified'), true);
+  assert.equal(segResetBtn.hasAttribute('hidden'), false);
+
+  let togResetArg = null;
+  const togRow = kit.toggleRow(ctx, {
+    key: 'batterySaver',
+    title: 'Battery Saver',
+    checked: true,
+    defaultValue: 'off',
+    onReset: (def, k) => { togResetArg = [def, k]; },
+  });
+  const togResetBtn = togRow.querySelector('[data-reset-key="batterySaver"]');
+  const togSw = togRow.querySelector('[role="switch"]');
+  assert.equal(togResetBtn.hidden, false);
+  assert.equal(togResetBtn.classList.contains('is-modified'), true);
+  assert.equal(togSw.classList.contains('is-on'), true);
+  assert.equal(togSw.getAttribute('aria-checked'), 'true');
+  togResetBtn.click();
+  assert.deepEqual(togResetArg, ['off', 'batterySaver']);
+  assert.equal(togResetBtn.hidden, true);
+  assert.equal(togResetBtn.classList.contains('is-modified'), false);
+  assert.equal(togResetBtn.hasAttribute('hidden'), true);
+  assert.equal(togSw.classList.contains('is-on'), false);
+  assert.equal(togSw.getAttribute('aria-checked'), 'false');
+  togSw.click();
+  assert.equal(togResetBtn.hidden, false);
+  assert.equal(togResetBtn.classList.contains('is-modified'), true);
+  assert.equal(togResetBtn.hasAttribute('hidden'), false);
 });
 
 test('5. All 17 segmented rows across workspace(8), wallpaper-optics(3), ai(4), system(2) render with .is-stacked & appearance themeMode syncs', () => {
