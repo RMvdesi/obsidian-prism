@@ -6251,3 +6251,82 @@ test('System Language tab yields hostLocalization with 11-locale notice when nat
     assert.equal(hActive.querySelector('[data-prism-control="hostLocalization"]')?.textContent?.includes(packs['zh-CN'].sysHostLocNativeYield), false);
   }
 });
+
+test('bindDockMotion retries FLIP via rAF when .is-active flips after microtask and animates reset button clicks', async () => {
+  const rafQ = [];
+  let nextRaf = 1;
+  const anims = [];
+  const { doc, sandbox } = loadDockScripts(['dock-ui-kit.js', 'dock-specimen.js'], {
+    requestAnimationFrame: (cb) => { const id = nextRaf++; rafQ.push({ id, cb }); return id; },
+    cancelAnimationFrame: (id) => { const i = rafQ.findIndex((r) => r.id === id); if (i >= 0) rafQ.splice(i, 1); },
+  });
+  const origCreate = doc.createElement.bind(doc);
+  const attachBox = (el) => {
+    if (!el || el.__flipBoxPatched) return el;
+    el.__flipBoxPatched = true;
+    el.getBoundingClientRect = () => {
+      const v = el.getAttribute?.('data-value');
+      if (v === 'auto') return { left: 0, top: 0, width: 88, height: 28 };
+      if (v === 'on') return { left: 91, top: 0, width: 88, height: 28 };
+      if (v === 'off') return { left: 182, top: 0, width: 88, height: 28 };
+      return { left: 0, top: 0, width: 274, height: 34 };
+    };
+    el.animate = (kf, opt) => {
+      anims.push({ cls: el.className, kf, opt });
+      return { cancel() {}, onfinish: null, oncancel: null };
+    };
+    return el;
+  };
+  doc.createElement = (t) => attachBox(origCreate(t));
+  const dock = attachBox(doc.createElement('aside'));
+  dock.className = 'prism-dock';
+  dock.setAttribute('data-active-tab', 'system');
+  dock.setAttribute('data-motion', 'ultra');
+  const main = attachBox(doc.createElement('div'));
+  dock.appendChild(main);
+  doc.body.appendChild(dock);
+
+  const row = sandbox.__agPrismDockUiKit.segmentRow(
+    { doc, win: sandbox, state: { config: { hostLocalization: 'auto' } } },
+    {
+      key: 'hostLocalization', fieldId: 'hostLocalization', title: 'Sync Host',
+      value: 'auto', defaultValue: 'auto', segClass: 'dock-segment', btnClass: 'dock-seg-btn',
+      itemRole: 'radio', settingAttr: 'hostLocalization',
+      options: [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']],
+      onChange: () => {},
+      onReset: (dv) => {
+        for (const b of [autoBtn, offBtn]) b.classList.toggle('is-active', b.getAttribute('data-value') === dv);
+      },
+    },
+  );
+  main.appendChild(row);
+  const autoBtn = row.querySelector('[data-value="auto"]');
+  const offBtn = row.querySelector('[data-value="off"]');
+  const resetBtn = row.querySelector('[data-reset-key="hostLocalization"]');
+  const motion = sandbox.__agPrismDockSpecimen.bindDockMotion({ dock, main, doc, win: sandbox, getMotion: () => 'ultra' });
+  try {
+    // Case 1: capture click runs and microtask drains BEFORE button click toggles .is-active.
+    dock.dispatchEvent({ type: 'click', target: offBtn, composedPath: () => [offBtn, row, main, dock] });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(anims.length, 0, 'microtask before .is-active toggle cannot fly yet');
+    assert.equal(rafQ.length, 1, 'st===-1 must schedule a rAF retry');
+    offBtn.click();
+    rafQ.shift().cb();
+    assert.equal(anims.length, 1, 'rAF retry must animate FLIP thumb once .is-active moves');
+    assert.equal(anims[0].cls, 'swiss-flip-thumb');
+
+    // Case 2: clicking the reset glyph button inside the segment row also triggers FLIP.
+    anims.length = 0;
+    rafQ.length = 0;
+    dock.dispatchEvent({ type: 'click', target: resetBtn, composedPath: () => [resetBtn, row, main, dock] });
+    resetBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(anims.length, 1, 'resetButton click inside segmentRow must animate FLIP thumb back to default');
+    assert.equal(anims[0].cls, 'swiss-flip-thumb');
+    assert.equal(autoBtn.classList.contains('is-active'), true);
+  } finally {
+    motion.dispose();
+  }
+});
