@@ -196,9 +196,13 @@
     if (!listEl || !rootEl || rootEl.isConnected === false) return 0;
     const boxH = typeof rootEl.offsetHeight === 'number' ? rootEl.offsetHeight : (Number(rootEl.getBoundingClientRect?.().height) || 0);
     if (!(boxH > 0)) return 0;
+    if (ga(rootEl, 'data-ag-part-anchor') === 'virtual-after-projects' || (rootEl.parentNode && rootEl.parentNode !== listEl)) {
+      return Math.round(boxH);
+    }
     let canvas = rootEl.nextElementSibling || null;
     while (canvas && ga(canvas, 'data-ag-owned') === '1') canvas = canvas.nextElementSibling || null;
-    if (canvas && typeof canvas.offsetTop === 'number' && typeof rootEl.offsetTop === 'number' && canvas.offsetTop > rootEl.offsetTop) {
+    if (!canvas) return 0;
+    if (typeof canvas.offsetTop === 'number' && typeof rootEl.offsetTop === 'number' && canvas.offsetTop > rootEl.offsetTop) {
       return Math.round(canvas.offsetTop - rootEl.offsetTop);
     }
     return Math.round(boxH);

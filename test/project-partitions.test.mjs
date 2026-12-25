@@ -1575,6 +1575,52 @@ test('virtualizer scrollMargin sync: tracks partition height via ResizeObserver,
   }
 });
 
+test('measurePartitionMarginOffset: returns 0 when below-pinned after canvas and returns boxH inside virtual-after-projects even with shifted sibling rows', () => {
+  const dom = createPartitionsMiniDom({ projects: [], summaries: {} });
+  const listEl = dom.sidebar;
+  const virtualCanvas = listEl.firstElementChild;
+  Object.defineProperty(virtualCanvas, 'offsetTop', { configurable: true, get: () => 560 });
+
+  // 1) below-pinned: rootEl is mounted directly in listEl AFTER virtualCanvas (no trailing native sibling) -> must return 0
+  const rootEl = dom.doc.createElement('div');
+  rootEl.className = 'ag-prism-partitions-root';
+  rootEl.setAttribute('data-ag-part-anchor', 'below-pinned');
+  Object.defineProperty(rootEl, 'offsetTop', { configurable: true, get: () => 400 });
+  Object.defineProperty(rootEl, 'offsetHeight', { configurable: true, get: () => 549 });
+  listEl.appendChild(rootEl);
+  assert.equal(
+    partitionsHost.measurePartitionMarginOffset(listEl, rootEl),
+    0,
+    'below-pinned root mounted after virtual canvas must not add scrollMargin to canvas above it',
+  );
+
+  // 2) virtual-after-projects: rootEl is inside virtualCanvas and followed by a shifted virtual row (offsetTop=554 > rootEl.offsetTop=160) -> must return boxH (549), not 554 - 160 = 394
+  const shiftedRow = dom.doc.createElement('div');
+  shiftedRow.setAttribute('data-sidebar-section-drop-id', 'proj-native-1');
+  shiftedRow.setAttribute('data-ag-pp-shift-item', '1');
+  Object.defineProperty(shiftedRow, 'offsetTop', { configurable: true, get: () => 554 });
+  rootEl.setAttribute('data-ag-part-anchor', 'virtual-after-projects');
+  Object.defineProperty(rootEl, 'offsetTop', { configurable: true, get: () => 160 });
+  virtualCanvas.appendChild(rootEl);
+  virtualCanvas.appendChild(shiftedRow);
+  assert.equal(
+    partitionsHost.measurePartitionMarginOffset(listEl, rootEl),
+    549,
+    'virtual-after-projects root inside canvas must use boxH rather than subtracting anchorY from a shifted virtual row',
+  );
+
+  // 3) before-canvas: rootEl precedes virtualCanvas in normal flow -> returns canvas.offsetTop - rootEl.offsetTop
+  shiftedRow.remove();
+  rootEl.setAttribute('data-ag-part-anchor', 'before-canvas');
+  Object.defineProperty(rootEl, 'offsetTop', { configurable: true, get: () => 0 });
+  listEl.insertBefore(rootEl, virtualCanvas);
+  assert.equal(
+    partitionsHost.measurePartitionMarginOffset(listEl, rootEl),
+    560,
+    'before-canvas root preceding virtualCanvas must keep canvas.offsetTop - rootEl.offsetTop',
+  );
+});
+
 test('partitions-client 0fps background sleep stops polling on hidden/win-blur, resumes on focus/visible, and removes all listeners on destroy', () => {
   const dom = createPartitionsMiniDom();
   let seq = 1;
