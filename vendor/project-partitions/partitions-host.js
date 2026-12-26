@@ -347,9 +347,18 @@
       return order;
     }
 
+    function isHiddenSidecarProject(proj, id, nativeOrder) {
+      if (!isObj(proj?.sidecar)) return false;
+      if (nativeOrder && nativeOrder.size > 0) return !nativeOrder.has(id);
+      const sid = isStr(proj.sidecar.sidecarId) ? proj.sidecar.sidecarId.trim() : '';
+      const hasRes = Boolean(proj.path || proj.rootPath || proj.uri?.fsPath || (isArr(proj?.projectResources?.resources) && proj.projectResources.resources.length > 0));
+      return !hasRes && (!sid || sid.includes('/'));
+    }
+
     function readProjects() {
       probe();
       const result = [], seen = new Set();
+      const nativeOrder = readNativeProjectOrder();
       const pms = services?.core?.projectManagementService;
       const provider = pms?.projectsStateProvider;
       const fromHostCatalog = isFn(provider?.getState);
@@ -359,7 +368,7 @@
           if (!isObj(entry)) continue;
           const proj = isObj(entry.project) ? entry.project : entry;
           const id = isStr(proj.id) && proj.id.trim() ? proj.id.trim() : '';
-          if (!id || seen.has(id) || id === 'outside-of-project' || isObj(proj.sidecar)) continue;
+          if (!id || seen.has(id) || id === 'outside-of-project' || isHiddenSidecarProject(proj, id, nativeOrder)) continue;
           seen.add(id);
           const pathKeys = [];
           const addKey = (rawUri) => {
@@ -378,7 +387,6 @@
           result.push({ id, name: String(proj.name || proj.label || id).trim(), pathKeys, ...rm, raw: proj });
         }
       }
-      const nativeOrder = readNativeProjectOrder();
       if (nativeOrder.size > 0) {
         result.sort((a, b) => (nativeOrder.get(a.id) ?? 1e9) - (nativeOrder.get(b.id) ?? 1e9) || a.name.localeCompare(b.name));
       }

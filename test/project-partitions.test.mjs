@@ -2170,3 +2170,94 @@ test('[TH-001][TH-003] project-partitions extracts cloud/remote_control/ssh meta
     globalThis.document = origD;
   }
 });
+
+test('readProjects preserves user automation sidecar projects while excluding hidden internal plugin sidecars', () => {
+  const projects = [
+    { id: 'proj-normal', name: 'NormalApp', projectResources: { resources: [] } },
+    {
+      id: 'auto-folder',
+      name: 'daily-students-git-sync',
+      sidecar: { $typeName: 'exa.project_pb.SidecarProjectConfig', sidecarId: 'daily-students-git-sync' },
+      projectResources: { resources: [{ type: { case: 'folderUri', value: 'file:///workspace/students' } }] },
+    },
+    {
+      id: 'auto-git',
+      name: 'weekly-frontend-libs-check',
+      sidecar: { $typeName: 'exa.project_pb.SidecarProjectConfig', sidecarId: 'weekly-frontend-libs-check' },
+      projectResources: { resources: [{ type: { case: 'gitFolder', value: { folderUri: 'file:///workspace/hub' } } }] },
+    },
+    {
+      id: 'auto-folderless',
+      name: 'daily-brief',
+      sidecar: { $typeName: 'exa.project_pb.SidecarProjectConfig', sidecarId: 'daily-brief' },
+      projectResources: { resources: [] },
+    },
+    {
+      id: 'sidecar-daemon',
+      name: 'obsidian-prism/daemon',
+      sidecar: { $typeName: 'exa.project_pb.SidecarProjectConfig', sidecarId: 'obsidian-prism/daemon' },
+      projectResources: { resources: [] },
+    },
+    {
+      id: 'sidecar-swarm',
+      name: 'swarm/swarm_board',
+      sidecar: { $typeName: 'exa.project_pb.SidecarProjectConfig', sidecarId: 'swarm/swarm_board' },
+      projectResources: { resources: [] },
+    },
+    { id: 'outside-of-project', name: 'Outside of Project' },
+  ];
+  const dom = createPartitionsMiniDom({ projects, summaries: {} });
+  const origW = globalThis.window;
+  const origD = globalThis.document;
+  globalThis.window = dom.win;
+  globalThis.document = dom.doc;
+  let ctrl = null;
+  try {
+    // 1) When native sidebar fiber items are available, nativeOrder is authoritative
+    const origFiber = dom.sidebar.__reactFiber$test;
+    dom.sidebar.__reactFiber$test = {
+      memoizedProps: {
+        onToggleCollapseSection: () => {},
+        items: [
+          { type: 'header', id: 'header-proj-normal' },
+          { type: 'header', id: 'header-auto-folder' },
+          { type: 'header', id: 'header-auto-git' },
+          { type: 'header', id: 'header-auto-folderless' },
+        ],
+      },
+      return: origFiber || null,
+    };
+
+    ctrl = partitionsFactory.mountProjectPartitions({
+      root: dom.win,
+      doc: dom.doc,
+      config: { projectPartitions: 'on', language: 'zh-CN' },
+    });
+    const partAuto = ctrl.createPartition('AutoTasks').partition.id;
+    ctrl.assignProjectToPartition('auto-folder', partAuto);
+    ctrl.assignProjectToPartition('auto-git', partAuto);
+    ctrl.assignProjectToPartition('auto-folderless', partAuto);
+    ctrl.renderPartitions();
+
+    const renderedIds = [...dom.sidebar.querySelectorAll('.ag-prism-part-project')].map((n) => n.getAttribute('data-project-id'));
+    assert.deepEqual(renderedIds, ['auto-folder', 'auto-git', 'auto-folderless'], 'all native-visible automation sidecars must render in partition');
+    assert.equal(dom.sidebar.querySelector('.ag-prism-part-sec-count')?.textContent, '3');
+
+    // 2) Fallback when nativeOrder is empty (e.g. native Projects collapsed): resource-backed & non-slash automations remain kept, plugin/slash sidecars stay excluded
+    dom.sidebar.__reactFiber$test = origFiber;
+    const bridge = partitionsHost.createHostBridge({ win: dom.win, doc: dom.doc });
+    const fallbackIds = bridge.readProjects().projects.map((p) => p.id);
+    assert.ok(fallbackIds.includes('proj-normal'));
+    assert.ok(fallbackIds.includes('auto-folder'), 'resource-backed automation sidecar must survive empty nativeOrder fallback');
+    assert.ok(fallbackIds.includes('auto-git'), 'gitFolder automation sidecar must survive empty nativeOrder fallback');
+    assert.ok(fallbackIds.includes('auto-folderless'), 'non-slash automation sidecar must survive empty nativeOrder fallback');
+    assert.equal(fallbackIds.includes('sidecar-daemon'), false, 'plugin sidecar obsidian-prism/daemon must stay excluded');
+    assert.equal(fallbackIds.includes('sidecar-swarm'), false, 'plugin sidecar swarm/swarm_board must stay excluded');
+    assert.equal(fallbackIds.includes('outside-of-project'), false, 'outside-of-project must stay excluded');
+    bridge.dispose();
+  } finally {
+    ctrl?.destroy?.();
+    globalThis.window = origW;
+    globalThis.document = origD;
+  }
+});
