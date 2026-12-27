@@ -237,7 +237,7 @@ const CONFIG_SCHEMA = {
   cornerStyle: Object.freeze({ type: 'enum', values: Object.freeze(['sharp', 'balanced', 'soft']), default: 'balanced' }),
   chatFont: Object.freeze({ type: 'enum', values: Object.freeze(['default', 'system-sans', 'noto-sans', 'inter', 'harmony', 'custom']), default: 'default' }),
   chatFontCustom: Object.freeze({ type: 'string', default: '', maxLength: 160 }),
-  uiFontSize: Object.freeze({ type: 'enum', values: Object.freeze(['default', '12px', '14px', '16px']), default: 'default', dockOnly: true }),
+  uiFontSize: Object.freeze({ type: 'enum', values: Object.freeze(['default', '12px', '14px', '16px', '17px', '18px']), default: 'default', dockOnly: true }),
   codeFont: Object.freeze({ type: 'enum', values: Object.freeze(['default', 'jetbrains', 'cascadia', 'sfmono', 'custom']), default: 'default' }),
   codeFontCustom: Object.freeze({ type: 'string', default: '', maxLength: 160 }),
   codeLigatures: Object.freeze({ type: 'boolean', default: false, stringBoolMode: 'strictOn' }),
