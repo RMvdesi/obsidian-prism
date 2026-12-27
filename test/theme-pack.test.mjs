@@ -996,7 +996,7 @@ test('Main-tree Borealis gates retain Ch1 effects and project waiting state', ()
   // 3) V3-02 source-gates + V3-03 Ch17 waiting passthrough markers exist
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
   assert.ok(uiSrc.includes('!isExtTheme() ? hostIcons.sync?.(roots) : undefined'));
-  assert.ok(uiSrc.includes('!skipSparks && !isExtTheme()'));
+  assert.ok(uiSrc.includes('if (isExtTheme())') && uiSrc.includes('!skipSparks && scCtl.syncThinkingSparks'));
   const hweSrc = fs.readFileSync(path.join(ROOT, 'host-workbench-enhancer.js'), 'utf8');
   assert.ok(hweSrc.includes('isBorealisTheme()'));
   const partHostSrc = fs.readFileSync(path.join(ROOT, 'vendor/project-partitions/partitions-host.js'), 'utf8');

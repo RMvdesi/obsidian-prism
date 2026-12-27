@@ -445,6 +445,11 @@
             },
           }
         );
+      } else if (ctx.selectedText) {
+        items.push(
+          { id: 'quote', icon: 'quote', label: t('quoteReply'), run: () => quoteToComposer(copyPayload, env, doc) },
+          { id: 'askBtw', icon: 'btw', label: t('railAskBtw'), run: () => btwTrigger(copyPayload, ctx.target) }
+        );
       } else {
         items.push(
           { id: 'quote', icon: 'quote', label: t('quoteReply'), run: () => quoteToComposer(copyPayload, env, doc) },
@@ -452,13 +457,10 @@
           { id: 'openTurnDiff', label: t('openTurnDiff'), run: () => openTurnAllDiffs(ctx, env) }
         );
         if (ctx.turns?.length) {
-          items.push({
-            id: 'shareCard', label: t('shareCard'),
-            submenu: [
-              { id: 'openShareCard', label: t('shareCard'), run: () => share?.openShareCardModal?.({ doc, win, portal, turns: ctx.turns, lang, onToast: env.onToast }) },
-              { id: 'exportMarkdown', label: t('exportMarkdown'), run: () => copyToast(share?.exportTurnsToMarkdown?.(ctx.turns, { lang }) || copyPayload, 'exportedMdToast') },
-            ],
-          });
+          items.push(
+            { id: 'shareCard', icon: 'share', label: t('shareCard'), run: () => share?.openShareCardModal?.({ doc, win, portal, turns: ctx.turns, lang, onToast: env.onToast }) },
+            { id: 'exportMarkdown', icon: 'markdown', label: t('exportMarkdown'), run: () => copyToast(share?.exportTurnsToMarkdown?.(ctx.turns, { lang }) || copyPayload, 'exportedMdToast') }
+          );
         }
       }
     } else if (ctx.zone === 'sidebar') {

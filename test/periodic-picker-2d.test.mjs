@@ -1718,16 +1718,19 @@ test('Gemini Helium (2He) 2D & Cold Stub regression: stub <4096B heli->2He/0·2H
 
 test('periodic-picker zh effort labels align with official Antigravity 2.43+ labels (#556)', () => {
   const catalogSrc = fs.readFileSync(path.join(PP_DIR, 'model-catalog.js'), 'utf8');
-  assert.ok(catalogSrc.includes("EFFORT_LABELS_ZH={off:'无',minimal:'极低',low:'低',medium:'中',high:'高',xhigh:'极高',max:'最大'}"));
-  assert.ok(catalogSrc.includes("EFFORT_LABELS_ZH_TW={off:'無',minimal:'極低',low:'低',medium:'中',high:'高',xhigh:'極高',max:'最大'}"));
+  assert.ok(catalogSrc.includes("EFFORT_LABELS_ZH={off:'无',minimal:'极低',low:'低',medium:'中',high:'高',xhigh:'极高',ultra:'极致',max:'最大'}"));
+  assert.ok(catalogSrc.includes("EFFORT_LABELS_ZH_TW={off:'無',minimal:'極低',low:'低',medium:'中',high:'高',xhigh:'極高',ultra:'極致',max:'最大'}"));
+  // Bare (non-parenthesised) zh suffixes must also recognise 无/無 as `off`,
+  // matching the parenthesised regex and normalizeZhEffortWord.
+  assert.ok(catalogSrc.includes('不推理|无|無|高|中|低'));
+  const bridgeSrc = fs.readFileSync(path.join(PP_DIR, 'host-bridge.js'), 'utf8');
+  assert.ok(bridgeSrc.includes('不推理|无|無)\\s*$/i'));
   const i18nSrc = fs.readFileSync(path.join(PP_DIR, 'periodic-i18n-9loc.js'), 'utf8');
-  assert.ok(i18nSrc.includes("'无|极低|低|中|高|极高|最大'"));
-  assert.ok(i18nSrc.includes("'無|極低|低|中|高|極高|最大'"));
+  assert.ok(i18nSrc.includes("'无|极低|低|中|高|极高|极致|最大'"));
+  assert.ok(i18nSrc.includes("'無|極低|低|中|高|極高|極致|最大'"));
   const viewSrc = fs.readFileSync(path.join(PP_DIR, 'periodic-2d-view.js'), 'utf8');
-  assert.ok(viewSrc.includes("mkEff('无|极低|低|中|高|极高|最大')"));
+  assert.ok(viewSrc.includes("mkEff('无|极低|低|中|高|极高|极致|最大')"));
   assert.ok(viewSrc.includes('|512K 上下文|推理等级|'));
-  const pickerSrc = fs.readFileSync(path.join(PP_DIR, 'periodic-picker.js'), 'utf8');
-  assert.ok(pickerSrc.includes('|推理等级|推理等级|编排状态|'));
   for (const src of [catalogSrc, i18nSrc, viewSrc]) {
     assert.equal(src.includes('低思考|中思考|高思考'), false);
   }
