@@ -192,6 +192,7 @@
 .swiss-flip-thumb { position:absolute; z-index:0; box-sizing:border-box; border-radius:5px; background:var(--sw-thmb); border:1px solid var(--sw-thmb-bd); box-shadow:var(--sw-thmb-sh); pointer-events:none; will-change:transform; }
 .seg-group.is-row-4 button, .dock-segment.is-row-4 button { height:27px; min-height:27px; padding:0 4px; font-size:12px; }
 .seg-group.is-row-5 .seg-btn { height:27px; min-height:27px; padding:0 4px; font-size:11.5px; gap:4px; }
+.seg-group.is-row-6 .seg-btn { height:27px; min-height:27px; padding:0 3px; font-size:11px; gap:3px; }
 .accent-dot { width:7px; height:7px; border:0; }
 
 /* Unified Lightweight Native Select & Text Inputs */

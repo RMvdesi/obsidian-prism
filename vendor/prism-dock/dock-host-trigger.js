@@ -87,13 +87,13 @@ function createDockHostTrigger(R){
 }
 const unp=(s,sp)=>{const o={};for(const p of s.split(';')){const[g,vs]=p.split('=');if(!sp)o[g]=vs;else for(const x of vs.split(' ')){const[k,v]=x.split(':');o[k]=g+(v||k);}}return F(o);};
 const CLASSIC_SKIN_KEYS=new Set(['palette','lightPreset','darkAura','darkAuraStyle','accentTone','cornerStyle','logoInk']);
-const keyToTab=(k)=>((k==='themeId'||k==='borealisHomePreset'||CLASSIC_SKIN_KEYS.has(k))?'themes':k==='mascot'?'mascot':(k==='promptEnhancer'||k.startsWith('thought'))?'ai':/^(?:theme|motion|chatFont|codeFont|codeLig|uiFont|terminalFont|customCss|customAssets|visualAccents|ambient|home|convRipple|userBubbleStyle|permissionIconTone|batterySaver)/.test(k)?'appearance':/^(?:telemetry|effort|periodic|composer|placeholder|sidebar|sidePanel|contextGuard|compactThreshold|project|smoothCaret|scrollBottom|contextMenu|omni|linkTarget)/.test(k)?'workspace':/^(?:codexFlow|sideStage|nativeSkin)/.test(k)?'system':'system');
+const keyToTab=(k)=>((k==='themeId'||k==='borealisHomePreset'||CLASSIC_SKIN_KEYS.has(k))?'themes':k==='mascot'?'mascot':(k==='promptEnhancer'||k.startsWith('thought'))?'ai':/^(?:theme|motion|chatFont|codeFont|codeLig|uiFont|terminalFont|customCss|customAssets|visualAccents|ambient|home|convRipple|userBubbleStyle|permissionIconTone|spinnerTone|titlebarIconBlend|batterySaver)/.test(k)?'appearance':/^(?:telemetry|effort|periodic|composer|placeholder|sidebar|sidePanel|contextGuard|compactThreshold|project|smoothCaret|scrollBottom|contextMenu|omni|linkTarget)/.test(k)?'workspace':/^(?:codexFlow|sideStage|nativeSkin)/.test(k)?'system':'system');
 const[WP_I18N,KEY_I18N,VAL_I18N]=[
   'wp=enabled:MasterEnable directorMood:OpticsMood stage:OpticsStage fit:Fit opacity:Opacity blurPx:Blur pauseOnBlur:PauseBlur adaptiveTint:AdaptiveTint bottomAura:BottomAura',
-  'app=themeId:ThemeId borealisHomePreset:BorealisHomePreset uiFontSize:UiFontSize userBubbleStyle:UserBubbleStyle permissionIconTone:PermissionIconTone uiFont:UiFont uiFontCustom:UiFontCustom terminalFont:TerminalFont terminalFontCustom:TerminalFontCustom customCss:CustomCss;=pollIntervalMs:sysPollInterval prismDockPinned:actPin mascot:masGrpRoster hiddenDockTabs:sysModulesTitle features.dockWidthPx:dockResizeLabel telemetryCardOrder:wsTelCardOrder telemetryMetrics:wsTelMetrics codexFlow:modTitleCodexSuite',
-  'ao.=warm host prism aura duotone neon subtle vivid follow cobalt iris amber mono sharp soft accent custom studio full ultra native obsidian:obs balanced:bal crystal:crys alabaster:alab foreground:fg default:def system-sans:sysSans medium:med performance:perf quality:qual nerd-mono:nerdMono;appTheme=dark:Dark light:Light;wpStage=melt:Melt island:Island aperture:Aperture;wpMood=editorial:Editorial focus:Focus;wpFit=cover:Cover contain:Contain;mas=crab:Crab minis:Minis quad:Quad quad-minis:QuadMinis;aiThought=machine:Machine ai:Llm llm:Llm;dock.ai.=preload expand bilingual;dock.sys.=stable:channelStable beta:channelBeta;ws=keyboard3d:Picker3d compact:Compact both:Both builtin:SidePane external:External smooth:Smooth instant:Instant',
+  'app=themeId:ThemeId borealisHomePreset:BorealisHomePreset uiFontSize:UiFontSize chatFontWeight:ChatFontWeight userBubbleStyle:UserBubbleStyle permissionIconTone:PermissionIconTone spinnerTone:SpinnerTone titlebarIconBlend:TitlebarIconBlend uiFont:UiFont uiFontCustom:UiFontCustom terminalFont:TerminalFont terminalFontCustom:TerminalFontCustom customCss:CustomCss;=pollIntervalMs:sysPollInterval prismDockPinned:actPin mascot:masGrpRoster hiddenDockTabs:sysModulesTitle features.dockWidthPx:dockResizeLabel telemetryCardOrder:wsTelCardOrder telemetryMetrics:wsTelMetrics composerPrismRim:wsComposerPrismRim codexFlow:modTitleCodexSuite',
+  'ao.=warm host prism aura duotone neon subtle vivid follow cobalt iris amber mono sharp soft accent custom studio full ultra native camp obsidian:obs balanced:bal crystal:crys alabaster:alab foreground:fg default:def system-sans:sysSans medium:med performance:perf quality:qual nerd-mono:nerdMono;appTheme=dark:Dark light:Light;wpStage=melt:Melt island:Island aperture:Aperture;wpMood=editorial:Editorial focus:Focus;wpFit=cover:Cover contain:Contain;mas=crab:Crab minis:Minis quad:Quad quad-minis:QuadMinis;aiThought=machine:Machine ai:Llm llm:Llm;dock.ai.=preload expand bilingual;dock.sys.=stable:channelStable beta:channelBeta;ws=keyboard3d:Picker3d compact:Compact both:Both builtin:SidePane external:External smooth:Smooth instant:Instant silver:PrismRimSilver',
 ].map((s)=>unp(s,1));
-const LANG_NAMES=unp('zh-CN=简体中文;zh-TW=繁體中文;en=English;ja=日本語;ko=한국어;es=Español;fr=Français;de=Deutsch;tr=Türkçe;vi=Tiếng Việt;pt-BR=Português (BR)');
+const LANG_NAMES=unp('zh-CN=简体中文;zh-TW=繁體中文;en=English;ja=日本語;ko=한국어;es=Español;fr=Français;de=Deutsch;tr=Türkçe;vi=Tiếng Việt;pt-BR=Português (BR);ru=Русский');
 const FRESH_OVR=F({configVersion:2,homeRipple:false,ripple:'off',homeGlow:false,hiddenDockTabs:'wallpaper,mascot,ai',mascot:'off',convRipple:'off',features:F({wallpaper:false,mascot:false,ai:false})});
 function collectMods(S,DEF,SKIP,st){
   const br=gB0(),nrm=isF(st?.normCfgVal)?st.normCfgVal:G.__agPrismDockStore?.normCfgVal,eq=isF(st?.eqVal)?st.eqVal:(br?.eqVal||/* CH20_ELIDE_START */((a,b)=>a===b)/* CH20_ELIDE_END */),o=[];
@@ -118,6 +118,7 @@ function collectMods(S,DEF,SKIP,st){
 }
 const UF=F({pollIntervalMs:' ms',ambientIntensity:'%',targetFps:' FPS',compactThreshold:'%'});
 function formatModVal(t,lg,tL,k,v){
+  if(k==='composerPrismRim'&&v==='on')return t('wsPrismRimOn');
   if(v===true||v==='on')return t('dock.common.on');if(v===false||v==='off')return t('ao.off');
   if(v==='auto')return t(k==='themeOverride'?'appThemeAuto':'dock.common.auto');if(v===''||v==null)return t('ao.def');
   const s=String(v);
@@ -127,6 +128,7 @@ function formatModVal(t,lg,tL,k,v){
   if(k==='wp.opacity'&&Number.isFinite(+v))return `${Math.round(+v*100)}%`;if(k==='wp.blurPx'&&Number.isFinite(+v))return `${Math.round(+v)}px`;
   if(s==='immersive')return t(k==='thoughtView'?'dock.ai.immersive':'wpMoodImmersive');
   if(s==='standard')return t(k==='periodicModelPicker'?'wsPicker2d':'ao.std');if(s==='classic')return t(k==='themeId'?'appThemeClassic':'ao.classic');
+  if(k==='chatFontWeight'&&s==='medium')return t('ao.fwMed');
   return VAL_I18N[s]?t(VAL_I18N[s]):s;
 }
 function resolveModTitle(o,ms,ctx,t){

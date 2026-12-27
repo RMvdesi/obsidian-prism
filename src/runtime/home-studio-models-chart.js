@@ -44,6 +44,7 @@
     tr: { focusLabel: 'Odak', resetAll: 'Tümünü göster' },
     vi: { focusLabel: 'Tập trung', resetAll: 'Xem tất cả' },
     'pt-BR': { focusLabel: 'Em foco', resetAll: 'Ver tudo' },
+    ru: { focusLabel: 'Фокус', resetAll: 'Сбросить вид' },
   });
 
   const normalizeChartLang = (lang) => {
@@ -53,6 +54,7 @@
     if (/^(?:zh|yue)/.test(low)) return /[-_](?:tw|hant|hk|mo)/.test(low) ? 'zh-TW' : 'zh-CN';
     if (low.startsWith('pt')) return 'pt-BR';
     if (low.startsWith('vi')) return 'vi';
+    if (/^ru(?:$|-)|^(?:russian|русский)$/.test(low)) return 'ru';
     const match = low.match(/^(en|ja|ko|es|fr|de|tr)/);
     return match ? match[1] : 'en';
   };
