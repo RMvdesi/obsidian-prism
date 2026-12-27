@@ -87,10 +87,53 @@ namespace AgyClaudeStyle.Watcher
         private const uint CreateNewProcessGroup = 0x00000200u;
         private const uint CreateNoWindow = 0x08000000u;
         private const uint WaitTimeout = 0x00000102u;
+        private const int JobObjectBasicUIRestrictions = 4;
+        private const int JobObjectExtendedLimitInformation = 9;
+        private const uint JobLimitProcessTime = 0x00000002u;
+        private const uint JobLimitJobTime = 0x00000004u;
+        private const uint JobLimitActiveProcess = 0x00000008u;
+        private const uint JobLimitAffinity = 0x00000010u;
+        private const uint JobLimitProcessMemory = 0x00000100u;
+        private const uint JobLimitJobMemory = 0x00000200u;
+        private const uint JobLimitDieOnUnhandledException = 0x00000400u;
+        private const uint JobLimitBreakawayOk = 0x00000800u;
+        private const uint JobLimitSilentBreakawayOk = 0x00001000u;
+        private const uint JobLimitKillOnJobClose = 0x00002000u;
+        private const uint RestrictiveJobLimitFlags =
+            JobLimitProcessTime | JobLimitJobTime | JobLimitActiveProcess |
+            JobLimitAffinity | JobLimitProcessMemory | JobLimitJobMemory |
+            JobLimitDieOnUnhandledException | JobLimitKillOnJobClose;
+        private const uint BenignOsBreakawayJobFlags = JobLimitBreakawayOk | JobLimitSilentBreakawayOk;
         private const int OneShotWatchdogMs = 210000;
         private const int MaxTaskFileBytes = 1024 * 1024;
         private const int MaxAppStorageBytes = 8 * 1024 * 1024;
         private static readonly Regex SafeHostArgRe = new Regex("^--[a-zA-Z0-9-]+(?:=[a-zA-Z0-9._-]+)?$", RegexOptions.CultureInvariant);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct JobObjectBasicLimitInfo
+        {
+            public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
+            public uint LimitFlags;
+            public UIntPtr MinimumWorkingSetSize, MaximumWorkingSetSize;
+            public uint ActiveProcessLimit;
+            public UIntPtr Affinity;
+            public uint PriorityClass, SchedulingClass;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct JobIoCounters
+        {
+            public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount;
+            public ulong ReadTransferCount, WriteTransferCount, OtherTransferCount;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct JobObjectExtendedLimitInfo
+        {
+            public JobObjectBasicLimitInfo BasicLimitInformation;
+            public JobIoCounters IoInfo;
+            public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
+        }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct StartupInfo
@@ -113,6 +156,8 @@ namespace AgyClaudeStyle.Watcher
         private static extern IntPtr GetCurrentProcess();
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool IsProcessInJob(IntPtr processHandle, IntPtr jobHandle, out bool result);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool QueryInformationJobObject(IntPtr hJob, int jobObjectInfoClass, IntPtr lpJobObjectInfo, uint cbJobObjectInfoLength, out uint lpReturnLength);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool CreateProcessW(string lpApplicationName, string lpCommandLine, IntPtr lpProcessAttributes, IntPtr lpThreadAttributes, bool bInheritHandles, uint dwCreationFlags, IntPtr lpEnvironment, string lpCurrentDirectory, ref StartupInfo lpStartupInfo, out ProcessInformation lpProcessInformation);
         [DllImport("kernel32.dll", SetLastError = true)]
@@ -155,6 +200,46 @@ namespace AgyClaudeStyle.Watcher
             catch { return true; }
         }
 
+        private static bool TryGetCurrentJobInfo(out bool inJob, out uint limitFlags, out uint uiRestrictions)
+        {
+            inJob = true;
+            limitFlags = 0;
+            uiRestrictions = 0;
+            try
+            {
+                if (!IsProcessInJob(GetCurrentProcess(), IntPtr.Zero, out inJob)) return false;
+                if (!inJob) return true;
+                int extSize = Marshal.SizeOf(typeof(JobObjectExtendedLimitInfo));
+                IntPtr extPtr = Marshal.AllocHGlobal(extSize);
+                try
+                {
+                    uint ret;
+                    if (!QueryInformationJobObject(IntPtr.Zero, JobObjectExtendedLimitInformation, extPtr, (uint)extSize, out ret)) return false;
+                    JobObjectExtendedLimitInfo ext = (JobObjectExtendedLimitInfo)Marshal.PtrToStructure(extPtr, typeof(JobObjectExtendedLimitInfo));
+                    limitFlags = ext.BasicLimitInformation.LimitFlags;
+                }
+                finally { Marshal.FreeHGlobal(extPtr); }
+                IntPtr uiPtr = Marshal.AllocHGlobal(4);
+                try
+                {
+                    uint ret;
+                    if (!QueryInformationJobObject(IntPtr.Zero, JobObjectBasicUIRestrictions, uiPtr, 4u, out ret)) return false;
+                    uiRestrictions = unchecked((uint)Marshal.ReadInt32(uiPtr));
+                }
+                finally { Marshal.FreeHGlobal(uiPtr); }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private static bool IsBenignOsBreakawayJob(uint limitFlags, uint uiRestrictions)
+        {
+            // Accept only an unrestricted OS session/desktop breakaway job (e.g. Win11 26H2 0x1800) with no lifetime/resource/UI limits.
+            return (limitFlags & RestrictiveJobLimitFlags) == 0u &&
+                   (limitFlags & BenignOsBreakawayJobFlags) == BenignOsBreakawayJobFlags &&
+                   uiRestrictions == 0u;
+        }
+
         private static bool TryRelaunchViaBreakawayCreateProcess(string selfExe, string arguments, string workDir, out int lastErr, out bool childStillInJob)
         {
             lastErr = 0;
@@ -169,13 +254,19 @@ namespace AgyClaudeStyle.Watcher
             if (!ok) { lastErr = Marshal.GetLastWin32Error(); return false; }
             try
             {
-                // Inspect the suspended child so any OS-retained outer job is caught before a single instruction runs.
+                // Inspect the suspended child; fail closed if membership is unknown.
                 bool confined;
-                if (!IsProcessInJob(pi.hProcess, IntPtr.Zero, out confined) || confined)
+                if (!IsProcessInJob(pi.hProcess, IntPtr.Zero, out confined))
                 {
                     childStillInJob = true;
                     TerminateProcess(pi.hProcess, 2);
                     return false;
+                }
+                if (confined)
+                {
+                    // Win32 cannot query another process's immediate job limits via NULL handle; let the --escaped child
+                    // verify its own immediate job limits before touching any files or host processes (exits 2 if restrictive).
+                    Log("[escape] Level 1 CreateProcessW(CREATE_BREAKAWAY_FROM_JOB) kept an outer job; delegating to --escaped child for immediate job-limit check");
                 }
                 if (ResumeThread(pi.hThread) == unchecked((uint)-1))
                 {
@@ -183,11 +274,16 @@ namespace AgyClaudeStyle.Watcher
                     TerminateProcess(pi.hProcess, 2);
                     return false;
                 }
-                uint wait = WaitForSingleObject(pi.hProcess, 1500);
+                uint wait = WaitForSingleObject(pi.hProcess, confined ? 2500u : 1500u);
                 if (wait != WaitTimeout)
                 {
                     uint exitCode;
-                    return wait == 0 && GetExitCodeProcess(pi.hProcess, out exitCode) && exitCode == 0;
+                    if (wait == 0 && GetExitCodeProcess(pi.hProcess, out exitCode))
+                    {
+                        if (confined && exitCode == 2u) childStillInJob = true;
+                        return exitCode == 0u;
+                    }
+                    return false;
                 }
                 return true;
             }
@@ -325,11 +421,20 @@ namespace AgyClaudeStyle.Watcher
         {
             if (!escaped) return true;
             bool inJob;
-            bool ok;
-            try { ok = IsProcessInJob(GetCurrentProcess(), IntPtr.Zero, out inJob); }
-            catch { ok = false; inJob = true; }
-            if (ok && !inJob) return true;
-            Log("[escape] Fail-Closed: --escaped child is still in a job or membership unknown");
+            uint limitFlags, uiRestrictions;
+            if (!TryGetCurrentJobInfo(out inJob, out limitFlags, out uiRestrictions))
+            {
+                Log("[escape] Fail-Closed: --escaped child job membership or limits unknown");
+                WriteResult(outFile, false, "one-shot job membership not cleared", null);
+                return false;
+            }
+            if (!inJob) return true;
+            if (IsBenignOsBreakawayJob(limitFlags, uiRestrictions))
+            {
+                Log("[escape] Allowed benign OS breakaway outer job (limitFlags=0x" + limitFlags.ToString("X") + ", uiRestrictions=0x" + uiRestrictions.ToString("X") + ")");
+                return true;
+            }
+            Log("[escape] Fail-Closed: --escaped child is still in a restrictive job (limitFlags=0x" + limitFlags.ToString("X") + ", uiRestrictions=0x" + uiRestrictions.ToString("X") + ")");
             WriteResult(outFile, false, "one-shot job membership not cleared", null);
             return false;
         }

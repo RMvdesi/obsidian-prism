@@ -3307,6 +3307,13 @@ test(
     assert.ok(guardMatch && !guardMatch[0].includes('NODE_TEST_CONTEXT'), 'EnforceChildEscapedJobGuard must never bypass job guard via NODE_TEST_CONTEXT');
     assert.equal(oneShotCs.match(/EnforceChildEscapedJobGuard\(/g)?.length, 2);
     assert.ok(watcherCs.includes('EnforceChildEscapedJobGuard(') && oneShotCs.includes('EnforceChildEscapedJobGuard('), 'watcher must enforce bidirectional fail-closed job escape');
+    assert.ok(
+      watcherCs.includes('JobObjectExtendedLimitInformation') &&
+        watcherCs.includes('JobObjectBasicUIRestrictions') &&
+        watcherCs.includes('JobLimitKillOnJobClose') &&
+        watcherCs.includes('IsBenignOsBreakawayJob('),
+      'watcher must verify immediate job limits and UI restrictions before accepting an OS breakaway outer job'
+    );
     assert.ok(watcherCs.includes('OneShotWatchdogMs = 210000') && watcherCs.includes('180000, out ec'), 'watcher must allow up to 180s archive + 210s watchdog');
     assert.ok(watcherCs.includes('string.IsNullOrEmpty(_logFile)'), 'watcher Log() must record --once-* diagnostics when _logFile is set');
 
@@ -3461,6 +3468,95 @@ test(
         assert.equal(JSON.parse(fs.readFileSync(appStoragePath, 'utf8')).runInBackground, 'true', 'must restore runInBackground');
         assert.equal(fs.readFileSync(relaunchMarker, 'utf8'), '--remote-debugging-port=0|ENV=', 'must relaunch without ELECTRON_RUN_AS_NODE');
         assert.equal(JSON.parse(fs.readFileSync(goodOut, 'utf8')).ok, true);
+      });
+
+      await t.test('Nested restrictive outer job (0x2000 -> 0x2800) still fails closed with exit 2', async (nt) => {
+        const nestedDir = path.join(workDir, 'nested');
+        const nestedArch = path.join(nestedDir, 'archive');
+        const nestedMarker = path.join(nestedDir, 'nested-marker.txt');
+        const nestedOut = path.join(nestedDir, 'nested-out.json');
+        const nestedPlugin = path.join(nestedDir, 'plugin');
+        const nestedSc = path.join(nestedPlugin, 'sidecars', 'daemon');
+        fs.mkdirSync(nestedArch, { recursive: true });
+        fs.mkdirSync(nestedSc, { recursive: true });
+        fs.writeFileSync(
+          path.join(nestedSc, 'conversation-archive.mjs'),
+          `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(nestedMarker)}, 'SHOULD_NOT_RUN', 'utf8');\n`,
+          'utf8'
+        );
+        fs.writeFileSync(
+          path.join(nestedArch, '.archive-task-pending.json'),
+          JSON.stringify({ id: 'nested-blocked', action: 'archive-and-restart', requestedAt: new Date().toISOString() }),
+          'utf8'
+        );
+        const runnerCs = path.join(nestedDir, 'nested-runner.cs');
+        const runnerExe = path.join(nestedDir, 'nested-runner.exe');
+        fs.writeFileSync(
+          runnerCs,
+          `using System; using System.Runtime.InteropServices;
+class NestedRunner {
+  [StructLayout(LayoutKind.Sequential)] struct B { public long a,b; public uint LimitFlags; public UIntPtr c,d; public uint e; public UIntPtr f; public uint g,h; }
+  [StructLayout(LayoutKind.Sequential)] struct IO { public ulong a,b,c,d,e,f; }
+  [StructLayout(LayoutKind.Sequential)] struct EXT { public B Basic; public IO Io; public UIntPtr p,j,pp,pj; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct SI { public int cb; public string a,b,c; public int d,e,f,g,h,i,j,k; public short l,m; public IntPtr n,o,p,q; }
+  [StructLayout(LayoutKind.Sequential)] struct PI { public IntPtr hP, hT; public int pid, tid; }
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObjectW(IntPtr attr, string name);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr hJob, int cls, IntPtr info, uint len);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProc);
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessW(string app, string cmd, IntPtr pa, IntPtr ta, bool inh, uint fl, IntPtr env, string cwd, ref SI si, out PI pi);
+  [DllImport("kernel32.dll")] static extern uint ResumeThread(IntPtr h);
+  [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
+  [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out uint code);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  static IntPtr MakeJob(uint flags) {
+    IntPtr j = CreateJobObjectW(IntPtr.Zero, null);
+    if (j == IntPtr.Zero) return IntPtr.Zero;
+    EXT ext = new EXT(); ext.Basic.LimitFlags = flags;
+    int sz = Marshal.SizeOf(typeof(EXT)); IntPtr p = Marshal.AllocHGlobal(sz);
+    try { Marshal.StructureToPtr(ext, p, false); if (!SetInformationJobObject(j, 9, p, (uint)sz)) { CloseHandle(j); return IntPtr.Zero; } }
+    finally { Marshal.FreeHGlobal(p); }
+    return j;
+  }
+  static int Main(string[] a) {
+    IntPtr outer = MakeJob(0x2000u);
+    IntPtr inner = MakeJob(0x2800u);
+    if (outer == IntPtr.Zero || inner == IntPtr.Zero) return 90;
+    SI si = new SI(); si.cb = Marshal.SizeOf(typeof(SI)); PI pi;
+    string cmd = "\\"" + a[0] + "\\" --once-archive --dir \\"" + a[1] + "\\" --archive-dir \\"" + a[2] + "\\" --plugin-dir \\"" + a[3] + "\\" --out \\"" + a[4] + "\\"";
+    if (!CreateProcessW(a[0], cmd, IntPtr.Zero, IntPtr.Zero, false, 0x00000004u | 0x08000000u, IntPtr.Zero, a[1], ref si, out pi)) return 91;
+    if (!AssignProcessToJobObject(outer, pi.hP)) { CloseHandle(pi.hT); CloseHandle(pi.hP); return 92; }
+    if (!AssignProcessToJobObject(inner, pi.hP)) { CloseHandle(pi.hT); CloseHandle(pi.hP); return 93; }
+    ResumeThread(pi.hT);
+    uint w = WaitForSingleObject(pi.hP, 15000);
+    uint ec = 99;
+    if (w == 0) GetExitCodeProcess(pi.hP, out ec);
+    CloseHandle(pi.hT); CloseHandle(pi.hP); CloseHandle(inner); CloseHandle(outer);
+    return (int)ec;
+  }
+}`,
+          'utf8'
+        );
+        const csc = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+        execFileSync(csc, ['/nologo', `/out:${runnerExe}`, runnerCs]);
+        let exitCode = 0;
+        try {
+          await runExe(runnerExe, [watcherExe, nestedDir, nestedArch, nestedPlugin, nestedOut], 20000);
+        } catch (err) {
+          const m = /exited with code (\d+)$/.exec(err.message);
+          if (!m) throw err;
+          exitCode = Number(m[1]);
+        }
+        if (exitCode === 92 || exitCode === 93) {
+          nt.skip(`OS disallowed nested job assignment (${exitCode})`);
+          return;
+        }
+        assert.equal(exitCode, 2, 'nested restrictive outer job must fail closed with exit 2');
+        assert.equal(JSON.parse(fs.readFileSync(nestedOut, 'utf8')).ok, false);
+        assert.equal(fs.existsSync(nestedMarker), false, 'archive script must never run inside restrictive outer job');
+        assert.ok(fs.existsSync(path.join(nestedArch, '.archive-task-pending.json')), 'pending task must remain intact');
+        const nestedLog = fs.readFileSync(path.join(nestedDir, 'watch.log'), 'utf8');
+        assert.match(nestedLog, /Fail-Closed: --escaped child is still in a restrictive job \(limitFlags=0x2000\b/);
+        assert.match(nestedLog, /childStillInJob=True/);
       });
     } finally {
       if (cdpSrv) await new Promise((r) => cdpSrv.close(r)).catch(() => {});
