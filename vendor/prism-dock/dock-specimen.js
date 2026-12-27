@@ -169,7 +169,7 @@
   }
 
   function renderTypeSpecimen(ctx,opts={}){
-    const o=O(opts)?opts:{},sz=String(o.uiFontSize||'default'),px=sz==='12px'?'12px':(sz==='16px'?'16px':'14px');
+    const o=O(opts)?opts:{},sz=String(o.uiFontSize||'default'),px=/^(?:12|14|16|17|18)px$/.test(sz)?sz:'14px';
     return mk(ctx,'div',{class:'swiss-type-plate',style:{'--swiss-type-sz':px},attrs:{'data-testid':'prism-type-specimen'}},[
       sp(ctx,'swiss-type-sample',{text:`${tx(ctx,'swTypeSample','Type Specimen')} \u00b7 ${px}`}),
       sp(ctx,'swiss-type-code',{text:'!== => 01:28',style:{fontVariantLigatures:o.ligatures?'common-ligatures contextual':'none'}}),
