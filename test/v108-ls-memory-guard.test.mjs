@@ -1478,6 +1478,25 @@ test('Adversarial review regressions: stop/auto-exit Map.size flush, v2.34 searc
     assert.equal(withGlobalNode.execPath, path.resolve(fakeNodeExe));
     assert.equal(withGlobalNode.useElectronAsNode, false, 'Must prefer standalone node.exe when available');
 
+    // Issue #534: Linux host binary is named antigravity-app; it must be
+    // recognised as the Electron host so a standalone node is preferred.
+    const fakeLinuxHost = path.join(tmpRoot, 'antigravity-app');
+    fs.writeFileSync(fakeLinuxHost, 'stub');
+    const linuxWithNode = arch.resolveArchiveNodeRuntime(fakeLinuxHost, {
+      platform: 'linux',
+      whichSync: () => `${fakeNodeExe}\n`,
+      existsSync: (p) => path.resolve(p) === path.resolve(fakeNodeExe) || path.resolve(p) === path.resolve(fakeLinuxHost),
+    });
+    assert.equal(linuxWithNode.execPath, path.resolve(fakeNodeExe), 'Linux antigravity-app host must prefer standalone node');
+    assert.equal(linuxWithNode.useElectronAsNode, false);
+    const linuxNoNode = arch.resolveArchiveNodeRuntime(fakeLinuxHost, {
+      platform: 'linux',
+      whichSync: () => '',
+      existsSync: (p) => path.resolve(p) === path.resolve(fakeLinuxHost),
+    });
+    assert.equal(linuxNoNode.execPath, path.resolve(fakeLinuxHost));
+    assert.equal(linuxNoNode.useElectronAsNode, true, 'Linux antigravity-app must fall back to ELECTRON_RUN_AS_NODE when no standalone node exists');
+
     assert.equal(
       arch.parseWindowsTasklistCsv('"Antigravity.exe","55555","Console","1","50,000 K"', { selfPid: 55555 }),
       false,
