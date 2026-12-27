@@ -74,15 +74,16 @@
     return n;
   };
 
-  function resolveLang(raw) {
-    const s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
-    if (s.startsWith('zh-tw') || s.startsWith('zh-hk') || s.startsWith('zh-mo') || s.startsWith('zh-hant')) return 'zh-TW';
-    if (s.startsWith('zh') || s === 'yue' || s.startsWith('yue-') || s.includes('cantonese')) return 'zh-CN';
-    if (s === 'turkish' || s === 'türkçe' || s === 'turkce') return 'tr';
-    if (s === 'vietnamese' || s === 'tiếng việt' || s === 'tieng viet') return 'vi';
-    if (s === 'pt' || s.startsWith('pt-') || s === 'portuguese' || s === 'português' || s === 'portugues') return 'pt-BR';
-    for (const k of ['ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi']) if (s.startsWith(k)) return k;
-    return 'en';
+  const resolveLang = (raw, win) => (isFn(I18N?.resolveLang) ? I18N.resolveLang(raw, win) : 'en');
+
+  function dismissNativeMenu(win, doc, ref) {
+    if (!ref) return;
+    safe(() => {
+      const Ev = win?.KeyboardEvent || G.KeyboardEvent;
+      if (!Ev) return;
+      const ev = new Ev('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true });
+      ref.dispatchEvent?.(ev); doc?.dispatchEvent?.(ev);
+    });
   }
 
   function markOwned(node) {
@@ -365,6 +366,7 @@
     openConfirmDialog,
     buildProjectBranch,
     syncProjectsHeaderPeer,
+    dismissNativeMenu,
   };
   G.__agPrismProjectPartitionsUi = uiApi;
   if (typeof window !== 'undefined') window.__agPrismProjectPartitionsUi = uiApi;

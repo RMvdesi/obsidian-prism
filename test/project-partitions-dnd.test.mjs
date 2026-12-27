@@ -1239,3 +1239,82 @@ test('controller domBus missRoot recovery: re-renders partitions immediately whe
     ctl.destroy();
   }
 });
+
+test('partition add-project button anchors off-screen native popover via pointerdown/mousedown/click and restores getBoundingClientRect on close or destroy', () => {
+  const { doc, win } = createMiniDom();
+  const moInstances = [];
+  win.MutationObserver = class {
+    constructor(cb) { this.cb = cb; this.disconnected = false; this.target = null; moInstances.push(this); }
+    observe(t) { this.target = t; }
+    disconnect() { this.disconnected = true; }
+  };
+  win.PointerEvent = class { constructor(type, init = {}) { this.type = type; Object.assign(this, init); } };
+  win.MouseEvent = class { constructor(type, init = {}) { this.type = type; Object.assign(this, init); } };
+
+  const listEl = doc.createElement('div');
+  listEl.setAttribute('data-testid', 'conversation-list-sidebar');
+  const natBtn = doc.createElement('button');
+  natBtn.setAttribute('data-testid', 'sidebar-add-project-button');
+  natBtn._rect = { left: 220, top: 1200, width: 20, height: 20, right: 240, bottom: 1220 };
+  const events = [];
+  natBtn.addEventListener('pointerdown', (e) => {
+    events.push(['pointerdown', e.pointerType, natBtn.getBoundingClientRect().top]);
+    natBtn.setAttribute('aria-expanded', 'true');
+  });
+  natBtn.addEventListener('mousedown', () => events.push(['mousedown', natBtn.getBoundingClientRect().top]));
+  natBtn.addEventListener('click', () => events.push(['click', natBtn.getBoundingClientRect().top]));
+  listEl.appendChild(natBtn);
+
+  const rootEl = doc.createElement('div');
+  rootEl.className = 'ag-prism-partitions-root';
+  const sec = doc.createElement('div');
+  sec.className = 'ag-prism-part-section';
+  sec.setAttribute('data-part-id', 'part-1');
+  const head = doc.createElement('div');
+  head.className = 'ag-prism-part-sec-head';
+  const acts = doc.createElement('div');
+  acts.className = 'ag-prism-part-sec-actions';
+  head.appendChild(acts);
+  sec.appendChild(head);
+  rootEl.appendChild(sec);
+  listEl.appendChild(rootEl);
+  doc.body.appendChild(listEl);
+
+  const ctl = dndMod.createPartitionsDndController({
+    win, doc, getLang: () => 'en',
+    getState: () => ({ partitions: [{ id: 'part-1', name: 'Students' }], projectToPartition: {}, expandedProjects: {} }),
+  });
+
+  try {
+    ctl.syncAfterRender(listEl, rootEl);
+    const addBtn = acts.querySelector('.ag-pp-sec-addproj');
+    assert.ok(addBtn);
+    addBtn._rect = { left: 234, top: 180, width: 20, height: 20, right: 254, bottom: 200 };
+
+    // Case 1: prototype getBoundingClientRect
+    addBtn.click();
+    assert.deepEqual(events, [
+      ['pointerdown', 'mouse', 180],
+      ['mousedown', 180],
+      ['click', 180],
+    ]);
+    assert.equal(natBtn.getBoundingClientRect().top, 180, 'override remains active while aria-expanded="true"');
+
+    const mo1 = moInstances[moInstances.length - 1];
+    natBtn.setAttribute('aria-expanded', 'false');
+    mo1.cb();
+    assert.equal(natBtn.getBoundingClientRect().top, 1200, 'prototype getBoundingClientRect must restore when popover closes');
+    assert.equal(mo1.disconnected, true);
+
+    // Case 2: own-property getBoundingClientRect + destroy() while expanded
+    const ownRectFn = () => ({ left: 220, top: 1200, width: 20, height: 20, right: 240, bottom: 1220 });
+    natBtn.getBoundingClientRect = ownRectFn;
+    addBtn.click();
+    assert.equal(natBtn.getBoundingClientRect().top, 180);
+    ctl.destroy();
+    assert.equal(natBtn.getBoundingClientRect, ownRectFn, 'destroy() must restore own-property getBoundingClientRect');
+    assert.equal(natBtn.getBoundingClientRect().top, 1200);
+  } finally {
+    ctl.destroy();
+  }
+});

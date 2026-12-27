@@ -2170,3 +2170,114 @@ test('[TH-001][TH-003] project-partitions extracts cloud/remote_control/ssh meta
     globalThis.document = origD;
   }
 });
+
+test('virtualized-out project options menu resolves Pin, Settings, Reveal, and confirmed Delete fallbacks with safety guards', async () => {
+  const projects = [
+    {
+      id: 'proj-old',
+      name: 'OldProj',
+      projectResources: { resources: [{ type: { case: 'folderUri', value: 'file:///D:/Work/OldProj' } }] },
+    },
+    { id: 'proj-cloud', name: 'CloudProj', backendType: 2, projectResources: { resources: [] } },
+    { id: 'proj-ws', name: 'WsOnly', isWorkspaceOnly: true, projectResources: { resources: [] } },
+    { id: 'proj-ph', name: 'Placeholder', isPlaceholder: true, projectResources: { resources: [] } },
+    { id: 'default-cli-project', name: 'CLI', projectResources: { resources: [] } },
+  ];
+  const dom = createPartitionsMiniDom({ projects });
+  const origW = globalThis.window;
+  const origD = globalThis.document;
+  globalThis.window = dom.win;
+  globalThis.document = dom.doc;
+
+  // Remove native DOM project rows to simulate virtualization out of DOM
+  for (const r of dom.nativeProjectRows) r.remove();
+
+  const pinCalls = [];
+  const enrichCalls = [];
+  const revealCalls = [];
+  const deleteCalls = [];
+  let isPinned = false;
+
+  dom.win.electronNative = { revealInFilePicker: (uri) => revealCalls.push(uri) };
+  const rootFiber = dom.doc.getElementById('root').__reactContainer$test.current;
+  const services = rootFiber.child.memoizedProps.value;
+  const router = rootFiber.child.sibling.memoizedProps.value;
+  const pms = services.core.projectManagementService;
+  pms.enrichProject = (id) => enrichCalls.push(id);
+  pms.deleteProject = (id) => { deleteCalls.push(id); return Promise.resolve(); };
+  dom.sidebar.__reactFiber$test = {
+    memoizedProps: {
+      onToggleCollapseSection() {},
+      items: [{ type: 'header', id: 'header-proj-old' }],
+      customHeaderRenderer(item) {
+        if (item?.id !== 'header-proj-old') return null;
+        return { props: { isPinned, onTogglePin: (id) => { pinCalls.push(id); isPinned = !isPinned; } } };
+      },
+    },
+  };
+
+  let ctrl = null;
+  try {
+    ctrl = partitionsFactory.mountProjectPartitions({ root: dom.win, doc: dom.doc, config: { projectPartitions: 'on', language: 'en' } });
+    const partId = ctrl.createPartition('Archive').partition.id;
+    ctrl.assignProjectToPartition('proj-old', partId);
+    ctrl.renderPartitions();
+
+    const getMenuLabels = () => [...dom.doc.querySelectorAll('.ag-prism-part-project-menu .ag-prism-part-popup-label')].map((n) => n.textContent);
+    const clickMenuItem = (label) => {
+      const item = [...dom.doc.querySelectorAll('.ag-prism-part-project-menu .ag-prism-part-popup-item')].find(
+        (b) => b.querySelector('.ag-prism-part-popup-label')?.textContent === label
+      );
+      assert.ok(item, `Expected menu item "${label}"`);
+      item.click();
+    };
+
+    const optBtn = dom.sidebar.querySelector('.ag-prism-part-project[data-project-id="proj-old"] .ag-prism-part-proj-actions button');
+    assert.ok(optBtn);
+
+    optBtn.click();
+    assert.deepEqual(getMenuLabels(), ['Copy Project Name', 'Pin', 'Project Settings', 'Show in File Explorer', 'Partition', 'Delete Project']);
+
+    clickMenuItem('Pin');
+    assert.deepEqual(pinCalls, ['proj-old']);
+    optBtn.click();
+    assert.ok(getMenuLabels().includes('Unpin'), 'Menu must reflect toggled pinned state');
+
+    clickMenuItem('Project Settings');
+    assert.deepEqual(enrichCalls, ['proj-old']);
+    assert.equal(dom.navCalls.length, 1);
+    assert.equal(dom.navCalls[0].unsafeRelative, 'path');
+    assert.deepEqual(dom.navCalls[0].search({ foo: 1 }), { foo: 1, settingsOpen: true, settingsProjectId: 'proj-old' });
+
+    optBtn.click();
+    clickMenuItem('Show in File Explorer');
+    assert.deepEqual(revealCalls, ['file:///D:/Work/OldProj']);
+
+    optBtn.click();
+    clickMenuItem('Delete Project');
+    assert.deepEqual(deleteCalls, [], 'Delete Project must open confirmation dialog first');
+    const confirmBtn = dom.doc.querySelector('.ag-prism-part-dialog-backdrop .ag-prism-part-btn-danger');
+    assert.ok(confirmBtn);
+    confirmBtn.click();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(deleteCalls, ['proj-old']);
+    assert.equal(ctrl.getState().projectToPartition['proj-old'], undefined, 'Deleted project must be cleared from partition map');
+
+    // Verify safety guards for remote, workspace-only, placeholder, and CLI projects
+    const hb = partitionsHost.createHostBridge({
+      win: dom.win, doc: dom.doc, hostStore: dom.store, hostServices: services, hostRouter: router,
+    });
+    const byId = new Map(hb.readProjects().projects.map((p) => [p.id, p]));
+    const cloudCbs = hb.getNativeProjectCallbacks('proj-cloud', byId.get('proj-cloud'));
+    assert.equal(cloudCbs?.onRevealClick, null);
+    const wsCbs = hb.getNativeProjectCallbacks('proj-ws', byId.get('proj-ws'));
+    assert.equal(wsCbs?.onSettingsClick, null);
+    assert.equal(hb.getNativeProjectCallbacks('proj-ph', byId.get('proj-ph')), null);
+    assert.equal(hb.getNativeProjectCallbacks('default-cli-project', byId.get('default-cli-project')), null);
+    hb.dispose();
+  } finally {
+    ctrl?.destroy?.();
+    globalThis.window = origW;
+    globalThis.document = origD;
+  }
+});

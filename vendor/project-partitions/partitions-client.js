@@ -18,19 +18,14 @@
   const {
     STORAGE_KEY, STYLE_ID, HIDE_STYLE_ID, ROOT_ATTR, MAX_VISIBLE_CONVS,
     PARTITIONS_CSS, I18N, safe, fmt, cssEsc, isFn, qs, ga, rectOf, resolveAnchorRect, on, stopEv, onClk, ap,
-    resolveLang, markOwned, el, makeIcon, makeIconBtn, formatRelativeTime, positionPopup, buildPopupMenu, openNameDialog, openConfirmDialog, buildProjectBranch, syncProjectsHeaderPeer,
+    resolveLang, markOwned, el, makeIcon, makeIconBtn, formatRelativeTime, positionPopup, buildPopupMenu, openNameDialog, openConfirmDialog, buildProjectBranch, syncProjectsHeaderPeer, dismissNativeMenu: dismissNatMenu,
   } = UI;
-  const { normalizeUriKey, parseTsMs, normalizePartitionsState, buildPartitionsRenderSig, createHostBridge } = HOST;
+  const { normKey, normalizeUriKey, parseTsMs, normalizePartitionsState, buildPartitionsRenderSig, createHostBridge } = HOST;
   const makeId = () => 'part-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
   const ROOT_SEL = '.ag-prism-partitions-root';
   const hasOwn = Object.prototype.hasOwnProperty;
-  const FORBIDDEN_MAP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   const isStr = (v) => typeof v === 'string';
   const isObj = (v) => Boolean(v && typeof v === 'object');
-  const normKey = (k) => {
-    const s = isStr(k) ? k.trim().slice(0, 128) : '';
-    return s && !FORBIDDEN_MAP_KEYS.has(s) ? s : '';
-  };
   const clrTm = (id) => { if (id) clearTimeout(id); return 0; };
 
   function createProjectPartitionsController(opts = {}) {
@@ -247,12 +242,7 @@
       closeSubmenu();
       if (!natEl) return;
       const ref = natEl; natEl = null;
-      safe(() => {
-        const Ev = win?.KeyboardEvent || G.KeyboardEvent;
-        if (!Ev) return;
-        const ev = new Ev('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true });
-        ref.dispatchEvent?.(ev); doc.dispatchEvent?.(ev);
-      });
+      dismissNatMenu(win, doc, ref);
     }
     const closeAllPopups = () => { closeFloatingMenu(); dismissNativeMenu(); };
     const mi = (icon, label, fn, extra) => Object.assign({ icon, label, stopPointerDown: true, onClick: () => { closeAllPopups(); fn(); } }, extra);
@@ -338,13 +328,21 @@
 
     function openProjectOptionsMenu(project, anchor) {
       if (!project) return;
-      const cbs = host.getNativeProjectCallbacks(project.id), po = { iconSize: 15, onPointerEnter: closeSubmenu };
+      const cbs = host.getNativeProjectCallbacks(project.id, project), po = { iconSize: 15, onPointerEnter: closeSubmenu };
       const items = [mi('copy', L().copyProjectName, () => copyProjectName(project), po)];
       if (cbs?.onPinClick) items.push(mi(cbs.isPinned ? 'unpin' : 'pin', cbs.isPinned ? L().unpinConv : L().pinConv, () => safe(() => cbs.onPinClick()), po));
       if (cbs?.onSettingsClick) items.push(mi('settings', L().projectSettings, () => safe(() => cbs.onSettingsClick()), po));
       if (cbs?.onRevealClick) items.push(mi('external', L().revealInExplorer, () => safe(() => cbs.onRevealClick()), po));
       items.push({ sep: true }, { node: createPartitionMenuTriggerRow(project.id, false) });
-      if (cbs?.onDeleteClick) items.push({ sep: true }, mi('trash', L().deleteProject, () => safe(() => cbs.onDeleteClick()), Object.assign({ danger: true }, po)));
+      if (cbs?.onDeleteClick) {
+        const onDel = cbs.needsDeleteConfirm
+          ? () => openDeleteConfirm(L().deleteProject, project.name || project.id, L().deleteProject, () => runConvAction(cbs.onDeleteClick(), () => {
+              const pid = normKey(project.id);
+              if (pid && hasOwn.call(state.projectToPartition, pid)) { delete state.projectToPartition[pid]; saveState(); }
+            }))
+          : () => safe(() => cbs.onDeleteClick());
+        items.push({ sep: true }, mi('trash', L().deleteProject, onDel, Object.assign({ danger: true }, po)));
+      }
       openFloatingPopup(anchor, 'ag-prism-part-popup ag-prism-part-project-menu', items);
     }
 
@@ -428,14 +426,12 @@
       });
     }
 
-    function openConvDeleteConfirm(conv) {
+    function openDeleteConfirm(title, name, confirmLabel, onConfirm) {
       closeDialog(); closeAllPopups();
       if (!doc?.body) return;
-      const l = L();
       dlgEl = openConfirmDialog(doc, {
-        title: l.delConvTitle, message: fmt(l.delConvMsg, conv.title || l.untitled),
-        confirmLabel: l.deleteConv, cancelLabel: l.cancel, danger: true,
-        onConfirm: () => runConvAction(host.deleteConversation(conv.cascadeId)), onClose: closeDialog,
+        title, message: fmt(L().delConvMsg, name),
+        confirmLabel, cancelLabel: L().cancel, danger: true, onConfirm, onClose: closeDialog,
       });
     }
 
@@ -456,7 +452,7 @@
         mi('splitDown', l.splitDown, sp('down')),
       ];
       if (conv.running) items.push(mi('stop', l.stopConv, run(() => host.stopConversation(cid))));
-      items.push({ sep: true }, mi('trash', l.deleteConv, () => openConvDeleteConfirm(conv), { danger: true }));
+      items.push({ sep: true }, mi('trash', l.deleteConv, () => openDeleteConfirm(l.delConvTitle, conv.title || l.untitled, l.deleteConv, () => runConvAction(host.deleteConversation(conv.cascadeId))), { danger: true }));
       openFloatingPopup(anchor, 'ag-prism-part-popup ag-pp-cm', items, wrap);
     }
 

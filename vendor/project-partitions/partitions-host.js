@@ -205,28 +205,11 @@
   }
 
   function createHostBridge({ win, doc, hostStore = null, hostServices = null, hostRouter = null, hostClient = null, hostAgentMgr = null, onHostChange = null }) {
-    let store = hostStore;
-    let services = hostServices;
-    let router = hostRouter;
-    let client = hostClient;
-    let agentMgr = hostAgentMgr;
-    let storeUnsub = null;
-    let pmsUnsub = null;
-    let disposed = false;
-    let snapInitialized = false;
-    let lastSummariesRef = null;
-    let lastProjectsRef = null;
-    let lastPathname = '';
-    let changeTimer = 0;
-    let changePending = false;
-    let lastNotifyAt = 0;
-    let patchedVirt = null;
-    let origVirtSetOptions = null;
-    let virtBaseMargin = 0;
-    let activeScrollMargin = 0;
-    let observedMarginRoot = null;
-    let observedMarginList = null;
-    let marginResizeObs = null;
+    let store = hostStore, services = hostServices, router = hostRouter, client = hostClient, agentMgr = hostAgentMgr;
+    let storeUnsub = null, pmsUnsub = null, disposed = false, snapInitialized = false;
+    let lastSummariesRef = null, lastProjectsRef = null, lastPathname = '', changeTimer = 0, changePending = false, lastNotifyAt = 0;
+    let patchedVirt = null, origVirtSetOptions = null, virtBaseMargin = 0, activeScrollMargin = 0;
+    let observedMarginRoot = null, observedMarginList = null, marginResizeObs = null;
     const nativeCallbacksByProject = new Map();
 
     function readSnapshotRefs() {
@@ -330,19 +313,22 @@
       return Boolean(store && services);
     }
 
-    function readNativeProjectOrder() {
-      const order = new Map();
+    function findSidebarListProps() {
       let f = findFiber(qs(doc, SIDEBAR_SEL));
       for (let d = 0; d < 10 && f; d++, f = f.return) {
-        const items = f.memoizedProps?.items;
-        if (isArr(items) && 'onToggleCollapseSection' in f.memoizedProps) {
-          let idx = 0;
-          for (let i = 0; i < items.length; i++) {
-            const it = items[i];
-            if (it?.type === 'header' && isStr(it.id) && it.id.startsWith('header-')) order.set(it.id.slice(7), idx++);
-          }
-          return order;
-        }
+        const mp = f.memoizedProps;
+        if (isArr(mp?.items) && 'onToggleCollapseSection' in mp) return mp;
+      }
+      return null;
+    }
+
+    function readNativeProjectOrder() {
+      const order = new Map(), items = findSidebarListProps()?.items;
+      if (!isArr(items)) return order;
+      let idx = 0;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        if (it?.type === 'header' && isStr(it.id) && it.id.startsWith('header-')) order.set(it.id.slice(7), idx++);
       }
       return order;
     }
@@ -362,8 +348,13 @@
           if (!id || seen.has(id) || id === 'outside-of-project' || isObj(proj.sidecar)) continue;
           seen.add(id);
           const pathKeys = [];
+          let fileUri = '';
+          const toFileUri = (s) => (/^file:\/\//i.test(s) ? s : /^[a-zA-Z]:[\\/]/.test(s) ? 'file:///' + s.replace(/\\/g, '/') : s.startsWith('/') ? 'file://' + s : '');
           const addKey = (rawUri) => {
-            const k = rawUri ? normalizeUriKey(rawUri) : '';
+            if (!isStr(rawUri) || !rawUri.trim()) return;
+            const s = rawUri.trim();
+            if (!fileUri) fileUri = toFileUri(s);
+            const k = normalizeUriKey(s);
             if (k && !pathKeys.includes(k)) pathKeys.push(k);
           };
           addKey(proj.path || proj.rootPath || proj.uri?.fsPath || '');
@@ -375,7 +366,7 @@
             }
           }
           const rm = resolveProjectRemoteMeta(proj, pms, doc);
-          result.push({ id, name: String(proj.name || proj.label || id).trim(), pathKeys, ...rm, raw: proj });
+          result.push({ id, name: String(proj.name || proj.label || id).trim(), pathKeys, fileUri, ...rm, raw: proj });
         }
       }
       const nativeOrder = readNativeProjectOrder();
@@ -466,9 +457,36 @@
       }
     }
 
-    function getNativeProjectCallbacks(projectId) {
+    function resolveFallbackProjectCallbacks(projectId, project) {
+      probe();
+      const pms = services?.core?.projectManagementService, raw = project?.raw || null;
+      const isPlaceholder = Boolean(raw?.isPlaceholder), isCli = projectId === 'default-cli-project';
+      let onPinClick = null, isPinned = false;
+      const lp = findSidebarListProps();
+      if (isFn(lp?.customHeaderRenderer) && isArr(lp.items)) {
+        const hit = lp.items.find((it) => it?.type === 'header' && it.id === `header-${projectId}`);
+        const elDesc = hit ? safe(() => lp.customHeaderRenderer(hit)) : null;
+        if (isFn(elDesc?.props?.onTogglePin)) {
+          const togglePin = elDesc.props.onTogglePin;
+          isPinned = Boolean(elDesc.props.isPinned);
+          onPinClick = () => safe(() => togglePin(projectId));
+        }
+      }
+      const onSettingsClick = !isPlaceholder && !isCli && !raw?.isWorkspaceOnly && isFn(router?.navigate)
+        ? () => { safe(() => pms?.enrichProject?.(projectId)); safe(() => router.navigate({ search: (prev) => Object.assign({}, isObj(prev) ? prev : {}, { settingsOpen: true, settingsProjectId: projectId }), unsafeRelative: 'path' })); }
+        : null;
+      const fileUri = isStr(project?.fileUri) ? project.fileUri : '';
+      const onRevealClick = !project?.remoteKind && fileUri && isFn(win?.electronNative?.revealInFilePicker)
+        ? () => safe(() => win.electronNative.revealInFilePicker(fileUri))
+        : null;
+      const onDeleteClick = !isPlaceholder && !isCli && isFn(pms?.deleteProject) ? () => runClient(() => pms.deleteProject(projectId)) : null;
+      if (!onPinClick && !onSettingsClick && !onRevealClick && !onDeleteClick) return null;
+      return { onPinClick, isPinned, onCopyClick: null, onSettingsClick, onRevealClick, onDeleteClick, needsDeleteConfirm: Boolean(onDeleteClick) };
+    }
+
+    function getNativeProjectCallbacks(projectId, project = null) {
       const row = qs(doc, `${SIDEBAR_SEL} [data-sidebar-section-drop-id="${cssEsc(projectId)}"]`);
-      return (row ? captureCallbacksFromRow(projectId, row) : null) || nativeCallbacksByProject.get(projectId) || null;
+      return (row ? captureCallbacksFromRow(projectId, row) : null) || nativeCallbacksByProject.get(projectId) || resolveFallbackProjectCallbacks(projectId, project);
     }
 
     function findNativeConvMenuItem(cid, id, subId) {
@@ -668,10 +686,7 @@
     }
 
     return {
-      probe,
-      readProjects,
-      readConversationsByProject,
-      getActiveCascadeId,
+      probe, readProjects, readConversationsByProject, getActiveCascadeId,
       navigateToConversation: (cascadeId) => {
         if (!cascadeId) return;
         const href = `/c/${encodeURIComponent(cascadeId)}`;
@@ -681,27 +696,18 @@
         if (!projectId) return;
         navigateViaHost([{ to: '/', search: { project: projectId } }], `/?project=${encodeURIComponent(projectId)}`);
       },
-      captureCallbacksFromRow,
-      captureAllNativeProjectCallbacks,
-      getNativeProjectCallbacks,
-      isConversationOpenInPane,
-      archiveConversation,
-      unarchiveConversation,
-      togglePinConversation,
-      setConversationUnread,
-      renameConversation,
-      stopConversation,
-      deleteConversation,
-      splitConversation,
-      copyText,
-      syncScrollMargin,
-      dispose,
+      captureCallbacksFromRow, captureAllNativeProjectCallbacks, getNativeProjectCallbacks, isConversationOpenInPane,
+      archiveConversation, unarchiveConversation, togglePinConversation, setConversationUnread,
+      renameConversation, stopConversation, deleteConversation, splitConversation, copyText, syncScrollMargin, dispose,
     };
   }
 
   const FORBIDDEN_PARTITION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   const hasOwn = Object.prototype.hasOwnProperty;
-  const isSafeMapKey = (k) => isStr(k) && k.length > 0 && !FORBIDDEN_PARTITION_KEYS.has(k);
+  const normKey = (k) => {
+    const s = isStr(k) ? k.trim().slice(0, 128) : '';
+    return s && !FORBIDDEN_PARTITION_KEYS.has(s) ? s : '';
+  };
   const copySafeMap = (src, pickVal) => {
     const out = Object.create(null);
     if (!isObj(src) || isArr(src)) return out;
@@ -709,8 +715,8 @@
     for (const k of Object.keys(src)) {
       if (count >= 500) break;
       if (!hasOwn.call(src, k)) continue;
-      const pid = isStr(k) ? k.trim().slice(0, 128) : '';
-      const val = isSafeMapKey(pid) ? pickVal(src[k]) : undefined;
+      const pid = normKey(k);
+      const val = pid ? pickVal(src[k]) : undefined;
       if (val === undefined) continue;
       if (!hasOwn.call(out, pid)) count += 1;
       out[pid] = val;
@@ -765,19 +771,9 @@
   }
 
   const hostApi = {
-    CHANGE_THROTTLE_MS,
-    normalizeUriKey,
-    parseTsMs,
-    isVisibleConversation,
-    isRunningConversation,
-    isLiveAgentIdle,
-    resolveProjectRemoteMeta,
-    extractProjectCallbacksFromRow,
-    findSidebarVirtualizer,
-    measurePartitionMarginOffset,
-    normalizePartitionsState,
-    buildPartitionsRenderSig,
-    createHostBridge,
+    CHANGE_THROTTLE_MS, normKey, normalizeUriKey, parseTsMs, isVisibleConversation, isRunningConversation, isLiveAgentIdle,
+    resolveProjectRemoteMeta, extractProjectCallbacksFromRow, findSidebarVirtualizer, measurePartitionMarginOffset,
+    normalizePartitionsState, buildPartitionsRenderSig, createHostBridge,
   };
   G.__agPrismProjectPartitionsHost = hostApi;
   if (typeof window !== 'undefined') window.__agPrismProjectPartitionsHost = hostApi;

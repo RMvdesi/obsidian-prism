@@ -26,6 +26,37 @@
     I18N[k] = obj;
   }
 
+  const DND_I18N = Object.freeze({
+    'zh-CN': Object.freeze({ expandAll: '展开分区内全部项目', collapseAll: '收起分区内全部项目', addProj: '在此分区新建项目', dropOut: '拖出分区（归入未分组）', autoAssigned: '新项目已自动归入「{name}」', draggingPart: '调整分区排序', draggingProj: '拖动项目' }),
+    'zh-TW': Object.freeze({ expandAll: '展開分區內全部專案', collapseAll: '收合分區內全部專案', addProj: '在此分區新增專案', dropOut: '拖出分區（歸入未分組）', autoAssigned: '新專案已自動歸入「{name}」', draggingPart: '調整分區排序', draggingProj: '拖曳專案' }),
+    en: Object.freeze({ expandAll: 'Expand all projects in partition', collapseAll: 'Collapse all projects in partition', addProj: 'New project in this partition', dropOut: 'Remove from partition', autoAssigned: 'New project auto-assigned to "{name}"', draggingPart: 'Reorder partition', draggingProj: 'Move project' }),
+    ja: Object.freeze({ expandAll: 'パーティション内をすべて展開', collapseAll: 'パーティション内をすべて折りたたむ', addProj: 'このパーティションに新規プロジェクト', dropOut: 'パーティションから外す', autoAssigned: '新規プロジェクトを「{name}」へ自動分類しました', draggingPart: 'パーティション並べ替え', draggingProj: 'プロジェクトを移動' }),
+    ko: Object.freeze({ expandAll: '파티션 내 모든 프로젝트 펼치기', collapseAll: '파티션 내 모든 프로젝트 접기', addProj: '이 파티션에 새 프로젝트 추가', dropOut: '파티션에서 빼기', autoAssigned: '새 프로젝트가 "{name}"에 자동 분류되었습니다', draggingPart: '파티션 순서 변경', draggingProj: '프로젝트 이동' }),
+    es: Object.freeze({ expandAll: 'Expandir todos los proyectos', collapseAll: 'Contraer todos los proyectos', addProj: 'Nuevo proyecto en esta particion', dropOut: 'Sacar de la particion', autoAssigned: 'Proyecto nuevo asignado a "{name}"', draggingPart: 'Reordenar particion', draggingProj: 'Mover proyecto' }),
+    fr: Object.freeze({ expandAll: 'Tout deplier dans la partition', collapseAll: 'Tout replier dans la partition', addProj: 'Nouveau projet dans cette partition', dropOut: 'Retirer de la partition', autoAssigned: 'Nouveau projet classe dans "{name}"', draggingPart: 'Reordonner la partition', draggingProj: 'Deplacer le projet' }),
+    de: Object.freeze({ expandAll: 'Alle Projekte aufklappen', collapseAll: 'Alle Projekte einklappen', addProj: 'Neues Projekt in dieser Partition', dropOut: 'Aus Partition entfernen', autoAssigned: 'Neues Projekt zu "{name}" zugeordnet', draggingPart: 'Partition sortieren', draggingProj: 'Projekt verschieben' }),
+    tr: Object.freeze({ expandAll: 'Bolumdeki tum projeleri ac', collapseAll: 'Bolumdeki tum projeleri kapat', addProj: 'Bu bolumde yeni proje', dropOut: 'Bolumden cikar', autoAssigned: 'Yeni proje "{name}" bolumune atandi', draggingPart: 'Bolum sirasini degistir', draggingProj: 'Projeyi tasi' }),
+    vi: Object.freeze({ expandAll: 'Mo rong tat ca du an', collapseAll: 'Thu gon tat ca du an', addProj: 'Du an moi trong phan vung nay', dropOut: 'Bo khoi phan vung', autoAssigned: 'Du an moi da tu gan vao "{name}"', draggingPart: 'Sap xep phan vung', draggingProj: 'Di chuyen du an' }),
+    'pt-BR': Object.freeze({ expandAll: 'Expandir todos os projetos', collapseAll: 'Recolher todos os projetos', addProj: 'Novo projeto nesta particao', dropOut: 'Remover da particao', autoAssigned: 'Novo projeto atribuido a "{name}"', draggingPart: 'Reordenar particao', draggingProj: 'Mover projeto' }),
+  });
+
+  function resolveLang(raw, win) {
+    let s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
+    if (!s || s === 'auto') s = String(win?.navigator?.language || 'en').toLowerCase().replace(/_/g, '-');
+    if (s.startsWith('zh-tw') || s.startsWith('zh-hk') || s.startsWith('zh-mo') || s.startsWith('zh-hant')) return 'zh-TW';
+    if (s.startsWith('zh') || s === 'yue' || s.startsWith('yue-') || s.includes('cantonese')) return 'zh-CN';
+    if (s === 'turkish' || s === 'türkçe' || s === 'turkce') return 'tr';
+    if (s === 'vietnamese' || s === 'tiếng việt' || s === 'tieng viet') return 'vi';
+    if (s === 'pt' || s.startsWith('pt-') || s === 'portuguese' || s === 'português' || s === 'portugues') return 'pt-BR';
+    for (const k of ['ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi']) if (s.startsWith(k)) return k;
+    return 'en';
+  }
+
+  Object.defineProperties(I18N, {
+    DND_I18N: { value: DND_I18N },
+    resolveLang: { value: resolveLang },
+  });
+
   G.__agPrismProjectPartitionsI18n = I18N;
   if (typeof window !== 'undefined') window.__agPrismProjectPartitionsI18n = I18N;
   if (typeof module === 'object' && module.exports) module.exports = I18N;

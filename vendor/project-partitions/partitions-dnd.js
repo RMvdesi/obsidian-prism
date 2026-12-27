@@ -18,37 +18,12 @@ const EDGE_ZONE_PX = 40;
 const AUTO_ASSIGN_TTL_MS = 60000;
 const NO_TR = 'translate:no,data-no-translate:true,data-ag-localization-skip:true,data-agy-no-translate:true,data-antigravity-zh-skip:1,data-ag-no-i18n:1,data-agi18n-ignore:true,data-ag-owned:1'.split(',').map((s) => s.split(':'));
 const SUPPORTED_LOCALES = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR']);
-const I18N = Object.freeze({
-'zh-CN': { expandAll: '展开分区内全部项目', collapseAll: '收起分区内全部项目', addProj: '在此分区新建项目', dropOut: '拖出分区（归入未分组）', autoAssigned: '新项目已自动归入「{name}」', draggingPart: '调整分区排序', draggingProj: '拖动项目' },
-'zh-TW': { expandAll: '展開分區內全部專案', collapseAll: '收合分區內全部專案', addProj: '在此分區新增專案', dropOut: '拖出分區（歸入未分組）', autoAssigned: '新專案已自動歸入「{name}」', draggingPart: '調整分區排序', draggingProj: '拖曳專案' },
-en: { expandAll: 'Expand all projects in partition', collapseAll: 'Collapse all projects in partition', addProj: 'New project in this partition', dropOut: 'Remove from partition', autoAssigned: 'New project auto-assigned to "{name}"', draggingPart: 'Reorder partition', draggingProj: 'Move project' },
-ja: { expandAll: 'パーティション内をすべて展開', collapseAll: 'パーティション内をすべて折りたたむ', addProj: 'このパーティションに新規プロジェクト', dropOut: 'パーティションから外す', autoAssigned: '新規プロジェクトを「{name}」へ自動分類しました', draggingPart: 'パーティション並べ替え', draggingProj: 'プロジェクトを移動' },
-ko: { expandAll: '파티션 내 모든 프로젝트 펼치기', collapseAll: '파티션 내 모든 프로젝트 접기', addProj: '이 파티션에 새 프로젝트 추가', dropOut: '파티션에서 빼기', autoAssigned: '새 프로젝트가 "{name}"에 자동 분류되었습니다', draggingPart: '파티션 순서 변경', draggingProj: '프로젝트 이동' },
-es: { expandAll: 'Expandir todos los proyectos', collapseAll: 'Contraer todos los proyectos', addProj: 'Nuevo proyecto en esta particion', dropOut: 'Sacar de la particion', autoAssigned: 'Proyecto nuevo asignado a "{name}"', draggingPart: 'Reordenar particion', draggingProj: 'Mover proyecto' },
-fr: { expandAll: 'Tout deplier dans la partition', collapseAll: 'Tout replier dans la partition', addProj: 'Nouveau projet dans cette partition', dropOut: 'Retirer de la partition', autoAssigned: 'Nouveau projet classe dans "{name}"', draggingPart: 'Reordonner la partition', draggingProj: 'Deplacer le projet' },
-de: { expandAll: 'Alle Projekte aufklappen', collapseAll: 'Alle Projekte einklappen', addProj: 'Neues Projekt in dieser Partition', dropOut: 'Aus Partition entfernen', autoAssigned: 'Neues Projekt zu "{name}" zugeordnet', draggingPart: 'Partition sortieren', draggingProj: 'Projekt verschieben' },
-tr: { expandAll: 'Bolumdeki tum projeleri ac', collapseAll: 'Bolumdeki tum projeleri kapat', addProj: 'Bu bolumde yeni proje', dropOut: 'Bolumden cikar', autoAssigned: 'Yeni proje "{name}" bolumune atandi', draggingPart: 'Bolum sirasini degistir', draggingProj: 'Projeyi tasi' },
-vi: { expandAll: 'Mo rong tat ca du an', collapseAll: 'Thu gon tat ca du an', addProj: 'Du an moi trong phan vung nay', dropOut: 'Bo khoi phan vung', autoAssigned: 'Du an moi da tu gan vao "{name}"', draggingPart: 'Sap xep phan vung', draggingProj: 'Di chuyen du an' },
-'pt-BR': { expandAll: 'Expandir todos os projetos', collapseAll: 'Recolher todos os projetos', addProj: 'Novo projeto nesta particao', dropOut: 'Remover da particao', autoAssigned: 'Novo projeto atribuido a "{name}"', draggingPart: 'Reordenar particao', draggingProj: 'Mover projeto' },
-});
+const I18N_MOD = G.__agPrismProjectPartitionsI18n || (typeof require === 'function' ? require('./partitions-i18n.js') : null);
+const I18N = I18N_MOD?.DND_I18N || {};
 const DND_CSS=['html[data-ag-cs-style]{','& .ag-prism-part-sec-head,& .ag-prism-part-proj-row{touch-action:none;}','& .ag-pp-drag-src{opacity:.42!important;transition:opacity .12s ease;}','& .ag-pp-drop-target{background:var(--ag-prism-accent-soft)!important;box-shadow:inset 0 0 0 1px var(--ag-prism-accent-border);border-radius:var(--ag-cs-r-md,6px);}','& .ag-pp-drop-line{position:fixed;z-index:10001;height:2px;border-radius:2px;background:var(--ag-prism-accent);box-shadow:0 0 8px var(--ag-prism-accent-border);pointer-events:none;}','& .ag-pp-drag-ghost{position:fixed;z-index:10002;max-width:220px;padding:5px 10px;border-radius:10px;background:var(--ag-prism-bg-popover);border:1px solid var(--ag-prism-border-default);box-shadow:inset 0 1px 0 var(--ag-prism-glass-sheen),var(--ag-prism-shadow-popover);color:var(--ag-prism-text-primary);font:500 12px/1.3 var(--font-sans,system-ui,sans-serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;transform:translate3d(12px,-50%,0);}','& .ag-pp-sec-expall,& .ag-pp-sec-addproj{appearance:none;width:20px;height:20px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted-foreground,var(--ag-prism-text-muted));display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background-color .12s ease,color .12s ease;&:hover{background:var(--sidebar-secondary,var(--ag-prism-bg-hover,rgba(255,255,255,.08)));color:var(--foreground,var(--ag-prism-text-primary));}}','& [data-ag-pp-virtual-host="1"]{padding-bottom:var(--ag-pp-shift-y,0px);box-sizing:content-box;}','& [data-ag-pp-shift-item="1"]{margin-top:var(--ag-pp-shift-y,0px)!important;}','& .ag-prism-partitions-root[data-ag-part-anchor="virtual-after-projects"]{position:absolute;left:0;right:0;top:var(--ag-pp-anchor-y,60px);z-index:15;}','}'].join('\n');
 const isFn=v=>typeof v==='function',sf=f=>{try{return f();}catch{}};
 const markOwned=el=>{if(isFn(el?.setAttribute))for(let i=0;i<NO_TR.length;i++)el.setAttribute(NO_TR[i][0],NO_TR[i][1]);return el;};
-function normalizeLang(raw, win) {
-let s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
-if (!s || s === 'auto') s = String(win?.navigator?.language || 'en').toLowerCase().replace(/_/g, '-');
-if (s === 'yue' || s.startsWith('yue-')) return 'zh-CN';
-if (s.startsWith('zh')) return /tw|hk|mo|hant/.test(s) ? 'zh-TW' : 'zh-CN';
-if (s.startsWith('ja')) return 'ja';
-if (s.startsWith('ko')) return 'ko';
-if (s.startsWith('es')) return 'es';
-if (s.startsWith('fr')) return 'fr';
-if (s.startsWith('de')) return 'de';
-if (s.startsWith('tr')) return 'tr';
-if (s.startsWith('vi')) return 'vi';
-if (s.startsWith('pt')) return 'pt-BR';
-return 'en';
-}
+const normalizeLang = (raw, win) => (I18N_MOD?.resolveLang ? I18N_MOD.resolveLang(raw, win) : 'en');
 function t(lang, key, vars) {
 const loc = I18N[lang] ? lang : normalizeLang(lang);
 const tbl = I18N[loc] || I18N.en;
@@ -468,6 +443,30 @@ sf(() => vRootRo.observe(rootEl));
 }
 }
 const pre = (p, c) => (p.firstChild && isFn(p.insertBefore) ? p.insertBefore(c, p.firstChild) : p.appendChild(c));
+let releaseAddAnchor = null;
+function triggerNativeAddProjectAt(anchorBtn) {
+if (releaseAddAnchor) { releaseAddAnchor(); releaseAddAnchor = null; }
+const nat = qs(doc, `[${TID_A}="sidebar-add-project-button"]`);
+if (!nat) return;
+if (anchorBtn && isFn(anchorBtn.getBoundingClientRect) && isFn(nat.getBoundingClientRect)) {
+const hadOwnRect = Object.prototype.hasOwnProperty.call(nat, 'getBoundingClientRect');
+const prevOwnRect = hadOwnRect ? nat.getBoundingClientRect : null;
+const origRect = nat.getBoundingClientRect.bind(nat);
+let obs = null, tm = 0;
+const cleanup = () => { if (tm) { clearTimeout(tm); tm = 0; } if (obs) { sf(() => obs.disconnect()); obs = null; } sf(() => { if (hadOwnRect) nat.getBoundingClientRect = prevOwnRect; else delete nat.getBoundingClientRect; }); if (releaseAddAnchor === cleanup) releaseAddAnchor = null; };
+releaseAddAnchor = cleanup;
+nat.getBoundingClientRect = () => (anchorBtn.isConnected !== false ? anchorBtn.getBoundingClientRect() : origRect());
+const Mo = win?.MutationObserver || G.MutationObserver;
+if (isFn(Mo)) { obs = new Mo(() => { if (ga(nat, 'aria-expanded') !== 'true') cleanup(); }); sf(() => obs.observe(nat, { attributes: true, attributeFilter: ['aria-expanded'] })); }
+tm = setTimeout(() => { tm = 0; if (ga(nat, 'aria-expanded') !== 'true') cleanup(); }, 450);
+tm?.unref?.();
+}
+if (isFn(nat.dispatchEvent)) {
+if (typeof win?.PointerEvent === 'function') sf(() => nat.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' })));
+if (typeof win?.MouseEvent === 'function') sf(() => nat.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })));
+}
+nat.click?.();
+}
 function syncAfterRender(listEl, rootEl) {
 if (dead || !rootEl?.querySelectorAll) return;
 ensureStyle();
@@ -489,7 +488,7 @@ addBtn.type = 'button'; addBtn.className = 'ag-pp-sec-addproj'; sa(addBtn, 'data
 addBtn.addEventListener('click', (e) => {
 e.preventDefault?.(); e.stopPropagation?.();
 armNewProjectForPartition(partId);
-qs(doc, `[${TID_A}="sidebar-add-project-button"]`)?.click?.();
+triggerNativeAddProjectAt(addBtn);
 });
 addBtn.appendChild(mkSvg(doc, ['M12 5v14', 'M5 12h14'], 12));
 pre(actions, addBtn);
@@ -517,7 +516,7 @@ bind(doc, 'pointerdown', onPointerDown, true); bind(win, 'pointermove', onPointe
 bind(win, 'pointercancel', cancelDrag, false); bind(win, 'blur', cancelDrag, false); bind(doc, 'keydown', onKeyDown, true);
 function destroy() {
 if (dead) return;
-dead = true; cancelDrag(); pendingAutoAssign = null; detachVirtualObservers(); detachProjectsHeaderObserver(); detachAnchorObserver(); vListEl = null; vRootEl = null;
+dead = true; if (releaseAddAnchor) { releaseAddAnchor(); releaseAddAnchor = null; } cancelDrag(); pendingAutoAssign = null; detachVirtualObservers(); detachProjectsHeaderObserver(); detachAnchorObserver(); vListEl = null; vRootEl = null;
 while (unsubs.length) sf(unsubs.pop());
 sf(() => doc?.querySelectorAll?.('.ag-pp-sec-expall,.ag-pp-sec-addproj')?.forEach?.((n) => n.remove()));
 sf(() => (isFn(doc?.getElementById) ? doc.getElementById(STYLE_ID) : styleEl)?.remove?.());
