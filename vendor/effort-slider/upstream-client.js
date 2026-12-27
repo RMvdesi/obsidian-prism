@@ -1579,7 +1579,7 @@ if (!_lastHostEff.has(sk)) { _lastHostEff.set(sk, e); if (!m.has(b)) _recEff(m, 
 if (_lastHostEff.get(sk) !== e) { _lastHostEff.set(sk, e); _recEff(m, b, e); }
 };
 var lk = null, qM = typeof queueMicrotask === "function" ? queueMicrotask : (fn) => Promise.resolve().then(fn);
-var activeMount = null, activePanel = null, activeShell = null, activeSection = null, activeRow = null, activeValueEl = null, activeHostEl = null, _seatLs = new Set(), activeBaseOverride = null, _actOptOvr = null, _orchPlanOvr = null, _lastHostLbl = "", _ovrTrig = null, _mntTrig = null, _boundSubs = new Set(), _hiddenL3 = new Map(), _hiddenEffSubs = new Set(), observer = null, _intMut = false, trackedTrigger = null, trackedPane = null;
+var activeMount = null, activePanel = null, activeShell = null, activeSection = null, activeRow = null, activeValueEl = null, activeHostEl = null, _seatLs = new Set(), activeBaseOverride = null, _actOptOvr = null, _orchPlanOvr = null, _lastHostLbl = "", _ovrTrig = null, _mntTrig = null, _boundSubs = new Set(), _hiddenL3 = new Map(), _hiddenEffSubs = new Set(), observer = null, _intMutDepth = 0, trackedTrigger = null, trackedPane = null;
 function syncPanelShell(panel) {
 var nextShell = _MS?.findPanelShell ? _MS.findPanelShell(doc, panel) : null;
 if (activeShell && activeShell !== nextShell) { try { activeShell.removeAttribute(PANEL_SHELL_ATTR); } catch (e) {} }
@@ -1612,9 +1612,12 @@ function _setTxt(el, s) { _setTxtNode(el, s, doc); }
 function _setEffTxt(el, s) { _setEffTxtNode(el, s, doc); }
 function notifySeatListeners() { _seatLs.forEach(function (fn) { try { fn(); } catch (e) {} }); }
 function _withMut(fn) {
-_intMut = true;
+_intMutDepth += 1;
 try { return fn(); }
-finally { try { if (observer && observer.takeRecords) observer.takeRecords(); } catch (e) {} _intMut = false; }
+finally {
+if (_intMutDepth === 1) { try { if (observer && observer.takeRecords) observer.takeRecords(); } catch (e) {} }
+_intMutDepth = Math.max(0, _intMutDepth - 1);
+}
 }
 function _hasValidCtx(c) { return Boolean(c && ((c.effortIndex && c.effortIndex.size > 0) || (c.orchPlanners && c.orchPlanners.length > 0))); }
 function _setReady(on) {
@@ -2069,11 +2072,12 @@ try { doc.activeElement.blur(); } catch (e) {}
 }
 if (activeValueEl) { delete activeValueEl.__cesLastLabel; delete activeValueEl.__cesLastKey; }
 _clrSibs(activePanel);
-if (activeMount) { activeMount.unmount(); activeMount = null; }
+if (activeMount) { try { activeMount.unmount(); } catch (e) {} activeMount = null; }
 if (activeSection && activeSection.parentNode) activeSection.parentNode.removeChild(activeSection);
 activeSection = activeRow = activeValueEl = activeHostEl = activePanel = activeBaseOverride = _actOptOvr = _orchPlanOvr = _ovrTrig = _mntTrig = null;
 }
 function _mntSec(panel, ctx, mTrig) {
+for (var oldSec of panel.querySelectorAll?.('.ces-ag-section[data-ces-part="ag-section"]') || []) oldSec.remove?.();
 _mntTrig = mTrig || _resolveCurTrigger();
 panel.classList.add("ces-ag-panel-enhanced");
 syncPanelShell(panel);
@@ -2110,7 +2114,7 @@ _withMut(() => { var liveCtx = getLiveContext(); if (liveCtx) _syncAgDom(liveCtx
 });
 }
 function scan() {
-if (_intMut) return;
+if (_intMutDepth > 0) return;
 if (rememberEffort && !_cfgMemRef.h) {
 var _lateC = _readCfgEffMem(win, opts.effortMemoryMap);
 if (_lateC) {
@@ -2172,6 +2176,8 @@ var didMount = activePanel !== panel || !activeSection || !panel.contains(active
 var wasOt = panel.getAttribute(_A_OT) === "true";
 if (didMount) { _unmntSec(); _mntSec(panel, ctx, curTr); }
 else {
+var allSecs = panel.querySelectorAll?.('.ces-ag-section[data-ces-part="ag-section"]');
+if (allSecs && allSecs.length > 1) for (var dupS of allSecs) if (dupS !== activeSection) dupS.remove?.();
 syncPanelShell(panel);
 _setTxt(activeSection.querySelector(".ces-ag-effort-title"), resolveEffortTitle(doc, win));
 activeMount?.refresh?.();
@@ -2228,7 +2234,7 @@ if(sR&&activePanel&&activePanel!==oP&&!sR.contains?.(activePanel)){oP=activePane
 _MS?.observeMultiSeats?.(doc,observer,oCfg,sR,oS,_mainTrigs);
 };
 observer=new MO((recs)=>{
-if(_intMut)return;
+if(_intMutDepth>0)return;
 if(Array.isArray(recs)&&recs.length){
 if(!memOnly&&activeSection&&activePanel?.contains(activeSection)&&recs.every((sr)=>{var st=sr?.target,sel=st&&(st.nodeType===1?st:st.parentElement);return sel&&activeSection.contains(sel);}))return;
 if(!recs.some((r)=>{var t=r?.target,el=t&&(t.nodeType===1?t:t.parentElement);return!el?.closest||((r.type==="characterData"||r.type==="attributes")?Boolean(el.closest(cS)):Boolean(el.closest(cS)||!el.closest(nS)));}))return;

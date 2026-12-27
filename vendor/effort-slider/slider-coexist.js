@@ -271,10 +271,11 @@
   function createEffortSliderController(envOpts) {
     const gW = () => (envOpts && envOpts.window) || (typeof window !== 'undefined' ? window : globalRoot);
     const gD = () => (envOpts && envOpts.document) || gW()?.document || null;
-    let mode = 'auto', rememberEffort = true, inst = null, memGuard = null, yielded = false;
+    let mode = 'auto', rememberEffort = true, inst = null, memGuard = null, yielded = false, mounting = false;
     const perfStats = { rawMutations: 0, executedScans: 0, skippedIrrelevant: 0 };
 
     function hasExtInst() {
+      if (mounting) return false;
       const w = gW(), d = gD();
       if (!w) return false;
       if (w.__agCodexEffortSliderInstance && !w.__agCodexEffortSliderInstance.__prismOwned) return true;
@@ -326,6 +327,7 @@
         delete w.__agCodexEffortSliderInstance;
       }
       clrTint(d);
+      if (!hasExtInst()) for (const el of qa(d, '.ces-ag-section[data-ces-part="ag-section"]')) el.remove?.();
       const st = d?.getElementById?.(SLIDER_STYLE_ID);
       if (st && st.getAttribute(PRISM_OWNER_ATTR) === '1') st.remove();
     }
@@ -351,20 +353,26 @@
     }
 
     function mountBuiltIn() {
+      if (mounting) return false;
       const w = gW(), d = gD(), lib = w && d?.body ? resLib(w) : null;
       if (!lib?.installCodexEffortSlider) return false;
-      const next = lib.installCodexEffortSlider({
-        document: d,
-        window: w,
-        MutationObserver: mkThrottledMO(getMO(w), d, perfStats) || undefined,
-        skipGenericMenuObserver: true,
-        rememberEffort,
-      });
-      if (!next) return false;
-      next.__prismOwned = true;
-      w.__agCodexEffortSliderInstance = prismSyncRef(next);
-      d.getElementById?.(SLIDER_STYLE_ID)?.setAttribute(PRISM_OWNER_ATTR, '1');
-      return true;
+      mounting = true;
+      try {
+        const next = lib.installCodexEffortSlider({
+          document: d,
+          window: w,
+          MutationObserver: mkThrottledMO(getMO(w), d, perfStats) || undefined,
+          skipGenericMenuObserver: true,
+          rememberEffort,
+        });
+        if (!next) return false;
+        next.__prismOwned = true;
+        w.__agCodexEffortSliderInstance = prismSyncRef(next);
+        d.getElementById?.(SLIDER_STYLE_ID)?.setAttribute(PRISM_OWNER_ATTR, '1');
+        return true;
+      } finally {
+        mounting = false;
+      }
     }
 
     function prismSyncRef(v) {
@@ -376,6 +384,7 @@
       const raw = cfg && cfg.effortSliderModule;
       mode = raw === 'on' || raw === 'off' ? raw : 'auto';
       rememberEffort = !(cfg && (cfg.effortMemory === 'off' || cfg.effortMemory === false));
+      if (mounting) return getState();
       if (mode === 'off') {
         yielded = false;
         stopInst();

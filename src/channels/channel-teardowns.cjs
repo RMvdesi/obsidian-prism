@@ -588,6 +588,7 @@ const EFFORT_SLIDER_REMOVE_EXPRESSION = `(() => {
       delete window.__agCodexEffortSliderInstance;
     }
   } catch {}
+  try { if (!window.__agCodexEffortSliderInstance || window.__agCodexEffortSliderInstance.__prismOwned) document.querySelectorAll?.('.ces-ag-section[data-ces-part="ag-section"]').forEach?.((n) => n.remove()); } catch {}
   try { document.querySelector?.('#ag-codex-effort-slider-styles[data-ag-prism-slider="1"]')?.remove?.(); } catch {}
   try { document.getElementById?.('ag-prism-effort-slider-hide')?.remove?.(); } catch {}
   try { document.documentElement?.removeAttribute?.('data-ces-slider-ready'); } catch {}
