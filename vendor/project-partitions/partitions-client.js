@@ -55,7 +55,7 @@
     };
     const showAllConvsFor = new Set();
     const knownProjectIds = new Set();
-    const host = createHostBridge({ win, doc, hostStore: opts.hostStore, hostServices: opts.hostServices, hostRouter: opts.hostRouter, hostClient: opts.hostClient, onHostChange: () => scheduleRender() });
+    const host = createHostBridge({ win, doc, hostStore: opts.hostStore, hostServices: opts.hostServices, hostRouter: opts.hostRouter, hostClient: opts.hostClient, onHostChange: () => scheduleRender(),getP2p:()=>state.projectToPartition });
 
     let bodyMo = null, domBusUnsub = null, obsList = null, renderRaf = 0, pollTm = 0, toastEl = null, toastTm = 0, toastOutTm = 0;
     let trig = null, natEl = null, subEl = null, menuEl = null, wrapEl = null, dlgEl = null, subTm = 0, editingCid = '';

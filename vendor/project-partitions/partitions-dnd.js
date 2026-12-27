@@ -144,7 +144,7 @@ const ch = items[i];
 if (!ch || ch === rootEl || ga(ch, OWNED_A) === '1') continue;
 const ty = collapsed ? null : parseTranslateY(ch);
 const drop = ty !== null && ty >= y - 1 ? (ga(ch, DROP_A) || ga(qs(ch, `[${DROP_A}]`), DROP_A) || '') : null;
-const want = drop !== null && drop !== 'pinned' && drop !== MAIN_HDR;
+const want=drop!==null&&drop!=='pinned'&&drop!==MAIN_HDR&&!ga(ch,'data-ag-pp-hidden-more');
 if (want) { if (ga(ch, SHIFT_A) !== '1') ch.setAttribute?.(SHIFT_A, '1'); }
 else if (ch.hasAttribute?.(SHIFT_A)) ch.removeAttribute?.(SHIFT_A);
 }
@@ -399,7 +399,7 @@ vShiftRaf = 0; if (dead) return;
 if (vCanvasEl) {
 if (vRootEl?.isConnected === false) { detachVirtualObservers(); return; }
 if (!isHiddenBox(vCanvasEl) && vListEl?.isConnected !== false && (vRootEl.parentNode !== vCanvasEl || parseTranslateY(findVirtualProjectsHdr(vCanvasEl)) === null)) { reanchor(vListEl, vRootEl); return; }
-syncVirtualCanvasShift(vCanvasEl, vRootEl);
+syncVirtualCanvasShift(vCanvasEl,vRootEl);sf(()=>onCollapseSync?.(vListEl,vRootEl));
 } else if (vAnchorMo && vListEl?.isConnected !== false && vRootEl?.isConnected !== false && !isHiddenBox(vListEl)) {
 const info = resolvePartitionsMountAnchor(vListEl);
 if (info.anchorKind !== ga(vRootEl, ANCHOR_A) || vRootEl.parentNode !== info.parent || vRootEl.nextSibling !== info.before) reanchor(vListEl, vRootEl);
@@ -452,7 +452,7 @@ vCanvasMo = new MO((muts) => {
 if (dead || (Array.isArray(muts) && muts.length && !muts.some((m) => (m.type === 'childList' && (m.target === canvas || hasAnchor(m.addedNodes, vRootEl) || hasAnchor(m.removedNodes, vRootEl))) || (m.type === 'attributes' && (m.target === canvas || (m.target?.parentNode === canvas && m.target !== vRootEl && ga(m.target, OWNED_A) !== '1')))))) return;
 scheduleVirtualShift();
 });
-sf(() => vCanvasMo.observe(canvas, { childList: true, attributes: true, subtree: true, attributeFilter: ['style'] }));
+sf(() => vCanvasMo.observe(canvas, { childList:true,attributes:true,subtree:true,attributeFilter:['style','data-index'] }));
 }
 if (isFn(RO)) {
 let prevH = rootHeightCache.get(rootEl) || 0;

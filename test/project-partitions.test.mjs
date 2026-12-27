@@ -2170,3 +2170,61 @@ test('[TH-001][TH-003] project-partitions extracts cloud/remote_control/ssh meta
     globalThis.document = origD;
   }
 });
+
+test('syncHiddenShowMore hides show-more rows only for partitioned projects and clears shift/hidden attrs on unassign or teardown', () => {
+  const hostMod = require(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-host.js'));
+  const uiMod = require(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-ui.js'));
+  assert.ok(uiMod.PARTITIONS_CSS.includes('[data-ag-pp-hidden-more="1"]'), 'PARTITIONS_CSS must collapse data-ag-pp-hidden-more rows');
+
+  const mkRow = (idx, attrs = {}) => {
+    const map = new Map(Object.entries({ 'data-index': String(idx), ...attrs }));
+    return {
+      getAttribute: (k) => (map.has(k) ? map.get(k) : null),
+      setAttribute: (k, v) => map.set(k, String(v)),
+      removeAttribute: (k) => map.delete(k),
+      hasAttribute: (k) => map.has(k),
+    };
+  };
+
+  const rAssignedGroup = mkRow(0, { 'data-ag-pp-shift-item': '1' });
+  const rAssignedIdFallback = mkRow(1, { 'data-ag-pp-shift-item': '1' });
+  const rUnassigned = mkRow(2, { 'data-ag-pp-shift-item': '1' });
+  const rStandalone = mkRow(3, { 'data-ag-pp-shift-item': '1' });
+  const rOwned = mkRow(4, { 'data-ag-owned': '1' });
+  const rows = [rAssignedGroup, rAssignedIdFallback, rUnassigned, rStandalone, rOwned];
+
+  const items = [
+    { type: 'show-more', id: 'show-more-p1', groupId: 'p1', label: 'Show 40 more' },
+    { type: 'show-more', id: 'show-more-p2', label: 'Show 2 more' },
+    { type: 'show-more', id: 'show-more-p3', groupId: 'p3', label: 'Show 5 more' },
+    { type: 'show-more', id: 'show-more-standalone', groupId: 'standalone', label: 'Show 8 more' },
+    { type: 'header', id: 'header-p1' },
+  ];
+  const cv = { getAttribute: (k) => (k === 'data-ag-pp-virtual-host' ? '1' : null), children: rows };
+  const listEl = {
+    children: [cv],
+    __reactFiber$test: { memoizedProps: { items, onToggleCollapseSection: () => {} }, return: null },
+  };
+  const docRef = {
+    querySelectorAll: (sel) => (sel === '[data-ag-pp-hidden-more]' ? rows.filter((r) => r.hasAttribute('data-ag-pp-hidden-more')) : []),
+  };
+
+  hostMod.syncHiddenShowMore(listEl, { p1: 'part-a', p2: 'part-b' }, docRef);
+  assert.equal(rAssignedGroup.getAttribute('data-ag-pp-hidden-more'), '1');
+  assert.equal(rAssignedGroup.hasAttribute('data-ag-pp-shift-item'), false);
+  assert.equal(rAssignedIdFallback.getAttribute('data-ag-pp-hidden-more'), '1');
+  assert.equal(rAssignedIdFallback.hasAttribute('data-ag-pp-shift-item'), false);
+  assert.equal(rUnassigned.hasAttribute('data-ag-pp-hidden-more'), false);
+  assert.equal(rUnassigned.getAttribute('data-ag-pp-shift-item'), '1');
+  assert.equal(rStandalone.hasAttribute('data-ag-pp-hidden-more'), false);
+  assert.equal(rOwned.hasAttribute('data-ag-pp-hidden-more'), false);
+
+  // Moving p1 out of partition restores its show-more row while keeping p2 hidden.
+  hostMod.syncHiddenShowMore(listEl, { p2: 'part-b' }, docRef);
+  assert.equal(rAssignedGroup.hasAttribute('data-ag-pp-hidden-more'), false);
+  assert.equal(rAssignedIdFallback.getAttribute('data-ag-pp-hidden-more'), '1');
+
+  // Teardown (null list/p2p) clears every remaining marker.
+  hostMod.syncHiddenShowMore(null, null, docRef);
+  assert.equal(rAssignedIdFallback.hasAttribute('data-ag-pp-hidden-more'), false);
+});

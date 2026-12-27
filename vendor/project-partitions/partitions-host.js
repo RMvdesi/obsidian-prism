@@ -15,6 +15,19 @@
   const qs = (n, s) => n?.querySelector?.(s) || null;
   const ga = (n, k) => n?.getAttribute?.(k);
   const readSummaries = (st) => st?.trajectorySummaries?.summaries || st?.conversation?.summaries || null;
+const readSidebarItems = (node) => { for (let d = 0, f = findFiber(node); d < 12 && f; d++, f = f.return) if (isArr(f.memoizedProps?.items) && 'onToggleCollapseSection' in f.memoizedProps) return f.memoizedProps.items; return null; };
+function syncHiddenShowMore(listEl, p2p, docRef) {
+  const cv = listEl && [...(listEl.children || [])].find((c) => c && ga(c, 'data-ag-pp-virtual-host') === '1');
+  if (!cv || !isObj(p2p)) { docRef?.querySelectorAll?.('[data-ag-pp-hidden-more]')?.forEach?.((n) => n.removeAttribute?.('data-ag-pp-hidden-more')); return; }
+  const items = readSidebarItems(listEl);
+  for (const ch of cv.children || []) {
+    if (!ch || ga(ch, 'data-ag-owned') === '1') continue;
+    const raw = ga(ch, 'data-index'), it = raw !== null && raw !== '' && items ? items[Number(raw)] : null;
+    const pid = it?.type === 'show-more' ? (isStr(it.groupId) && it.groupId || (isStr(it.id) && it.id.startsWith('show-more-') ? it.id.slice(10) : '')) : '';
+    if (pid && hasOwn.call(p2p, pid) && p2p[pid]) { if (ga(ch, 'data-ag-pp-hidden-more') !== '1') ch.setAttribute?.('data-ag-pp-hidden-more', '1'); ch.removeAttribute?.('data-ag-pp-shift-item'); }
+    else if (ch.hasAttribute?.('data-ag-pp-hidden-more')) ch.removeAttribute('data-ag-pp-hidden-more');
+  }
+}
   const findFiber = (node, prefix = '__reactFiber$') => {
     if (!node) return null;
     const fk = Object.keys(node).find((k) => k.startsWith(prefix) || (prefix === '__reactContainer$' && k.startsWith('__reactFiber$')));
@@ -204,7 +217,7 @@
     return Math.round(boxH);
   }
 
-  function createHostBridge({ win, doc, hostStore = null, hostServices = null, hostRouter = null, hostClient = null, hostAgentMgr = null, onHostChange = null }) {
+  function createHostBridge({ win, doc, hostStore = null, hostServices = null, hostRouter = null, hostClient = null, hostAgentMgr = null, onHostChange = null, getP2p = null }) {
     let store = hostStore;
     let services = hostServices;
     let router = hostRouter;
@@ -331,19 +344,9 @@
     }
 
     function readNativeProjectOrder() {
-      const order = new Map();
-      let f = findFiber(qs(doc, SIDEBAR_SEL));
-      for (let d = 0; d < 10 && f; d++, f = f.return) {
-        const items = f.memoizedProps?.items;
-        if (isArr(items) && 'onToggleCollapseSection' in f.memoizedProps) {
-          let idx = 0;
-          for (let i = 0; i < items.length; i++) {
-            const it = items[i];
-            if (it?.type === 'header' && isStr(it.id) && it.id.startsWith('header-')) order.set(it.id.slice(7), idx++);
-          }
-          return order;
-        }
-      }
+      const order = new Map(), items = readSidebarItems(qs(doc, SIDEBAR_SEL));
+      if (!items) return order;
+      for (let i = 0, idx = 0; i < items.length; i++) if (items[i]?.type === 'header' && isStr(items[i].id) && items[i].id.startsWith('header-')) order.set(items[i].id.slice(7), idx++);
       return order;
     }
 
@@ -590,6 +593,7 @@
     });
 
     function restoreVirtualizerMargin() {
+      syncHiddenShowMore(null, null, doc);
       if (marginResizeObs) { safe(() => marginResizeObs.disconnect()); marginResizeObs = null; }
       observedMarginRoot = null; observedMarginList = null;
       const virt = patchedVirt, origSet = origVirtSetOptions, base = virtBaseMargin, hadOffset = activeScrollMargin !== 0;
@@ -654,6 +658,7 @@
         observedMarginRoot = rootEl;
       }
       observedMarginList = listEl;
+      if (isFn(getP2p)) syncHiddenShowMore(listEl, getP2p(), doc);
       return applyVirtualizerScrollMargin(listEl, rootEl);
     }
 
@@ -695,6 +700,7 @@
       splitConversation,
       copyText,
       syncScrollMargin,
+      syncHiddenShowMore: (l, p) => syncHiddenShowMore(l, p ?? (isFn(getP2p) ? getP2p() : null), doc),
       dispose,
     };
   }
@@ -774,6 +780,7 @@
     resolveProjectRemoteMeta,
     extractProjectCallbacksFromRow,
     findSidebarVirtualizer,
+    syncHiddenShowMore,
     measurePartitionMarginOffset,
     normalizePartitionsState,
     buildPartitionsRenderSig,
