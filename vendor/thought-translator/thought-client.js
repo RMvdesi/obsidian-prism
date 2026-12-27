@@ -151,11 +151,38 @@
   const onClk = (e, fn) => e.addEventListener('click', fn);
   const stopEv = (ev) => { ev?.preventDefault?.(); ev?.stopPropagation?.(); };
   const unlockHeight = (p) => { if (!p) return; lockedHeights.delete(p); if (p[K_ST]?.minHeight) p[K_ST].removeProperty('min-height'); };
-  function queryTriggers() {
+  const SIDE_TIDS = 'subagent-tab-conversation,subagent-tab-content,side-question-tab-conversation,side-question-tab-content,side-question-panel'.split(',');
+  const SIDE_PANE_TIDS = new Set(SIDE_TIDS);
+  const PANE_SCOPE_TIDS = new Set(['conversation-view', ...SIDE_TIDS]);
+  const SEL_PANE_SCOPES = ['conversation-view', ...SIDE_TIDS].map((t) => `[data-testid="${t}"]`).join(',');
+  const hasAnc = (el, fn) => { for (let c = el; c && c.nodeType === 1; c = parEl(c)) if (fn(c)) return c; return null; };
+  const findPaneScope = (el) => hasAnc(el, (c) => PANE_SCOPE_TIDS.has(ga(c, 'data-testid') || ''));
+  const resolvePrimaryConvRoot = () => {
+    const all = typeof document !== 'undefined' && document.querySelectorAll?.('[data-testid="conversation-view"]');
+    if (!all?.length) return null;
+    for (const cv of all) if (!hasAnc(parEl(cv), (c) => SIDE_PANE_TIDS.has(ga(c, 'data-testid') || ''))) return cv;
+    return all[0];
+  };
+  function queryAcrossScopes(sel, fbDoc = false) {
     if (typeof document === 'undefined') return [];
-    if (!isConn(cachedConvRoot)) cachedConvRoot = document.querySelector?.('[data-testid="conversation-view"]') || null;
-    const scope = cachedConvRoot?.querySelectorAll ? cachedConvRoot : document, list = scope.querySelectorAll(SEL_TRIGGER);
-    return list?.length ? list : scope !== document ? qsa(SEL_TRIGGER) : [];
+    const raw = document.querySelectorAll?.(SEL_PANE_SCOPES);
+    if (!raw?.length) return qsa(sel);
+    if (raw.length === 1) { const l = raw[0].querySelectorAll?.(sel); return l?.length || !fbDoc ? (l || []) : qsa(sel); }
+    const ss = new Set(raw), out = [], seen = new Set();
+    for (const sc of raw) {
+      if (hasAnc(parEl(sc), (c) => ss.has(c))) continue;
+      for (const el of sc.querySelectorAll?.(sel) || []) if (el && !seen.has(el)) { seen.add(el); out.push(el); }
+    }
+    return out.length || !fbDoc ? out : qsa(sel);
+  }
+  const queryTriggers = () => queryAcrossScopes(SEL_TRIGGER, true);
+  const isScopePreloadable = (sc, pri) => !(sc && sc !== pri && typeof sc[K_CV] === 'function' && !sc[K_CV]());
+  function isLatestInPane(btn, list) {
+    if (!btn || !list?.length) return false;
+    const sc = findPaneScope(btn);
+    if (!isScopePreloadable(sc, resolvePrimaryConvRoot())) return false;
+    for (let i = list.length - 1; i >= 0; i--) if (findPaneScope(list[i]) === sc) return list[i] === btn;
+    return false;
   }
   const hlItems = []; let hlTimer = null, hlBks = null;
   function getCssHlBuckets() {
@@ -2071,7 +2098,7 @@ trackedWaitPanels.delete(panel);
  let liveAllowPreload = false;
  if (!liveExpanded && triggerTiming === 'preload') {
  const allBtns = queryTriggers();
- liveAllowPreload = Boolean(allBtns.length > 0 && allBtns[allBtns.length - 1] === btn);
+ liveAllowPreload = isLatestInPane(btn, allBtns);
  }
  if (!liveExpanded && !liveAllowPreload) {
  // 展开态若在 QUIET_GATE 期间短暂抖动为未展开，给 1 次短宽限复核，避免误清 pending 静默丢翻
@@ -2214,13 +2241,12 @@ trackedWaitPanels.delete(panel);
  const markToolSummaryFailed = (k, u) => markLruFail(toolSummaryFailedUntil, k, u);
  const pruneDetachedToolSummaryRecords = () => pruneDetachedRecs(toolSummaryRecords, toolSummaryNodeMap);
  function collectToolSummaryTargets(vp) {
- const scope = isConn(cachedConvRoot) && cachedConvRoot.querySelectorAll ? cachedConvRoot : document;
  const thoughtPanelSet = new Set(), tBtns = queryTriggers();
  for (let i = 0; i < tBtns.length; i++) { const tp = nextSib(tBtns[i]); if (tp) thoughtPanelSet.add(tp); }
  const containers = [], cachedHits = [], seenContainer = new Set(), rawCands = [];
  const activeLang = resolveActiveLang(), modePrefix = `${currentMode}:${activeLang}:`, visitedNodes = new Set();
  const stage = (c) => { if (c && !seenContainer.has(c) && isConn(c)) { seenContainer.add(c); rawCands.push(c); } };
- const groupTrigs = scope.querySelectorAll ? scope.querySelectorAll(SEL_TOOL_TRIGGERS) : [];
+ const groupTrigs = queryAcrossScopes(SEL_TOOL_TRIGGERS, false);
  const findBody = W.__agPrismToolStepVerbs?.findToolCollapsibleBody;
  for (let i = 0; i < groupTrigs.length; i++) {
  const trig = groupTrigs[i]; if (!trig) continue;
@@ -2249,7 +2275,7 @@ trackedWaitPanels.delete(panel);
  if (isHiddenByAncestor(null, c)) continue;
  visSet.add(c); containers.push({ c, cands: cold });
  }
- const rowEls = scope.querySelectorAll ? scope.querySelectorAll(SEL_TOOL_ROWS) : [];
+ const rowEls = queryAcrossScopes(SEL_TOOL_ROWS, false);
  if (rowEls && rowEls.length) {
  const orphanRaw = [];
  for (let i = 0; i < rowEls.length; i++) {
@@ -2683,7 +2709,7 @@ trackedWaitPanels.delete(panel);
  if (!st.convRoot) return false;
  if (!isConn(st.convRoot)) return true;
  if (st.convCid && (ga(st.convRoot, 'data-cascade-id') || '') !== st.convCid) return true;
- const live = typeof document !== 'undefined' && document.querySelector ? document.querySelector('[data-testid="conversation-view"]') : null;
+ const live = resolvePrimaryConvRoot();
  return Boolean(live && live !== st.convRoot);
  }
  function scheduleScanSlice(gen) {
@@ -2702,7 +2728,7 @@ trackedWaitPanels.delete(panel);
  while (st.idx <= lastIdx) {
  const i = st.idx++, btn = triggers[i];
  if (!btn || !isConn(btn)) continue;
- const isLatest = i === lastIdx, allowPreload = triggerTiming === 'preload' && isLatest, expanded = ga(btn, A_EXP) === 'true';
+ const isLatest = st.latestIdxSet ? st.latestIdxSet.has(i) : i === lastIdx, allowPreload = triggerTiming === 'preload' && isLatest, expanded = ga(btn, A_EXP) === 'true';
  if (!allowPreload && !expanded) continue;
  const panel = nextSib(btn);
  let band = 0;
@@ -2766,11 +2792,17 @@ trackedWaitPanels.delete(panel);
  pruneOffUnsubs(true);
  const triggers = queryTriggers();
  if (!triggers.length) { if (translateToolSummaries) scanToolSummaryContainers(); if (translateTitles) scanConversationTitles(); return; }
- const convRoot = isConn(cachedConvRoot) ? cachedConvRoot : (typeof document !== 'undefined' && document.querySelector ? document.querySelector('[data-testid="conversation-view"]') : null);
+ const convRoot = (cachedConvRoot = resolvePrimaryConvRoot());
+ const trigList = Array.from(triggers), lastByScope = new Map(), latestIdxSet = new Set();
+ for (let i = 0; i < trigList.length; i++) {
+ const sc = findPaneScope(trigList[i]);
+ if (isScopePreloadable(sc, convRoot)) lastByScope.set(sc, i);
+ }
+ for (const idx of lastByScope.values()) latestIdxSet.add(idx);
  const gen = ++scanSliceGen;
  scanSliceState = {
  gen, convRoot, convCid: convRoot ? (ga(convRoot, 'data-cascade-id') || '') : '',
- triggers: Array.from(triggers), lastIdx: triggers.length - 1, idx: 0, phase: 'collect',
+ triggers: trigList, lastIdx: trigList.length - 1, latestIdxSet, idx: 0, phase: 'collect',
  candidates: [], activePanelSet: new Set(), vp: readViewportDims(), sawOffscreenLazy: false, preToolTargets: null,
  };
  runScanSlice(gen);
