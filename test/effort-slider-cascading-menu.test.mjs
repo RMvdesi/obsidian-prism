@@ -274,7 +274,7 @@ function createV238Env() {
     return el;
   }
 
-  const html = makeEl('html', { attrs: { 'data-ag-cs-theme': 'dark', 'data-ag-cs-lang': 'zh-CN', 'data-ag-cs-motion': 'ultra' } });
+  const html = makeEl('html', { attrs: { 'data-ag-cs-theme': 'dark', 'data-ag-cs-lang': 'en', 'data-ag-cs-motion': 'ultra' } });
   html.isConnected = true;
   const head = makeEl('head');
   const body = makeEl('body');

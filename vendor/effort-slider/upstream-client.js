@@ -12,6 +12,29 @@ if (!_MS && typeof require === "function") try { _MS = require("./model-sync-hel
 var _A_HP = "data-ces-hide-panel", _A_EG = "data-ces-effort-group-item", _A_HI = "data-ces-has-icon", _A_L2 = "data-ag-cs-orch-l2", _A_L3 = "data-ag-cs-orch-l3", _A_SUB = "data-ag-cs-model-submenu", _A_OR = "data-ces-orch-row", _A_SEL = "data-ces-model-selected", _A_OT = "data-ces-orch-tunable", PANEL_SHELL_ATTR = "data-ces-panel-shell", _S_MP = '[data-testid="model-selector-panel"]', _S_EG = '[data-testid="model-selector-effort-group"]', _S_ER = '[data-testid="model-selector-effort-group-row"]', _S_EH = '[data-testid="model-selector-effort-header"]', _S_EOPT = '[data-testid="model-selector-effort-option"]', _S_MI = '[data-testid="model-selector-item"]', _S_MO = '[data-testid="model-selector-orchestrator"]';
 var AG_EFFORT_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 var AG_EFFORT_LABELS = { off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" };
+// Align zh-CN values with Antigravity 2.43+ native chrome.i18n (kX/pOc): 无/低/中/高/极高/最大
+var _EFF_LBL_I18N = {
+"zh-CN": "无|极低|低|中|高|极高|最大".split("|"),
+"zh-TW": "無|極低|低|中|高|極高|最大".split("|"),
+ja: "オフ|極小|低|中|高|超高|最大".split("|"),
+ko: "끄기|최소|낮음|중간|높음|매우 높음|최대".split("|"),
+es: "Apag.|Mín.|Bajo|Medio|Alto|Extra|Máx.".split("|"),
+fr: "Arrêt|Min.|Bas|Moyen|Élevé|Extra|Max.".split("|"),
+de: "Aus|Min.|Niedrig|Mittel|Hoch|Extra|Max.".split("|"),
+tr: "Kapalı|Asgari|Düşük|Orta|Yüksek|Ekstra|Maks.".split("|"),
+vi: "Tắt|Tối thiểu|Thấp|Trung bình|Cao|Rất cao|Tối đa".split("|"),
+"pt-BR": "Deslig.|Mín.|Baixo|Médio|Alto|Extra|Máx.".split("|")
+};
+function _effLang(d, w) {
+var r = getPrismRootAttr(d, w, "data-ag-cs-lang") || getPrismRootAttr(d, w, "data-ag-native-i18n") || getPrismRootAttr(d, w, "lang");
+return r ? _normSliderLang(r, w) : "en";
+}
+function resolveEffortLabel(k, d, w) {
+var s = String(k || "").trim().toLowerCase();
+if (!s) return "";
+var p = _EFF_LBL_I18N[_effLang(d, w)], i = p ? AG_EFFORT_ORDER.indexOf(s) : -1;
+return (i >= 0 && p[i]) || AG_EFFORT_LABELS[s] || String(k || "");
+}
 var AG_MODEL_LABEL_RE = /^(.*?)\s*[\(\uff08](off|minimal|low|medium|med|high|xhigh|extra(?:\s+high)?|max|超高|极高|極高|特高|很高|高|中|中等|低|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|关闭|關閉|关|關|不推理)(?:\s+thinking|(?:思考|推理|强度|強度))?[\)\uff09]\s*$/i;
 var _AG_BARE_EFF_RE = /^(.*?)\s+(extra\s+high|xhigh|extra|max|high|medium|med|low|minimal|off|超高思考|极高思考|極高思考|特高|超高|极高|極高|很高|高思考|高推理|高强度|高強度|高|中等思考|中思考|中等|中推理|中|低思考|低推理|低|极低思考|極低思考|最低思考|极低|極低|最小|最低|极简|極簡|最高|最大|极限|極限|关闭|關閉|不推理)(?:\s+thinking)?$/i;
 var _AG_LBL_PFX_RE = /^(?:(?:select\s+model|选择模型|選擇模型)\s*[,，]\s*(?:current|当前|目前)\s*[:：]|(?:select\s+model|current|选择模型|選擇模型|当前|目前)\s*[:：])\s*/i;
@@ -208,7 +231,7 @@ return _F(out);
 function isOffLevel(text) {
 if (text === null || text === undefined) return false;
 if (typeof text === "object") return isOffLevel(text.id || text.name || text.effort || text.label || "");
-return /^(?:off|none|disabled|0|关闭|关|不推理|无)$/.test(String(text).trim().toLowerCase());
+return /^(?:off|none|disabled|0|关闭|關閉|关|關|不推理|无|無|オフ|끄기|apag\.?|arrêt|aus|kapalı|tắt|deslig\.?)$/.test(String(text).trim().toLowerCase());
 }
 function hash01(a, b, c) {
 var h = (a | 0) * 374761393 + (b | 0) * 668265263 + (c | 0) * 1274126177;
@@ -873,7 +896,7 @@ setIsOpen: _fn(op, "setIsOpen") || _fn(ip, "setIsOpen") || _fn(sc, "setIsOpen"),
 isOpen: Boolean(op?.open || ip?.open)
 };
 }
-function resolveModelEffortProfile(ctx, targetModelOrBase, _effMap, planOvr) {
+function resolveModelEffortProfile(ctx, targetModelOrBase, _effMap, planOvr, doc, win) {
 if (!ctx) return null;
 var selected = ctx.selectedModel, modelObj = null, baseName = "", activeEffort = "";
 if (typeof targetModelOrBase === "string" && targetModelOrBase) { var _sp = parseModelLabel(targetModelOrBase); if (_sp) { baseName = _sp.base; activeEffort = _sp.effort; } else baseName = _stripModelChrome(targetModelOrBase); }
@@ -900,18 +923,18 @@ var selParsed = selected && parseModelLabel(selected.label);
 activeEffort = (selParsed && selParsed.base === baseName && byEffort.has(selParsed.effort)) ? selParsed.effort : byEffort.has("medium") ? "medium" : (sortedKeys[0] || "");
 }
 }
-var levels = sortedKeys.map((k) => ({ effort: k, label: AG_EFFORT_LABELS[k] || k, modelOption: byEffort.get(k) }));
+var levels = sortedKeys.map((k) => ({ effort: k, label: resolveEffortLabel(k, doc, win), modelOption: byEffort.get(k) }));
 var currentIndex = Math.max(0, sortedKeys.indexOf(activeEffort)), isClaude = isClaudeModel(baseName), ck = sortedKeys[currentIndex];
 return {
 baseName, isOrchestrator: isOrch, orchestratorTunable: orchTune,
 isClaude, theme: isClaude ? "claude" : "codex", locked: false, levels,
 currentIndex, currentEffort: ck || activeEffort,
-currentLabel: AG_EFFORT_LABELS[ck] || activeEffort,
+currentLabel: resolveEffortLabel(ck, doc, win) || activeEffort,
 modelOption: byEffort.get(ck) || modelObj
 };
 }
 var sP = modelObj && parseModelLabel(modelObj.label), sE = sP ? sP.effort : "fixed";
-var sL = sP ? sP.effortLabel : (FIXED_I18N[_normSliderLang(getPrismRootAttr(null, null, "data-ag-cs-lang"))] || FIXED_I18N.en);
+var sL = sP ? resolveEffortLabel(sP.effort, doc, win) : (FIXED_I18N[_effLang(doc, win)] || FIXED_I18N.en);
 var bn = baseName || modelObj?.label || "", sC = isClaudeModel(bn);
 return {
 baseName: bn, isOrchestrator: isOrch, orchestratorTunable: false,
@@ -964,10 +987,10 @@ return false;
 function extractEffortKey(item) {
 return item == null ? "" : typeof item === "object" ? String(item.effort || item.id || item.value || item.key || item.label || "") : String(item);
 }
-function _extEffLbl(item, effortKey, seat) {
+function _extEffLbl(item, effortKey, seat, doc, win) {
 if (typeof item?.label === "string" && item.label) return item.label;
 if (typeof seat?.formatEffortLabel === "function") { try { var f = seat.formatEffortLabel(effortKey); if (f) return String(f); } catch {} }
-return AG_EFFORT_LABELS[String(effortKey || "").toLowerCase()] || String(effortKey || "");
+return resolveEffortLabel(effortKey, doc, win);
 }
 var EFFORT_TITLE_I18N={"zh-CN":"推理等级","zh-TW":"推理等級",en:"Reasoning Effort",ja:"推論レベル",ko:"추론 수준",es:"Nivel de razonamiento",fr:"Niveau de raisonnement",de:"Denkaufwand",tr:"Akıl yürütme çabası",vi:"Mức độ suy luận","pt-BR":"Nível de Raciocínio"};
 function resolveEffortTitle(doc, win) {
@@ -1050,7 +1073,7 @@ var nowMs = () => (_isF(win?.performance?.now) ? win.performance.now() : Date.no
 function readSeatSnapshot() {
 var _s = (_isF(seat?._read) && seat._read()) || seat;
 var rawLevels = (_s && (Array.isArray(_s.effortLevels) ? _s.effortLevels : Array.isArray(_s.levels) ? _s.levels : []) || []).slice();
-var levels = rawLevels.map((item) => { var key = extractEffortKey(item); return { raw: item, effort: key, label: _extEffLbl(item, key, _s) }; });
+var levels = rawLevels.map((item) => { var key = extractEffortKey(item); return { raw: item, effort: key, label: _extEffLbl(item, key, _s, doc, win) }; });
 var count = levels.length, curEffort = extractEffortKey(_s?.currentEffort), officialIndex = 0;
 for (var i = 0; i < count; i += 1) if (String(levels[i].effort).toLowerCase() === String(curEffort).toLowerCase()) { officialIndex = i; break; }
 var locked = Boolean(_s?.locked || count <= 1), stops = energyStopsFor(levels);
@@ -1092,9 +1115,10 @@ var had = typeof valEl.__cesLastLabel === "string", curVal = valEl.textContent |
 var nk = _normEffTxt(label) || _normEffTxt(eff) || String(label || eff || "").trim().toLowerCase();
 var chg = Boolean(label) && !(had && (_sameEffTxt(valEl.__cesLastLabel, label) || (valEl.__cesLastKey && nk && valEl.__cesLastKey === nk)));
 var ka = _normEffTxt(curVal);
-if (chg || (label && (!curVal.trim() || (ka && !_sameEffTxt(curVal, label))))) {
+var locChg = Boolean(label && had && valEl.__cesLastLabel !== label && !chg && curVal.trim() !== label);
+if (chg || locChg || (label && (!curVal.trim() || (ka && !_sameEffTxt(curVal, label))))) {
 valEl.__cesLastLabel = label; valEl.__cesLastKey = nk;
-if (!_sameEffTxt(curVal, label)) valEl.textContent = label;
+if (locChg ? curVal.trim() !== label : !_sameEffTxt(curVal, label)) valEl.textContent = label;
 if (had && chg && !isPrismMotionOff(doc, win)) _reAnim(valEl, ["ces-text-rise", "is-claude-changing"], "_c", 260);
 }
 var vColor = snap.locked ? "" : valueColorFor(label, safeIdx, count, isMax, snap.hasOffFirst, snap.isClaude, resolvePrismAccentTone(doc, win)) || "";
@@ -1634,7 +1658,7 @@ c.orchRowOpt = _parseOrchText(_orchTxt(p?.querySelector?.(_S_MO)), oi);
 return c;
 }
 function getActiveProfile(ctx) {
-return ctx ? resolveModelEffortProfile(ctx, _actOptOvr || activeBaseOverride || ctx.selectedModel, _curEffMap(), _orchPlanOvr) : null;
+return ctx ? resolveModelEffortProfile(ctx, _actOptOvr || activeBaseOverride || ctx.selectedModel, _curEffMap(), _orchPlanOvr, doc, win) : null;
 }
 function _syncAgDom(ctx, activeProfile, propagateOpt) {
 var profile = ctx && (activeProfile || getActiveProfile(ctx));
@@ -1644,7 +1668,7 @@ var _hS = ctx.selectedModel, _hO = _isOrch(_hS), _hOpt = _hO ? _resOrch(ctx)?.op
 if (_hP?.base && _hP.effort && (_hO || (_luEff(ctx.effortIndex, _hP.base)?.size || 0) >= 2)) _syncHostEff(_hO, _hP.base, _hP.effort, _hO ? _orchEffMap : _effMap);
 }
 var trig = _resolveCurTrigger(), count = profile.levels.length, idx = profile.currentIndex, isMax = !profile.locked && count > 1 && idx === count - 1 && !isOffLevel(profile.currentLabel);
-if (_MS) { _MS.syncAllVisibleTriggers(doc, trig, ctx, profile, { hasOverride: Boolean(_actOptOvr || activeBaseOverride), propagateOpt, isOffLevel, parseModelLabel, sameEffTxt: _sameEffTxt, setEffTxt: _setEffTxt, syncTriggerColor, mainTrigs: _mainTrigs, isVis: _isTrigVisible, rdFiber: _rdAgFiber, resolveProfile: resolveModelEffortProfile, curEffMap: _curEffMap }); }
+if (_MS) { _MS.syncAllVisibleTriggers(doc, trig, ctx, profile, { hasOverride: Boolean(_actOptOvr || activeBaseOverride), propagateOpt, isOffLevel, parseModelLabel, sameEffTxt: _sameEffTxt, setEffTxt: _setEffTxt, syncTriggerColor, mainTrigs: _mainTrigs, isVis: _isTrigVisible, rdFiber: _rdAgFiber, resolveProfile: (c, m, e) => resolveModelEffortProfile(c, m, e, undefined, doc, win), curEffMap: _curEffMap }); }
 else {
 var lp = profile.locked && profile.modelOption && parseModelLabel(profile.modelOption.label), os = trig && !profile.isOrchestrator && trig.querySelector("span.min-w-0"), es = os?.querySelector("span.opacity-70,[data-ces-part='trigger-effort']"), fn = os?.firstChild;
 if (os) {
@@ -1672,7 +1696,7 @@ if (oM !== oRow) _sa(oRow, _A_SEL, String(Boolean(profile.isOrchestrator)));
 for (var gSpan of panel.querySelectorAll(_S_EG)) {
 var gMenuItem = gSpan.closest?.('[role="menuitem"]');
 if (gMenuItem) _sa(gMenuItem, _A_EG, "1");
-var base = gSpan.getAttribute("data-model-base") || (gSpan.textContent || "").trim(), rowProf = resolveModelEffortProfile(ctx, base, _curEffMap());
+var base = gSpan.getAttribute("data-model-base") || (gSpan.textContent || "").trim(), rowProf = resolveModelEffortProfile(ctx, base, _curEffMap(), undefined, doc, win);
 if (!rowProf) continue;
 var sel = !profile.isOrchestrator && profile.baseName === base, sib = gSpan.nextElementSibling;
 _mkSel(gMenuItem, sel);
@@ -1708,7 +1732,7 @@ var opP = parseModelLabel(targetOpt.label);
 if (opP) _recEff(_orchEffMap, opP.base, opP.effort);
 _orchPlanOvr = targetOpt; _ovrTrig = curTrig;
 _commitAgOpt(ctx, targetOpt, true, true, curTrig);
-_withMut(() => { var np = resolveModelEffortProfile(ctx, _actOptOvr || ctx.selectedModel, _curEffMap(), targetOpt); _syncAgDom(ctx, np); _sySubs(activePanel, ctx, np); notifySeatListeners(); _syP(); });
+_withMut(() => { var np = resolveModelEffortProfile(ctx, _actOptOvr || ctx.selectedModel, _curEffMap(), targetOpt, doc, win); _syncAgDom(ctx, np); _sySubs(activePanel, ctx, np); notifySeatListeners(); _syP(); });
 return;
 }
 var parsed = parseModelLabel(targetOpt.label);
@@ -1718,7 +1742,7 @@ _lastHostLbl = (ctx.selectedModel && ctx.selectedModel.label) || "";
 _orchPlanOvr = null;
 _commitAgOpt(ctx, targetOpt, false, true, curTrig);
 _withMut(function () {
-_syncAgDom(ctx, resolveModelEffortProfile(ctx, targetOpt, _curEffMap()), targetOpt);
+_syncAgDom(ctx, resolveModelEffortProfile(ctx, targetOpt, _curEffMap(), undefined, doc, win), targetOpt);
 _syP();
 });
 },
@@ -1889,7 +1913,7 @@ ev.preventDefault(); _stp(ev);
 var curTr = _resolveCurTrigger();
 activeBaseOverride = null; _actOptOvr = a.oo; _lastHostLbl = (a.ctx.selectedModel && a.ctx.selectedModel.label) || ""; _orchPlanOvr = a.po; _ovrTrig = curTr;
 _withMut(() => {
-var p = resolveModelEffortProfile(a.ctx, a.oo, _curEffMap(), a.po);
+var p = resolveModelEffortProfile(a.ctx, a.oo, _curEffMap(), a.po, doc, win);
 _syncAgDom(a.ctx, p, a.need ? a.oo : null); _sySubDom(m, a.ctx, p); _sySubs(activePanel, a.ctx, p); notifySeatListeners(); _syP();
 });
 }
@@ -1986,7 +2010,7 @@ if (bp && bp.base) base = bp.base;
 if (!base || _isOrch(base)) return null;
 var ctx = getLiveContext();
 if (!_canCm(ctx)) return null;
-var prof = resolveModelEffortProfile(ctx, base, _curEffMap()), opt = prof && !prof.locked && prof.levels && prof.levels.length >= 2 ? prof.modelOption : null;
+var prof = resolveModelEffortProfile(ctx, base, _curEffMap(), undefined, doc, win), opt = prof && !prof.locked && prof.levels && prof.levels.length >= 2 ? prof.modelOption : null;
 if (!_okOpt(opt)) return null;
 if (Array.isArray(ctx.modelOptions) && ctx.modelOptions.length && !ctx.modelOptions.some(function (o) { return _okOpt(o) && (o === opt || o.label === opt.label); })) return null;
 var cur = getActiveProfile(ctx);
@@ -2014,7 +2038,7 @@ _actOptOvr = act.targetOption; _ovrTrig = curTr;
 _lastHostLbl = (act.ctx.selectedModel && act.ctx.selectedModel.label) || "";
 _orchPlanOvr = null;
 _withMut(() => {
-var nextProf = resolveModelEffortProfile(act.ctx, act.targetOption, _curEffMap());
+var nextProf = resolveModelEffortProfile(act.ctx, act.targetOption, _curEffMap(), undefined, doc, win);
 _syncAgDom(act.ctx, nextProf, act.targetOption); _sySubs(panel, act.ctx, nextProf); notifySeatListeners(); _syP();
 });
 }
@@ -2138,13 +2162,13 @@ var sB = !isO && sel?.label ? (parseModelLabel(sel.label)?.base || sel.label) : 
 for (var g of p0.querySelectorAll(_S_EG)) {
 var gb = g.getAttribute("data-model-base") || (g.textContent || "").trim(); gb = parseModelLabel(gb)?.base || gb;
 var gr = gb && (isO || gb !== sB) ? _effMap.get(gb) : "";
-if (gr && _luEff(ctx.effortIndex, gb)?.has(gr) && g.nextElementSibling?.tagName === "SPAN") _setEffTxt(g.nextElementSibling, AG_EFFORT_LABELS[gr] || gr);
+if (gr && _luEff(ctx.effortIndex, gb)?.has(gr) && g.nextElementSibling?.tagName === "SPAN") _setEffTxt(g.nextElementSibling, resolveEffortLabel(gr, doc, win));
 }
 if (!isO && _orchEffMap.size) {
 var oi = ctx.orchIdx instanceof Map && ctx.orchIdx.size ? ctx.orchIdx : ctx.effortIndex;
 for (var row of doc.querySelectorAll(_S_OR + "[data-model-base]")) {
 var ob = (row.getAttribute("data-model-base") || "").trim(), or = ob ? _orchEffMap.get(ob) : "", os = or && _luEff(oi, ob)?.has(or) && row.querySelector("span.opacity-70");
-if (os) _setEffTxt(os, AG_EFFORT_LABELS[or] || or);
+if (os) _setEffTxt(os, resolveEffortLabel(or, doc, win));
 }
 }
 return;
