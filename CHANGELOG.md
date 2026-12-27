@@ -5,6 +5,46 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [1.1.6] - 2026-12-28
+
+> **Obsidian Prism `v1.1.6` (Stable)** is built directly on the battle-tested **`v1.1.3` stable core** to guarantee rock-solid reliability on the Stable channel across `Antigravity v2.43.1`, paired with updated Ed25519/SHA-256 trust roots for the latest signed `periodic-keyboard-3d` DLC pack. New experimental features and optimizations (including the `#569` / `#571` holiday-snow regression fix) continue on the **`v1.1.7-beta.1` Pre-release Beta Train** for community verification before graduating to Stable.
+>
+> **Obsidian Prism `v1.1.6` 正式版**基于经过大规模线上验证的 **`v1.1.3` 稳定内核**构建，以确保 `Antigravity v2.43.1` 正式版通道 100% 稳定可靠，并同步了最新签名版 `periodic-keyboard-3d` DLC 扩展包的 Ed25519 / SHA-256 信任根摘要。最新一轮实验性特性与性能优化（含 `#569` / `#571` 冬季雪景监听器回归修复）已同步迁至 **`v1.1.7-beta.1` 预发布 Beta 班车**供尝鲜验证，待稳定后并入正式版。
+>
+> *3D Periodic Table Console attribution: optional `periodic-keyboard-3d` DLC assets build upon [RMvdesi/prism-periodic-console](https://github.com/RMvdesi/prism-periodic-console) under GPL-3.0.*
+
+### Upgrade & Installation Notes / 升级与安装温馨提示
+
+- **Lossless Upgrade from `v1.0.9–v1.1.5` (or earlier)**: Upgrading preserves `config.json`, `custom.css`, `wallpapers/`, `project-partitions.json`, `composer-drafts`, mascot bond/codex progress, DLC packs, `themePrefs`, `effortMemoryMap`, and telemetry ledgers losslessly. Windows `obsidian-prism-watcher.exe` is rebuilt at PE `1.1.6.0` (`asInvoker`).
+  - **无损覆盖升级**：从 `v1.0.9–v1.1.5`（或更早版本）覆盖升级时，全部配置、样式、壁纸、分区、草稿、桌宠进度、DLC 扩展包、`themePrefs`、`effortMemoryMap` 与遥测账本 100% 无损保留；Windows `obsidian-prism-watcher.exe` 已重编为 PE `1.1.6.0`（`asInvoker`）。
+- **Zero-`.exe` CLI Alternative**: For strict endpoint antivirus environments, deploy directly from source with zero binaries via `npm run install:plugin` (Node.js >= 22 required).
+  - **免 `.exe` CLI 安装方式**：严格杀软环境下可直接跳过 `.exe`，执行 `npm run install:plugin` 纯净源码部署（零二进制、需 Node.js >= 22）。
+- **Official Theme & DLC Integrity**: Official signed DLCs (`theme-borealis`, `periodic-keyboard-3d`, `wallpaper-scene-engine`) remain Ed25519 / SHA-256 verified; unsigned external themes remain strictly CSS-only.
+  - **官方扩展包校验**：官方签名扩展包继续执行 Ed25519 / SHA-256 验签；未签名第三方主题严格限定为纯 CSS。
+
+---
+
+### English Summary
+
+#### Stable Channel Baseline & DLC Trust Continuity
+- **Proven `v1.1.3` Stable Core**: Preserves the complete, field-verified `v1.1.3` runtime for `Antigravity v2.43.1` (zero-conflict native multi-language coexistence, cloud/remote workspace indicators, passive telemetry fallback, `[TH-006]` external theme hot-reload, `themePrefs`, `effortMemoryMap`, `composerPrismRim`, and all `v1.1.3` workbench/sidebar/installer fixes) while isolating the newer `v1.1.4` feature wave into the `v1.1.7-beta.1` Pre-release train.
+- **Updated Signed `periodic-keyboard-3d` DLC Trust Roots**: Added the latest official `periodic-keyboard-3d` (`v1.1.0`) SHA-256 file digests in `src/config/dlc-trust-roots.cjs` so Stable users can download and verify the current signed 3D Periodic Keyboard DLC seamlessly without hash mismatch errors.
+- **Release Pipeline Hygiene & Version Alignment**: Restricted `.github/workflows/release-drafter.yml` to manual `workflow_dispatch`, synchronized all `40` version anchors to `1.1.6`, and rebuilt Windows `obsidian-prism-watcher.exe` (`PE 1.1.6.0`, `asInvoker`).
+
+---
+
+### 中文更新摘要
+
+#### 正式版稳定内核与 DLC 信任根延续
+- **延续 `v1.1.3` 实测稳定内核**：完整保留经过线上验证的 `v1.1.3` 稳定运行期（含 `Antigravity v2.43.1` 原生多语言零冲突退位、云端/远程工作区图标、被动遥测兜底、`[TH-006]` 外置主题热重载、`themePrefs`、`effortMemoryMap`、`composerPrismRim` 及全部工作台/侧栏/安装器修复），避免受近期实验性改动的回归影响；新一轮功能特性与修复同步在 `v1.1.7-beta.1` 预发布通道提供尝鲜。
+- **同步最新签名 `periodic-keyboard-3d` DLC 信任根**：在 `src/config/dlc-trust-roots.cjs` 补齐当前线上签名版 `periodic-keyboard-3d`（`v1.1.0`）文件 SHA-256 信任根摘要，确保正式版用户下载并启用 3D 元素周期表键盘 DLC 时 100% 验签通过不断链。
+- **发布流水线清理与版本同步**：将 `.github/workflows/release-drafter.yml` 收敛为仅手动 `workflow_dispatch` 触发，同步全仓 `40` 处版本锚点至 `1.1.6`，并重编 Windows `obsidian-prism-watcher.exe`（`PE 1.1.6.0`，`asInvoker`）。
+
+### Acknowledgements / 社区致谢
+
+Thank you to `@hibikihinata05` and `@OddlyLabs` for reporting and isolating the `v1.1.4` classic-theme holiday-snow listener regression so quickly!
+感谢 `@hibikihinata05` 与 `@OddlyLabs` 第一时间精准反馈并定位 `v1.1.4` Classic 主题冬季雪景监听器回归问题！
+
 ## [1.1.3] - 2026-12-25
 
 > **Obsidian Prism `v1.1.3` (Stable)** delivers full **`Antigravity v2.43.1` compatibility** with **zero-conflict native multi-language coexistence (`Auto` live locale follow)** and **holiday-hat / banked-reset quota auto-refresh**, **cloud & remote workspace dual-state icons, spinner stall self-heal & passive telemetry fallback**, **`[TH-006]` external theme `dlc.manifest.json` hot-reload**, **`themePrefs` cross-port config persistence & `effortMemoryMap` effort-tier persistence (`#523`)**, the **`composerPrismRim` composer glow toggle (`D#525`)**, **settings radio-card active-state preservation ([PR #529](https://github.com/RMvdesi/obsidian-prism/pull/529) / `#9`)**, **prompt-outline hover bridge (`#524`)**, **sidebar `Ch31 convReorder` save & variable-height row fixes (`#526`)**, **Review-pane context menu fixes (`#530`)**, **Windows `plugins` parent NTFS Junction upgrade & silent update failure guard (`#531`)**, **weekly quota `<6h` anchor classification fix (`#532`)**, and **heavy circuit-breaker telemetry, `gm` pagination drift fix & all 23 live `2.43.1` model placeholder aliases (`#533`)**.

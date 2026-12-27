@@ -388,8 +388,8 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
         run: |
           mapfile -t ASSETS < release-assets.txt
-          PRERELEASE_CREATE_ARGS=()
-          PRERELEASE_EDIT_ARGS=(--prerelease=false)
+          PRERELEASE_CREATE_ARGS=(--latest)
+          PRERELEASE_EDIT_ARGS=(--prerelease=false --latest)
           if [[ "${TAG_NAME#v}" == *-* ]]; then
             PRERELEASE_CREATE_ARGS=(--prerelease)
             PRERELEASE_EDIT_ARGS=(--prerelease)
