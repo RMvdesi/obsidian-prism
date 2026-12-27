@@ -1877,7 +1877,12 @@ if (hb) dirtyAddedRoots.add(el);
     if (!cw && ib && chOf(fc)) for (const ch of chOf(fc)) if (ch === ib || hasIn(ch, ib) || qs(ch, S_IB)) { cw = ch; break; }
     if (!cw || cw === fc) return { cw: null, ov: false };
     const cvH = fc.clientHeight || rc(fc)?.height || 0, cwSH = cw.scrollHeight || rc(cw)?.height || 0, fcSH = fc.scrollHeight || 0;
-    return { cw, ov: (cvH > 160 && cwSH > Math.floor(cvH * 0.62)) || (cvH > 0 && fcSH > cvH + 2 && cwSH > mx(120, cvH - 96)) };
+    // #545: an approval/takeover card inside the composer wrap must stay fully
+    // visible (options + submit), so it only overflows past the hard
+    // calc(100% - 96px) cap instead of the 62% / 58vh composer clip.
+    const tk = !!qs(cw, TK_SEL);
+    const ov = tk ? (cvH > 0 && cwSH > mx(120, cvH - 96)) : ((cvH > 160 && cwSH > Math.floor(cvH * 0.62)) || (cvH > 0 && fcSH > cvH + 2 && cwSH > mx(120, cvH - 96)));
+    return { cw, ov, tk };
   };
   const syncConvPin = (fc, info) => {
     if (!fc || isDis(fc)) return;
@@ -1885,7 +1890,8 @@ if (hb) dirtyAddedRoots.add(el);
     pinConvOuterScroll(cl(fc, '[data-tiling-pane="top"]'));
     const cw = info?.cw;
     if (cw) {
-      if (info.ov) { if (ga(cw, 'data-ag-cs-comp-overflow') !== '1') sa(cw, 'data-ag-cs-comp-overflow', '1'); }
+      const ovVal = info.ov ? (info.tk ? 'takeover' : '1') : null;
+      if (ovVal) { if (ga(cw, 'data-ag-cs-comp-overflow') !== ovVal) sa(cw, 'data-ag-cs-comp-overflow', ovVal); }
       else if (ha(cw, 'data-ag-cs-comp-overflow')) ra(cw, 'data-ag-cs-comp-overflow');
     }
     for (const ch of chOf(fc) || []) if (ch !== cw && ha(ch, 'data-ag-cs-comp-overflow')) ra(ch, 'data-ag-cs-comp-overflow');
