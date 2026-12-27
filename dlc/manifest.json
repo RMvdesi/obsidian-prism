@@ -13,9 +13,9 @@
       "description": "3D Periodic Keyboard UI add-on (GPL-3.0-only), integrated from RMvdesi/prism-periodic-console.",
       "minPrismVersion": "1.0.9",
       "url": "https://rmvdesi.github.io/obsidian-prism/dlc/periodic-keyboard-3d-v1.1.0.zip",
-      "sha256": "f75762ac9f137092fd1bfcdf5f539d05e5b06a7d7b66649833765ba61d38602b",
-      "sizeBytes": 483127,
-      "bytes": 483127,
+      "sha256": "eed45a39dad304268e527e075aa578cb1aed60de61486ae91e5e3494cd05cfc7",
+      "sizeBytes": 485209,
+      "bytes": 485209,
       "files": [
         "pbr-grain-assets.js",
         "audio-fx.js",
@@ -32,12 +32,12 @@
         },
         {
           "path": "bento-ui.js",
-          "sha256": "ef12ce1b901a555e5a3ed84c02a6783077de2f67c126a46b27ac5420aa38a346",
-          "bytes": 185694
+          "sha256": "25bcbcdde98a18cfab5138da9f823f778cb091f944831deacff4bbdcef1e4814",
+          "bytes": 187567
         },
         {
           "path": "dlc.manifest.json",
-          "sha256": "c23a2e20f6ece89753349628a3af1f41451b74e9faf750986f8d8eeba392f2a4",
+          "sha256": "1b66b24379f4f8cb4a7b244e8c6ebf2463ad0b7725df6581093573a96b513ed3",
           "bytes": 1251
         },
         {
@@ -47,8 +47,8 @@
         },
         {
           "path": "oled-cyber-screen.js",
-          "sha256": "7808923f710e2b674e065dbbb15e1c5774c489d47adc7d9803097d76effcc42a",
-          "bytes": 124634
+          "sha256": "02d6c45beee0ea77a92a550df8d753b0c10afc57c7afbf4d84d509b62c0d1ea7",
+          "bytes": 124532
         },
         {
           "path": "pbr-grain-assets.js",
@@ -57,8 +57,8 @@
         },
         {
           "path": "periodic-picker.js",
-          "sha256": "8915c290f9a28ff0bcae69f30d848e799c3cff0a09de9144c81bd4663f0f2e26",
-          "bytes": 315451
+          "sha256": "cb4960eed7d02719fb7aaed481f58f0e5284cec5342f840ec92be4454939443f",
+          "bytes": 317525
         }
       ]
     },
@@ -411,5 +411,5 @@
       ]
     }
   ],
-  "updatedAt": "2026-12-25T14:15:49.572Z"
+  "updatedAt": "2026-12-27T21:20:23.384Z"
 }
