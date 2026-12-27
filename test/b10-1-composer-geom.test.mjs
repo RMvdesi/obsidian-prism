@@ -314,6 +314,25 @@ test('Issue #516: flattened style.css pins conversation-view & tiling-pane="top"
     /\[data-ag-cs-comp-overflow="1"\]\{max-height:min\(58vh,calc\(100% - 96px\)\)!important;overflow-y:auto!important;overscroll-behavior-y:contain!important\}/,
     'flattened style.css must cap overflowing compWrap via [data-ag-cs-comp-overflow="1"]'
   );
+  // Issue #545: a takeover/approval card must not be clipped to 58vh; its
+  // overflow cap is only the hard calc(100% - 96px) bound.
+  assert.match(
+    flatCss,
+    /\[data-ag-cs-comp-overflow="takeover"\]\{max-height:calc\(100% - 96px\)!important;overflow-y:auto!important;overscroll-behavior-y:contain!important\}/,
+    'flattened style.css must cap takeover compWrap only at calc(100% - 96px), not 58vh (#545)'
+  );
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  assert.match(uiSrc, /const tk = !!qs\(cw, TK_SEL\);/, 'measureConvPin must detect a takeover card inside compWrap (#545)');
+  assert.match(
+    uiSrc,
+    /const ov = tk \? \(cvH > 0 && cwSH > mx\(120, cvH - 96\)\)/,
+    'takeover compWrap must only overflow past calc(100% - 96px), not the 62% clip (#545)'
+  );
+  assert.match(
+    uiSrc,
+    /const ovVal = info\.ov \? \(info\.tk \? 'takeover' : '1'\) : null;/,
+    'syncConvPin must stamp data-ag-cs-comp-overflow="takeover" for takeover cards (#545)'
+  );
 });
 
 test('Issue #516: ui-runtime.js resets outer scrollTop !== 0 without touching autoscroll-viewport and toggles data-ag-cs-comp-overflow', () => {
