@@ -119,7 +119,7 @@
     return sanitizeFontFamilyInput(codeFontCustom, 'code');
   }
 
-  const VALID_UI_FONT_SIZES = new Set(['12px', '14px', '16px']);
+  const VALID_UI_FONT_SIZES = new Set(['12px', '14px', '16px', '17px', '18px']);
 
   function buildCustomFontsCss(cfg) {
     const conf = cfg && typeof cfg === 'object' ? cfg : {};
@@ -143,8 +143,8 @@
     }
     if (chatStack) {
       rules.push(
-        `${H} :is([data-testid="conversation-view"],${RESP},.ag-prism-thought-overlay,[data-testid="agent-input-box"] :is([data-lexical-editor="true"],[contenteditable="true"],textarea,input)){--font-sans:${chatStack};font-family:${chatStack} !important;}`,
-        `${H} :is(${RESP}) :is(p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dt,dd,a,strong,em){font-family:${chatStack} !important;}`,
+        `${H} :is([data-testid="conversation-view"],${RESP},.ag-prism-thought-overlay,[data-testid="agent-input-box"] :is([data-lexical-editor="true"],[contenteditable="true"],textarea,input)){--font-sans:${chatStack};font-family:${chatStack} !important;font-variation-settings:normal !important;}`,
+        `${H} :is(${RESP}) :is(p,li,blockquote,h1,h2,h3,h4,h5,h6,td,th,dt,dd,a,strong,em){font-family:${chatStack} !important;font-variation-settings:normal !important;}`,
         `${H} ${MONO}{font-family:var(--ag-cs-mono-stack) !important;}`,
         `${H} ${CODE} :is(span,div){font-family:inherit !important;}`
       );
