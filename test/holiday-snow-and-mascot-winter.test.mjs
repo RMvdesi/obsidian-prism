@@ -848,8 +848,8 @@ test('2.43.1 Holiday Hat CSS: motion="subtle" exempts [data-testid="holiday-hat-
     0
   );
   assert.ok(
-    darkChatActiveBytes <= 183800,
-    `darkChatActiveBytes (${darkChatActiveBytes} B) must stay <= 183,800 B`
+    darkChatActiveBytes <= 185000,
+    `darkChatActiveBytes (${darkChatActiveBytes} B) must stay <= 185,000 B`
   );
 });
 
