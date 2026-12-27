@@ -1163,3 +1163,10 @@ test('Ch19 font payload excludes unrelated preferences and preserves font choice
   assert.ok(!first.includes('unusedFixture'));
   assert.ok(first !== buildCustomAssetsChannel({ ...base, uiFontCustom: 'AnotherFixtureFont' }));
 });
+
+test('Issue #541: non-dev fs.watch lets custom.css saves hot-reload', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'daemon', 'daemon-loop.mjs'), 'utf8');
+  assert.ok(src.includes("baseLower === 'custom.css'"), 'watch callback must not filter out custom.css in non-dev mode');
+  assert.ok(src.includes('refreshCustomAssetsChannel?.({ forceEval: true })'), 'custom.css save must force-refresh the custom assets channel');
+  assert.ok(src.includes('nextCustomCssMtimeMs !== lastCustomCssMtimeMs'), 'filename-less watch events must compare custom.css mtime');
+});
