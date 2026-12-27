@@ -642,6 +642,18 @@ export class DaemonLoop {
         this._aiReloadTimer?.unref?.();
       };
       let lastConfigMtimeMs = readMtimeMs(configPath);
+      const customCssPath = path.join(path.dirname(configPath), 'custom.css');
+      let lastCustomCssMtimeMs = readMtimeMs(customCssPath);
+      const scheduleCustomCssReload = () => {
+        if (!this.running) return;
+        this._clearTimer('_customCssReloadTimer');
+        this._customCssReloadTimer = setTimeout(() => {
+          this._customCssReloadTimer = null;
+          if (!this.running) return;
+          void ch.refreshCustomAssetsChannel?.({ forceEval: true })?.catch?.(() => {});
+        }, 120);
+        this._customCssReloadTimer?.unref?.();
+      };
       try {
         this.fsw = fs.watch(watchTargetDir, devWatch ? { recursive: true } : { persistent: false }, (_, filename) => {
           if (!this.running) return;
@@ -652,11 +664,24 @@ export class DaemonLoop {
             return;
           }
           if (!devWatch) {
+            if (baseLower === 'custom.css') {
+              lastCustomCssMtimeMs = readMtimeMs(customCssPath);
+              scheduleCustomCssReload();
+              return;
+            }
             if (base && baseLower !== configBaseName.toLowerCase()) return;
             if (!base) {
               const nextMtime = readMtimeMs(configPath);
-              if (nextMtime === lastConfigMtimeMs && ch.isWatchedConfigUnchangedPeek(configPath)) return;
+              const nextCustomCssMtimeMs = readMtimeMs(customCssPath);
+              if (nextMtime === lastConfigMtimeMs && ch.isWatchedConfigUnchangedPeek(configPath)) {
+                if (nextCustomCssMtimeMs !== lastCustomCssMtimeMs) {
+                  lastCustomCssMtimeMs = nextCustomCssMtimeMs;
+                  scheduleCustomCssReload();
+                }
+                return;
+              }
               lastConfigMtimeMs = nextMtime;
+              lastCustomCssMtimeMs = nextCustomCssMtimeMs;
             } else {
               lastConfigMtimeMs = readMtimeMs(configPath);
             }
