@@ -688,14 +688,14 @@ test('Ch1 / Ch9 / configRefresh budgets, live incremental refresh, full teardown
   }
 });
 
-test('uiFontSize schema validation and applyCustomFonts CSS injection across default/12px/14px/16px', () => {
+test('uiFontSize schema validation and applyCustomFonts CSS injection across default/12px/14px/16px/17px/18px', () => {
   assert.equal(cdp.DEFAULT_CONFIG.uiFontSize, 'default');
-  assert.deepEqual(cdp.VALIDATORS.uiFontSize, ['default', '12px', '14px', '16px']);
+  assert.deepEqual(cdp.VALIDATORS.uiFontSize, ['default', '12px', '14px', '16px', '17px', '18px']);
   assert.equal(cdp.validateConfigEntry('uiFontSize', '14px'), true);
   assert.equal(cdp.validateConfigEntry('uiFontSize', '99px'), false);
 
   const { doc } = createFakeDom();
-  for (const sz of ['12px', '14px', '16px']) {
+  for (const sz of ['12px', '14px', '16px', '17px', '18px']) {
     const res = fontCustomizer.applyCustomFonts({ uiFontSize: sz }, doc);
     assert.equal(res.active, true);
     assert.ok(res.css.includes(`html[data-ag-cs-style]{--ag-ui-font-size:${sz}}`));
