@@ -110,6 +110,7 @@ export class MetricsStore {
   _identityEmail = null;
   quota = null;
   quotaAt = 0;
+  quotaSummaryAt = 0;
   quotaDegraded = false;
   quotaDegradedCount = 0;
   quotaDegradedRetryAfter = 0;
@@ -143,6 +144,7 @@ export class MetricsStore {
     this.client.resetTrajectories?.();
     this.quota = null;
     this.quotaAt = 0;
+    this.quotaSummaryAt = 0;
     this.lastResetRefreshAttemptAt = 0;
     this.paceTracker.reset();
     this._resetQuotaState(clearUser);
@@ -338,6 +340,7 @@ export class MetricsStore {
       if (fbQuota.length >= 1) {
         this.quota = this.paceTracker.annotate(identity, fbQuota, nowTs);
         this.quotaAt = nowTs;
+        this.quotaSummaryAt = hasValidSummary && summaryAt > 0 ? summaryAt : 0;
         this.quotaDegraded = false;
         this.quotaDegradedCount = 0;
         this.quotaDegradedRetryAfter = 0;
@@ -492,6 +495,25 @@ export class MetricsStore {
     return started;
   }
 
+  applyPiggybackQuota(rx) {
+    if (!rx || typeof rx !== 'object' || this.isUsingLocalGeminiApiKey || !this.quota?.length) return false;
+    const rxAt = Number(rx.at || 0);
+    if (!Number.isFinite(rxAt) || rxAt <= 0 || rxAt <= (this.quotaSummaryAt || 0)) return false;
+    const summaryGroups = rx.summary?.groups;
+    if (!Array.isArray(summaryGroups) || !summaryGroups.length) return false;
+    const nowTs = Date.now();
+    const nextQuota = normalizeQuotaList(quotaMetrics(rx.summary, nowTs));
+    if (!nextQuota.some((g) => ['5h', 'weekly'].some((k) => isUsableWin(g?.windows?.[k])))) return false;
+    this.quota = this.paceTracker.annotate(this.identity, nextQuota, nowTs);
+    this.quotaSummaryAt = rxAt;
+    this.quotaAt = nowTs;
+    this.quotaDegraded = false;
+    this.quotaDegradedCount = 0;
+    this.quotaDegradedRetryAfter = 0;
+    this.quotaStaleReason = null;
+    return true;
+  }
+
   async session(id, force = false, opts = null) {
     if (!GUID.test(id)) throw new Error('会话标识无效');
     if (!this.owned()) throw new Error('后台已重新连接，请等待刷新');
@@ -548,6 +570,7 @@ export class MetricsStore {
         ...(useIncremental ? { lastStepCount: entry.lastStepCount, lastStepSig: entry.lastStepSig } : {}),
       });
       if (!current()) throw new Error('后台已重新连接，请等待刷新');
+      if (raw?._rxQuota) this.applyPiggybackQuota(raw._rxQuota);
       if (raw && raw.unchanged === true && !entry.data) {
         raw = await this.client.trajectory(id, { force: true, freshContext: true, isCurrent: current });
         if (!current()) throw new Error('后台已重新连接，请等待刷新');

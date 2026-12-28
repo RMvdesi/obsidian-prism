@@ -1714,3 +1714,145 @@ test('Gemini Helium (2He) classifies into unified Gemini quota pool across usage
   assert.equal(inlineMod.chooseQuotaGroupFallback(normed.groups, 'Gemini Helium (High)')?.id, 'gemini');
   assert.equal(inlineMod.chooseQuotaGroupFallback(normed.groups, 'Helium')?.id, 'gemini');
 });
+
+test('GetCascadeTrajectory piggybacks fresher Redux modelQuotaApi once & MetricsStore applies it inside 60s TTL without extra GetUserStatus/cloud calls', async (t) => {
+  const vm = require('node:vm');
+  const { buildRendererRpcExpression } = await import('../vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs');
+  const { MetricsStore } = await import('../vendor/pulse-dashboard/sidecars/panel/store.mjs');
+
+  let fakeNow = Date.parse('2026-12-28T10:00:00.000Z');
+  const future5h = new Date(fakeNow + 2 * 3600_000).toISOString();
+  const futureWeek = new Date(fakeNow + 6 * 86400_000).toISOString();
+  const cid = '11111111-2222-3333-4444-555555555555';
+  let rxGroups = [
+    {
+      displayName: 'Gemini Models',
+      buckets: [
+        { bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.62, resetTime: future5h },
+        { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.79, resetTime: futureWeek },
+      ],
+    },
+  ];
+  let rxAt = fakeNow;
+  let statusCalls = 0;
+
+  const storeMock = {
+    getState: () => ({
+      trajectorySummaries: { summaries: { [cid]: { stepCount: 4, status: 'IDLE', lastModifiedTime: '2026-12-28T09:59:00Z' } } },
+      modelQuotaApi: {
+        queries: {
+          'getModelQuota(undefined)': {
+            status: 'fulfilled',
+            endpointName: 'getModelQuota',
+            fulfilledTimeStamp: rxAt,
+            data: { groups: rxGroups },
+          },
+        },
+      },
+    }),
+  };
+  const lsMock = {
+    async getUserStatus() {
+      statusCalls += 1;
+      return { userStatus: { email: 'user@example.test', cascadeModelConfigData: { clientModelConfigs: [] } } };
+    },
+    async getCascadeTrajectory() {
+      return {
+        status: 'IDLE',
+        numTotalSteps: 2,
+        numTotalGeneratorMetadata: 1,
+        trajectory: {
+          cascadeId: cid,
+          steps: [{ metadata: { completedAt: '2026-12-28T09:59:00Z' } }, { metadata: { completedAt: '2026-12-28T09:59:01Z' } }],
+          generatorMetadata: [{ stepIndices: [1], chatModel: { usage: { inputTokens: 100, outputTokens: 20 } } }],
+        },
+      };
+    },
+  };
+  class FakeDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [fakeNow])); }
+    static now() { return fakeNow; }
+  }
+  const anchorEl = {
+    __reactFiber$x: {
+      memoizedProps: { store: storeMock, value: lsMock },
+      dependencies: { firstContext: { memoizedValue: { store: storeMock }, next: null } },
+      return: null,
+    },
+  };
+  const sandbox = vm.createContext({
+    document: { visibilityState: 'visible', querySelectorAll: () => [anchorEl], getElementById: () => anchorEl },
+    WeakRef: globalThis.WeakRef,
+    Date: FakeDate,
+    Promise,
+  });
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+
+  // Before GetUserStatus establishes quotaOwner, trajectory must NOT emit _rxQuota
+  const pre = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: cid }), sandbox);
+  assert.equal(pre.ok, true);
+  assert.equal(pre.data._rxQuota, undefined);
+
+  // Establish quotaOwner & baseline 62% / 79%
+  const st0 = await vm.runInContext(buildRendererRpcExpression('GetUserStatus', { passiveQuotaOnly: true }), sandbox);
+  assert.equal(st0.ok, true);
+  assert.equal(statusCalls, 1);
+
+  // No newer Redux snapshot -> no _rxQuota emitted
+  const unchangedSame = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: cid, lastStepCount: 2, lastStepSig: pre.data.lastStepSig }), sandbox);
+  assert.equal(unchangedSame.data._rxQuota, undefined);
+
+  // User opens native Usage popup -> Redux refreshes to 61% / 77% 5 seconds later
+  fakeNow += 5000;
+  rxAt = fakeNow;
+  rxGroups = [
+    {
+      displayName: 'Gemini Models',
+      buckets: [
+        { bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.61, resetTime: future5h },
+        { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.77, resetTime: futureWeek },
+      ],
+    },
+  ];
+  const withRx = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: cid, lastStepCount: 2, lastStepSig: pre.data.lastStepSig }), sandbox);
+  assert.equal(withRx.ok, true);
+  assert.equal(withRx.data._rxQuota?.at, rxAt);
+  assert.equal(withRx.data._rxQuota?.summary?.groups?.[0]?.buckets?.[0]?.remainingFraction, 0.61);
+  assert.equal(withRx.data._rxQuota?.summary?.groups?.[0]?.buckets?.[1]?.remainingFraction, 0.77);
+
+  // Same fulfilledTimeStamp is NOT re-emitted on subsequent poll
+  const afterRx = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: cid, lastStepCount: 2, lastStepSig: pre.data.lastStepSig }), sandbox);
+  assert.equal(afterRx.data._rxQuota, undefined);
+
+  // MetricsStore applies _rxQuota during session() inside 60s TTL without calling GetUserStatus again
+  let storeStatusCalls = 0;
+  const ms = new MetricsStore({
+    async discover() { return { pid: 1, mode: 'renderer-proxy' }; },
+    async call(method) {
+      if (method === 'GetUserStatus') { storeStatusCalls += 1; return st0.data; }
+      return {};
+    },
+    async trajectory() {
+      return { unchanged: true, _rxQuota: withRx.data._rxQuota };
+    },
+  }, { background: null, transcripts: null });
+  t.after(() => ms.dispose());
+  await ms.refreshQuota(true);
+  assert.equal(storeStatusCalls, 1);
+  assert.equal(ms.quota.find((g) => g.id === 'gemini')?.windows?.['5h']?.remaining, 0.62);
+  assert.equal(ms.quota.find((g) => g.id === 'gemini')?.windows?.weekly?.remaining, 0.79);
+
+  // Pre-seed session entry so unchanged:true updates quota without touching GetUserStatus
+  ms.sessions.set(cid, { data: { model: 'gemini', rounds: 1 }, updatedAt: 0, lastStepCount: 2, lastStepSig: pre.data.lastStepSig });
+  await ms.refreshQuota(false); // still inside 60s TTL
+  assert.equal(storeStatusCalls, 1);
+  await ms.session(cid, false);
+  assert.equal(storeStatusCalls, 1, 'Piggyback Redux quota update must not trigger extra GetUserStatus call');
+  assert.equal(ms.quota.find((g) => g.id === 'gemini')?.windows?.['5h']?.remaining, 0.61);
+  assert.equal(ms.quota.find((g) => g.id === 'gemini')?.windows?.weekly?.remaining, 0.77);
+
+  // Stale _rxQuota is rejected
+  assert.equal(ms.applyPiggybackQuota({ at: rxAt - 1000, summary: { groups: [{ displayName: 'Gemini Models', buckets: [{ bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.99, resetTime: future5h }] }] } }), false);
+  assert.equal(ms.quota.find((g) => g.id === 'gemini')?.windows?.['5h']?.remaining, 0.61);
+});

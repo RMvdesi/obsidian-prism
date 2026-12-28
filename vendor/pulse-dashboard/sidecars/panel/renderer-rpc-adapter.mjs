@@ -61,7 +61,7 @@ function buildRendererRpcParams(method, body = {}) {
 }
 
 const RENDERER_RPC_DISPATCHER_FN = `(() => {
-let quotaOwner, quotaSince = 0, quotaCache, quotaEpoch = 0;
+let quotaOwner, quotaSince = 0, quotaCache, quotaEpoch = 0, piggybackRxAt = 0;
 let statusRequest = 0, acceptedStatus = 0;
 return async (params) => {
 const g = typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null;
@@ -394,6 +394,15 @@ const calcTrajMark = () => {
     if (m > maxMod) maxMod = m;
   }
   return keys.length + ':' + maxStep + ':' + maxMod;
+};
+const peekFreshReduxQuota = () => {
+  if (quotaOwner === undefined) return undefined;
+  const rx = inspectReduxQuota();
+  const floorAt = Math.max(Number(quotaCache?.at || 0), piggybackRxAt);
+  if (!rx.summary || rx.at <= 0 || rx.at <= floorAt) return undefined;
+  if (quotaSince && rx.at < quotaSince) return undefined;
+  piggybackRxAt = rx.at;
+  return { summary: rx.summary, at: rx.at };
 };
 const isCloudSvc = (v) => Boolean(v && typeof v === 'object' && typeof v.retrieveUserQuotaSummary === 'function');
 const findCloudCodeService = () => {
@@ -845,6 +854,7 @@ const execWithLs = async (activeLs, retry = false) => {
       quotaOwner = email;
       quotaEpoch++;
       quotaCache = undefined;
+      piggybackRxAt = 0;
     }
     const epoch = quotaEpoch;
     const lazy = quotaCache;
@@ -1224,6 +1234,7 @@ const execWithLs = async (activeLs, retry = false) => {
     ) {
       const cwuHit = (preRead.lv && preRead.lv.contextWindowUsage) || base.contextWindowUsage;
       const cmpHit = (preRead.lv && preRead.lv.compactedAtStepIndices) || base.compactedAtStepIndices;
+      const rxHit = peekFreshReduxQuota();
       return {
         ok: true,
         data: {
@@ -1235,6 +1246,7 @@ const execWithLs = async (activeLs, retry = false) => {
           lastStepSig: base.lastStepSig,
           ...(cwuHit ? { contextWindowUsage: cwuHit } : {}),
           ...(cmpHit ? { compactedAtStepIndices: cmpHit } : {}),
+          ...(rxHit ? { _rxQuota: rxHit } : {}),
         },
       };
     }
@@ -1272,7 +1284,8 @@ const execWithLs = async (activeLs, retry = false) => {
     const lastStepSig = [rawStatus ?? '', rawSteps.length, totalGms, ((lRaw && lRaw.step && lRaw.step.case) || '') + ':' + lSt + ':' + tsSec(lM.completedAt) + ':' + tsSec(lM.startedAt) + ':' + tsSec(lM.createdAt), lU ? (numStr(lU.inputTokens) || '') + ':' + (numStr(lU.outputTokens) || '') : '', contextWindowUsage ? contextWindowUsage.estimatedTokensUsed + ':' + (contextWindowUsage.maxContextTokens ?? '') + ':' + (contextWindowUsage.estimatedAfterCompaction ? 1 : 0) + ':' + (contextWindowUsage.lastStepIndex ?? '') : '', compactedAtStepIndices ? compactedAtStepIndices.length + ':' + compactedAtStepIndices[compactedAtStepIndices.length - 1] : ''].join('|');
     saveTrajBaseline({ rawStatus, totalSteps, totalGms, ownStepCount, ownGmCount, ...(forkBase > 0 ? { rawTotalSteps: totalSteps } : {}), lastStepSig, contextWindowUsage, compactedAtStepIndices });
     if (params.force !== true && typeof params.lastStepCount === 'number' && typeof params.lastStepSig === 'string' && params.lastStepSig && params.lastStepSig === lastStepSig && (params.lastStepCount === ownStepCount || params.lastStepCount === totalSteps)) {
-      return { ok: true, data: { unchanged: true, status: rawStatus, numTotalSteps: ownStepCount, numTotalGeneratorMetadata: ownGmCount, ...(forkBase > 0 ? { rawTotalSteps: totalSteps } : {}), lastStepSig, ...(contextWindowUsage ? { contextWindowUsage } : {}), ...(compactedAtStepIndices ? { compactedAtStepIndices } : {}) } };
+      const rxSame = peekFreshReduxQuota();
+      return { ok: true, data: { unchanged: true, status: rawStatus, numTotalSteps: ownStepCount, numTotalGeneratorMetadata: ownGmCount, ...(forkBase > 0 ? { rawTotalSteps: totalSteps } : {}), lastStepSig, ...(contextWindowUsage ? { contextWindowUsage } : {}), ...(compactedAtStepIndices ? { compactedAtStepIndices } : {}), ...(rxSame ? { _rxQuota: rxSame } : {}) } };
     }
     const steps = (forkBase > 0 ? rawSteps.slice(forkBase) : rawSteps).map(projectStepItem);
     const gms = [];
@@ -1283,6 +1296,7 @@ const execWithLs = async (activeLs, retry = false) => {
     const resolvedTotalGms = forkBase > 0
       ? gms.length
       : (rawTotalGms !== undefined && rawGms.length >= rawTotalGms ? gms.length : rawTotalGms);
+    const rxFull = peekFreshReduxQuota();
     const dataObj = {
       status: rawStatus,
       numTotalSteps: forkBase > 0 ? steps.length : numVal(t && t.numTotalSteps),
@@ -1291,6 +1305,7 @@ const execWithLs = async (activeLs, retry = false) => {
       lastStepSig,
       ...(contextWindowUsage ? { contextWindowUsage } : {}),
       ...(compactedAtStepIndices ? { compactedAtStepIndices } : {}),
+      ...(rxFull ? { _rxQuota: rxFull } : {}),
       trajectory: {
         cascadeId: traj.cascadeId || params.cascadeId, steps, generatorMetadata: gms,
         ...(trajectoryType !== undefined ? { trajectoryType } : {}),
