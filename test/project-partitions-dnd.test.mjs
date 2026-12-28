@@ -1394,3 +1394,87 @@ test('partition add-project button anchors off-screen native popover via pointer
     ctl.destroy();
   }
 });
+
+test('flushVirtualShift guards virtual-after-projects against scrolled-out or clipped main-section-header while still re-anchoring on real Status switch', () => {
+  const { win, doc, flushRaf } = createMiniDom();
+  const moInstances = [];
+  win.MutationObserver = class SpyMO {
+    constructor(cb) { this.cb = cb; this.targets = []; this.disconnected = false; moInstances.push(this); }
+    observe(t, o) { this.targets.push({ t, o }); }
+    disconnect() { this.disconnected = true; }
+  };
+
+  const listEl = doc.createElement('div');
+  listEl.setAttribute('data-testid', 'conversation-list-sidebar');
+  const canvas = doc.createElement('div');
+  canvas.className = 'w-full relative';
+  canvas.style = { setProperty(k, v) { this[k] = String(v); }, removeProperty(k) { delete this[k]; } };
+
+  const vPinned = doc.createElement('div');
+  const vPinnedHdr = doc.createElement('div');
+  vPinnedHdr.setAttribute('data-testid', 'pinned-section-header');
+  vPinned.appendChild(vPinnedHdr);
+  vPinned.offsetHeight = 23;
+
+  const projHdr = doc.createElement('div');
+  projHdr.setAttribute('data-sidebar-section-drop-id', 'main-section-header');
+  projHdr.setAttribute('style', 'position: absolute; top: 0px; transform: translateY(316px);');
+  projHdr.offsetHeight = 30;
+
+  const projRow = doc.createElement('div');
+  projRow.setAttribute('data-sidebar-section-drop-id', 'proj-ungrouped-1');
+  projRow.setAttribute('style', 'position: absolute; top: 0px; transform: translateY(346px);');
+  const projContainer = doc.createElement('button');
+  projContainer.setAttribute('data-testid', 'project-header');
+  projRow.appendChild(projContainer);
+
+  canvas.appendChild(vPinned);
+  canvas.appendChild(projHdr);
+  canvas.appendChild(projRow);
+  listEl.appendChild(canvas);
+  doc.body.appendChild(listEl);
+
+  const rootEl = doc.createElement('div');
+  rootEl.className = 'ag-prism-partitions-root';
+  rootEl.style = { setProperty(k, v) { this[k] = String(v); }, removeProperty(k) { delete this[k]; } };
+  rootEl.offsetHeight = 682;
+
+  const dnd = dndMod.attach(win, doc, () => 'en', () => ({ partitions: [{ id: 'p1', name: 'Work' }], expandedProjects: {} }), () => [], (x) => x, () => {}, () => {}, () => {}, () => {});
+  try {
+    dnd.m(listEl, rootEl);
+    assert.equal(rootEl.getAttribute('data-ag-part-anchor'), 'virtual-after-projects');
+    assert.equal(rootEl.style.top, '346px');
+
+    const canvasMo = moInstances.find((m) => !m.disconnected && m.targets.some((t) => t.t === canvas));
+    assert.ok(canvasMo);
+
+    // 1) Scrolling down unmounts main-section-header above viewport -> must stay virtual-after-projects (not kicked to below-pinned)
+    listEl.scrollTop = 480;
+    projHdr.remove();
+    canvasMo.cb([{ type: 'childList', target: canvas, addedNodes: [], removedNodes: [projHdr] }]);
+    flushRaf();
+    assert.equal(rootEl.getAttribute('data-ag-part-anchor'), 'virtual-after-projects', 'scrolled-out main-section-header must not eject partitions');
+    assert.equal(rootEl.parentNode, canvas);
+    assert.equal(rootEl.style.top, '346px');
+
+    // 2) At scrollTop=0 with project rows still mounted -> must stay virtual-after-projects
+    listEl.scrollTop = 0;
+    canvasMo.cb([{ type: 'childList', target: canvas, addedNodes: [projRow], removedNodes: [] }]);
+    flushRaf();
+    assert.equal(rootEl.getAttribute('data-ag-part-anchor'), 'virtual-after-projects', 'visible project rows must prevent false ejection');
+
+    // 3) Real switch to Status grouping (status-* header appears even while scrolled) -> must re-anchor immediately to below-pinned
+    listEl.scrollTop = 300;
+    const statusHdr = doc.createElement('div');
+    statusHdr.setAttribute('data-sidebar-section-drop-id', 'status-in-progress');
+    statusHdr.setAttribute('style', 'position: absolute; top: 0px; transform: translateY(316px);');
+    canvas.appendChild(statusHdr);
+    canvasMo.cb([{ type: 'childList', target: canvas, addedNodes: [statusHdr], removedNodes: [] }]);
+    flushRaf();
+    assert.equal(rootEl.getAttribute('data-ag-part-anchor'), 'below-pinned', 'explicit status-* header must immediately exit virtual-after-projects');
+    assert.equal(rootEl.parentNode, listEl);
+    assert.equal(canvas.getAttribute('data-ag-pp-virtual-host'), null);
+  } finally {
+    dnd.e();
+  }
+});

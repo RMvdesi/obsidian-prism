@@ -2570,3 +2570,35 @@ test('syncHiddenShowMore hides show-more rows only for partitioned projects and 
   hostMod.syncHiddenShowMore(null, null, docRef);
   assert.equal(rAssignedIdFallback.hasAttribute('data-ag-pp-hidden-more'), false);
 });
+
+test('measurePartitionMarginOffset clamps virtual-after-projects scrollMargin to clientHeight - anchorY so top pinned/Projects header never unmounts on tall expansion', () => {
+  const dom = createPartitionsMiniDom({ projects: [], summaries: {} });
+  const listEl = dom.sidebar;
+  const virtualCanvas = listEl.firstElementChild;
+  const rootEl = dom.doc.createElement('div');
+  rootEl.className = 'ag-prism-partitions-root';
+  rootEl.setAttribute('data-ag-part-anchor', 'virtual-after-projects');
+  rootEl.style.top = '346px';
+  Object.defineProperty(rootEl, 'offsetTop', { configurable: true, get: () => 346 });
+  let boxH = 947;
+  Object.defineProperty(rootEl, 'offsetHeight', { configurable: true, get: () => boxH });
+  virtualCanvas.appendChild(rootEl);
+
+  // Without viewport height (headless default clientHeight=0), falls back to raw boxH
+  assert.equal(partitionsHost.measurePartitionMarginOffset(listEl, rootEl), 947);
+
+  // With realistic sidebar viewport (clientHeight=732, anchorY=346 -> 9 pinned rows + Projects header):
+  // tall expansion (boxH=947) clamps to 732 - 346 = 386 so scrollTop=0 keeps index 11 main-section-header in range
+  let viewH = 732;
+  Object.defineProperty(listEl, 'clientHeight', { configurable: true, get: () => viewH });
+  assert.equal(partitionsHost.measurePartitionMarginOffset(listEl, rootEl), 386);
+
+  // Compact expansion (boxH=240 <= 386) preserves full boxH
+  boxH = 240;
+  assert.equal(partitionsHost.measurePartitionMarginOffset(listEl, rootEl), 240);
+
+  // Very tall pinned list (anchorY=800 >= clientHeight=732) clamps safely to 0
+  rootEl.style.top = '800px';
+  boxH = 500;
+  assert.equal(partitionsHost.measurePartitionMarginOffset(listEl, rootEl), 0);
+});

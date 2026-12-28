@@ -165,11 +165,15 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
     if (!listEl || !rootEl || rootEl.isConnected === false) return 0;
     const boxH = typeof rootEl.offsetHeight === 'number' ? rootEl.offsetHeight : (Number(rootEl.getBoundingClientRect?.().height) || 0);
     if (!(boxH > 0)) return 0;
-    if (ga(rootEl, 'data-ag-part-anchor') === 'virtual-after-projects' || (rootEl.parentNode && rootEl.parentNode !== listEl)) return Math.round(boxH);
+    const h = Math.round(boxH);
+    if (ga(rootEl, 'data-ag-part-anchor') === 'virtual-after-projects' || (rootEl.parentNode && rootEl.parentNode !== listEl)) {
+      const vh = +listEl.clientHeight;
+      return vh > 0 ? Math.min(h, Math.max(0, Math.floor(vh - (parseFloat(rootEl.style?.top) || +rootEl.offsetTop || 0)))) : h;
+    }
     let canvas = rootEl.nextElementSibling || null;
     while (canvas && isOwned(canvas)) canvas = canvas.nextElementSibling || null;
     if (!canvas) return 0;
-    return Math.round(typeof canvas.offsetTop === 'number' && typeof rootEl.offsetTop === 'number' && canvas.offsetTop > rootEl.offsetTop ? canvas.offsetTop - rootEl.offsetTop : boxH);
+    return typeof canvas.offsetTop === 'number' && typeof rootEl.offsetTop === 'number' && canvas.offsetTop > rootEl.offsetTop ? Math.round(canvas.offsetTop - rootEl.offsetTop) : h;
   }
 
   const HM = 'data-ag-pp-hidden-more';
