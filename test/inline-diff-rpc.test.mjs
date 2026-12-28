@@ -695,3 +695,41 @@ test('inline-diff-rpc 6: handleInlineDiffRpcBinding falls back to entry.workspac
     fs.rmSync(tmpWs, { recursive: true, force: true });
   }
 });
+
+test('inline-diff-rpc 7: agent rule/skill docs in .gemini/.codex/.claude are allowed while secrets inside them stay blocked', async () => {
+  const { isSensitiveInlineDiffPath } = await import('../src/daemon/inline-diff-filter.mjs');
+  for (const allowed of [
+    '/Users/alice/.gemini/GEMINI.md',
+    '/Users/alice/.gemini/plans/repo/slug/PLAN.md',
+    '/Users/alice/.gemini/antigravity/scratch/demo/app.js',
+    '/Users/alice/.codex/AGENTS.md',
+    '/Users/alice/.codex/skills/demo/SKILL.md',
+    '/Users/alice/.claude/CLAUDE.md',
+    '/Users/alice/.claude/skills/demo/SKILL.md',
+  ]) {
+    assert.equal(isSensitiveInlineDiffPath(allowed), false, `Expected agent doc allowed: ${allowed}`);
+  }
+  for (const blocked of [
+    '/Users/alice/.gemini/plans/.agy_models_cache.json',
+    '/Users/alice/.gemini/plans/repo/slug/PLAN.md.',
+    '/Users/alice/.gemini/plans/repo/config.json',
+    '/Users/alice/.gemini/antigravity/scratch/demo/.env',
+    '/Users/alice/.gemini/antigravity/scratch/demo./app.js',
+    '/Users/alice/.codex/auth.json',
+    '/Users/alice/.codex/config.toml',
+    '/Users/alice/.claude/settings.json',
+    '/Users/alice/.gemini/oauth_creds.json',
+    '/Users/alice/.codex/skills/demo/config.json',
+    '/Users/alice/.codex/skills/demo/settings.json',
+    '/Users/alice/.codex/skills/demo/settings.local.json',
+    '/Users/alice/.codex/skills/demo/config.toml',
+    '/Users/alice/.codex/skills/demo/.env',
+    '/Users/alice/.claude/skills/demo/id_rsa',
+    '/Users/alice/.gemini/GEMINI.md.',
+    '/Users/alice/.codex./skills/demo/SKILL.md',
+    '/Users/alice/.codex/skills./demo/SKILL.md',
+    '/Users/alice/.codex/skills/demo./SKILL.md',
+  ]) {
+    assert.equal(isSensitiveInlineDiffPath(blocked), true, `Expected sensitive path blocked: ${blocked}`);
+  }
+});

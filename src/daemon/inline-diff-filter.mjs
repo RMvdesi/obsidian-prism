@@ -117,6 +117,46 @@ function isAllowedGeminiSubpath(segs, geminiIdx) {
   return false;
 }
 
+const AGENT_SKILL_DENIED_BASENAMES = new Set(['settings.json', 'settings.local.json', 'config.toml']);
+
+function isAllowedAgentDocSubpath(segs, segPairs, idx, seg) {
+  if (
+    segPairs[idx].raw !== seg ||
+    (segPairs[idx + 1] && segPairs[idx + 1].raw !== segPairs[idx + 1].clean)
+  ) {
+    return false;
+  }
+  const s1 = segs[idx + 1];
+  if (!s1) return false;
+  if (seg === '.gemini') {
+    if (s1 === 'gemini.md' && segs.length === idx + 2) return true;
+    if (s1 === 'plans' && segs.length > idx + 2) {
+      for (let k = idx + 2; k < segs.length; k += 1) {
+        if (segPairs[k].raw !== segPairs[k].clean || segs[k].startsWith('.')) return false;
+      }
+      return true;
+    }
+    if (segPairs[idx + 2] && segPairs[idx + 2].raw !== segPairs[idx + 2].clean) return false;
+    if (s1 === 'antigravity' && segs[idx + 2] === 'scratch' && segs.length > idx + 3) {
+      for (let k = idx + 3; k < segs.length; k += 1) {
+        if (segPairs[k].raw !== segPairs[k].clean) return false;
+      }
+      return true;
+    }
+    return isAllowedGeminiSubpath(segs, idx);
+  }
+  if (seg === '.codex' || seg === '.claude') {
+    const rootDoc = seg === '.codex' ? 'agents.md' : 'claude.md';
+    if (s1 === rootDoc && segs.length === idx + 2) return true;
+    if (s1 !== 'skills' || segs.length <= idx + 2) return false;
+    for (let k = idx + 2; k < segs.length; k += 1) {
+      if (segPairs[k].raw !== segPairs[k].clean) return false;
+    }
+    return !AGENT_SKILL_DENIED_BASENAMES.has(segs[segs.length - 1]);
+  }
+  return false;
+}
+
 export function isSensitiveInlineDiffPath(filePath) {
   if (typeof filePath !== 'string' || !filePath) return true;
   let normalized = filePath.replace(/\\/g, '/');
@@ -164,15 +204,8 @@ export function isSensitiveInlineDiffPath(filePath) {
   }
   for (let i = 0; i < segs.length; i += 1) {
     const seg = segs[i];
-    if (seg === '.gemini') {
-      if (
-        segPairs[i].raw !== '.gemini' ||
-        (segPairs[i + 1] && segPairs[i + 1].raw !== segPairs[i + 1].clean) ||
-        (segPairs[i + 2] && segPairs[i + 2].raw !== segPairs[i + 2].clean) ||
-        !isAllowedGeminiSubpath(segs, i)
-      ) {
-        return true;
-      }
+    if (seg === '.gemini' || seg === '.codex' || seg === '.claude') {
+      if (!isAllowedAgentDocSubpath(segs, segPairs, i, seg)) return true;
       continue;
     }
     if (INLINE_DIFF_SENSITIVE_DIRS.has(seg)) return true;
