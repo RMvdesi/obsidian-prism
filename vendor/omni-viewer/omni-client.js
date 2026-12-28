@@ -742,7 +742,8 @@
     }
 
     function discoverWorkspaceRoot() {
-      if (cachedWorkspaceRoot || !D) return cachedWorkspaceRoot;
+      if (!D) return cachedWorkspaceRoot;
+      let found = '';
       try {
         const composer = D.querySelector('[data-testid="agent-input-box"]');
         if (composer) {
@@ -752,16 +753,21 @@
             if (typeof wsScripts === 'string' && wsScripts.startsWith('file://')) {
               const decoded = parseFileUriToPath(wsScripts).filePath;
               const trimmed = decoded.replace(/[\\/]\.(?:agents|gemini)(?:[\\/]agents)?$/i, '');
-              if (trimmed && trimmed !== decoded) return (cachedWorkspaceRoot = trimmed);
+              if (trimmed && trimmed !== decoded) { found = trimmed; break; }
             }
           }
         }
-        const st = discoverHostBridge().reduxStore?.getState?.();
-        const firstUri = st?.vcsWorkspaceState?.byWorkspaceUri && Object.keys(st.vcsWorkspaceState.byWorkspaceUri)[0];
-        if (firstUri && (cachedWorkspaceRoot = parseFileUriToPath(firstUri).filePath)) return cachedWorkspaceRoot;
-        const selUri = st?.settingsScreen?.selectedWorkspaceUri;
-        if (typeof selUri === 'string' && selUri && (cachedWorkspaceRoot = parseFileUriToPath(selUri).filePath)) return cachedWorkspaceRoot;
+        if (!found) {
+          const st = discoverHostBridge().reduxStore?.getState?.();
+          const firstUri = st?.vcsWorkspaceState?.byWorkspaceUri && Object.keys(st.vcsWorkspaceState.byWorkspaceUri)[0];
+          if (firstUri) found = parseFileUriToPath(firstUri).filePath || '';
+          if (!found) {
+            const selUri = st?.settingsScreen?.selectedWorkspaceUri;
+            if (typeof selUri === 'string' && selUri) found = parseFileUriToPath(selUri).filePath || '';
+          }
+        }
       } catch (_) {}
+      if (found) cachedWorkspaceRoot = found;
       return cachedWorkspaceRoot;
     }
 
@@ -2332,7 +2338,7 @@ broadcastThemeAndLocaleSync();
         linkTarget,
         hasServerMeta: Boolean(serverMeta?.baseUrl && serverMeta?.token),
         serverMeta: serverMeta ? { ...serverMeta } : null,
-        workspaceRoot: cachedWorkspaceRoot || discoverWorkspaceRoot() || '',
+        workspaceRoot: discoverWorkspaceRoot() || '',
         dockOpen: false,
         lastOpenedTab: lastOpenedTab ? { ...lastOpenedTab } : null,
         openedTabsCount: openedNativeTabs.length,

@@ -2990,3 +2990,55 @@ test('revealInFolder retires host revealInFilePicker bomb, distinguishes REMOTE_
     clientOff.destroy();
   }
 });
+
+test('discoverWorkspaceRoot refreshes workspaceRoot across in-place workspace switches and preserves last known root during transient unmounts', () => {
+  const { window, document } = createFakeDomEnvironment();
+  const composerA = document.createElement('div');
+  composerA.setAttribute('data-testid', 'agent-input-box');
+  composerA.__reactFiber$host = {
+    return: {
+      memoizedProps: {
+        agentScripts: {
+          workspaceScriptsDir: 'file:///C:/Users/alice/.gemini/antigravity/workspace/proj-a/.agents',
+        },
+      },
+    },
+  };
+  document.body.appendChild(composerA);
+
+  const client = omniMod.createOmniClient({ window, document });
+  try {
+    client.sync({ omniModule: 'on' });
+    assert.equal(
+      client.getState().workspaceRoot,
+      'C:/Users/alice/.gemini/antigravity/workspace/proj-a',
+      'initial workspaceRoot resolves from composer fiber'
+    );
+
+    // Switch conversation to another workspace without changing window.location
+    composerA.__reactFiber$host = {
+      return: {
+        memoizedProps: {
+          agentScripts: {
+            workspaceScriptsDir: 'file:///C:/Users/alice/.gemini/antigravity/workspace/proj-b/.agents',
+          },
+        },
+      },
+    };
+    assert.equal(
+      client.getState().workspaceRoot,
+      'C:/Users/alice/.gemini/antigravity/workspace/proj-b',
+      'workspaceRoot must update immediately when switching workspaces in the same window'
+    );
+
+    // Transient unmount during navigation preserves last valid workspaceRoot as fallback
+    composerA.remove();
+    assert.equal(
+      client.getState().workspaceRoot,
+      'C:/Users/alice/.gemini/antigravity/workspace/proj-b',
+      'transient composer unmount falls back to last discovered workspaceRoot'
+    );
+  } finally {
+    client.destroy();
+  }
+});

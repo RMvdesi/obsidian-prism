@@ -84,8 +84,8 @@ function isAuthorizedGeminiPathAllowed(realPath, matchedRoot) {
     if (segs[i] === '.gemini') {
       const s1 = segs[i + 1], s2 = segs[i + 2];
       const okBrain = matchedRoot.kind === 'brain' && s1 === 'antigravity' && s2 === 'brain';
-      const okWorktree = matchedRoot.kind === 'workspace' && s1 === 'antigravity' && s2 === 'worktrees';
-      if (!okBrain && !okWorktree) return false;
+      const okWorkspace = matchedRoot.kind === 'workspace' && s1 === 'antigravity' && (s2 === 'worktrees' || s2 === 'workspace');
+      if (!okBrain && !okWorkspace) return false;
     }
   }
   return true;

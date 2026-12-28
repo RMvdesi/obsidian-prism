@@ -1038,3 +1038,43 @@ test('Gallery preserves a host-owned direct blob URL during conversation reset',
   assert.equal(item.fullUrl, hostBlob);
   assert.equal(item.thumbUrl, hostBlob);
 });
+
+test('CodexMediaService permits images inside .gemini/antigravity/workspace/<project> while still blocking credentials/logs/outside siblings', async (t) => {
+  const root = makeTmpDir('prism-codex-gemini-ws-');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const homeDir = path.join(root, 'home');
+  const wsDir = path.join(homeDir, '.gemini', 'antigravity', 'workspace', 'demo-proj');
+  const siblingWs = path.join(homeDir, '.gemini', 'antigravity', 'workspace', 'other-proj');
+  const configDir = path.join(homeDir, '.gemini', 'config');
+
+  fs.mkdirSync(path.join(wsDir, 'renders'), { recursive: true });
+  fs.mkdirSync(siblingWs, { recursive: true });
+  fs.mkdirSync(configDir, { recursive: true });
+
+  const okPng = path.join(wsDir, 'renders', 'shot_01.png');
+  const siblingPng = path.join(siblingWs, 'other.png');
+  const cfgPng = path.join(configDir, 'leak.png');
+  const envPng = path.join(wsDir, '.env.png');
+
+  fs.writeFileSync(okPng, VALID_PNG);
+  fs.writeFileSync(siblingPng, VALID_PNG);
+  fs.writeFileSync(cfgPng, VALID_PNG);
+  fs.writeFileSync(envPng, VALID_PNG);
+
+  const svc = new CodexMediaService({ homeDir });
+  t.after(() => svc.close());
+
+  const res = await svc.registerPaths({
+    workspaceRoot: wsDir,
+    paths: [okPng, siblingPng, cfgPng, envPng],
+  });
+
+  assert.equal(res.ok, true);
+  assert.equal(res.items[0].ok, true, 'image under authorized .gemini/antigravity/workspace/<project> must be allowed');
+  assert.match(res.items[0].mediaId, /^[0-9a-f]{32}$/);
+  assert.equal(res.items[1].ok, false, 'sibling workspace outside authorized workspaceRoot must be blocked');
+  assert.equal(res.items[1].code, 'path-outside-root');
+  assert.equal(res.items[2].ok, false, '.gemini/config image must remain blocked');
+  assert.equal(res.items[3].ok, false, '.env* file inside workspace must remain blocked');
+});

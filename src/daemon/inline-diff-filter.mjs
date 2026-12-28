@@ -108,7 +108,7 @@ function isAllowedGeminiSubpath(segs, geminiIdx) {
     return !isBlockedGeminiPluginSubpath(segs, geminiIdx);
   }
   if (s1 === 'config' && (s2 === 'skills' || s2 === 'rules')) return true;
-  if (s1 === 'antigravity' && (s2 === 'worktrees' || s2 === 'brain')) return true;
+  if (s1 === 'antigravity' && (s2 === 'worktrees' || s2 === 'workspace' || s2 === 'brain')) return true;
   if (s1 === 'antigravity' && s2 === 'conversations_archive' && segs.length === geminiIdx + 4) {
     const leaf = String(segs[geminiIdx + 3] || '').replace(/[. ]+$/, '');
     const ext = path.posix.extname(leaf);

@@ -117,6 +117,7 @@ test('P0 Bug B (Filter & RPC): .gemini code/doc subtrees are allowed while all c
     'C:\\Users\\Administrator\\.gemini\\config\\rules\\AGENTS.md',
     'C:\\Users\\Administrator\\.gemini\\config\\plugins\\obsidian-prism\\ui-runtime.js',
     'C:\\Users\\Administrator\\.gemini\\antigravity\\worktrees\\obsidian-prism\\feat\\src\\app.js',
+    'C:\\Users\\Administrator\\.gemini\\antigravity\\workspace\\demo-project\\renders\\render_01.png',
     'C:\\Users\\Administrator\\.gemini\\antigravity\\brain\\46c42ea7\\plan.md',
     'C:\\Users\\Administrator\\.gemini\\antigravity\\conversations_archive\\_manual-archive-runner.mjs',
     'C:\\Users\\Administrator\\.gemini\\antigravity\\conversations_archive\\helper.js',

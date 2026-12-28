@@ -903,6 +903,7 @@ test('Omni path security guards malformed file:// URIs, sensitive-path-rules.jso
   const allowedGeminiPaths = [
     path.join(home, '.gemini', 'antigravity', 'brain', 'conv-1', 'task.md'),
     path.join(home, '.gemini', 'antigravity', 'worktrees', 'feat-a', 'index.js'),
+    path.join(home, '.gemini', 'antigravity', 'workspace', 'demo-proj', 'render.png'),
     path.join(home, '.gemini', 'config', 'skills', 'demo-skill', 'SKILL.md'),
     path.join(home, '.gemini', 'config', 'rules', 'custom-rule.md'),
     path.join(home, '.gemini', 'config', 'plugins', 'obsidian-prism', 'style.css'),
