@@ -4,6 +4,23 @@
 
 export const RENDERER_CLOUD_SLICE_HELPERS_SRC = `
 const isCloudUnimpErr = (err) => /cloudproxy.*unimplemented|getconversation.*unimplemented|\\bunimplemented\\b/i.test(String((err && err.message) || err || ''));
+const isSliceFallbackActive = (entry, activeLs) => entry === activeLs || Boolean(entry && typeof entry === 'object' && entry.ls === activeLs && Date.now() < entry.until);
+const isRemoteSliceState = (st) => Boolean(st && typeof st === 'object' && (st.cloud === true || st.isRemote === true || st.remote === true || st.peerId || st.remoteHost || st.remoteHostName || st.remoteMachineId));
+const findSliceAgentState = (mgr, cid, lowerCid) => {
+  const direct = (typeof mgr.peek === 'function' && (mgr.peek(cid) || mgr.peek(lowerCid))) || null;
+  const directSt = direct && typeof direct.getState === 'function' ? direct.getState() : direct;
+  if (directSt && typeof directSt === 'object') return directSt;
+  if (typeof mgr.getAgentStates !== 'function') return null;
+  const states = mgr.getAgentStates();
+  const vals = states instanceof Map ? [...states.values()] : states && typeof states === 'object' ? Object.values(states) : [];
+  for (let i = 0; i < vals.length && i < 128; i += 1) {
+    const st = vals[i] && typeof vals[i].getState === 'function' ? vals[i].getState() : vals[i];
+    if (!st || typeof st !== 'object') continue;
+    const scid = String(st.cascadeId || st.conversationId || '').trim().toLowerCase();
+    if (scid && scid === lowerCid) return st;
+  }
+  return null;
+};
 const getCloudFallbackMap = (g) => {
   if (!g) return null;
   if (g.__agPrismCloudFallbackCids instanceof Map) return g.__agPrismCloudFallbackCids;
@@ -47,16 +64,15 @@ const buildCloudSliceTrajectory = (cid, lowerCid, params, h) => {
   try {
     const mgr = findAgentMgr();
     if (!mgr) return null;
-    const prov = mgr.peek(cid) || mgr.peek(lowerCid);
-    const st = prov && typeof prov.getState === 'function' ? prov.getState() : null;
-    const slice = st && st.trajectorySlice;
-    if (!st || !slice || typeof slice !== 'object') return null;
-    const rawSteps = Array.isArray(slice.stepsInSlice) ? slice.stepsInSlice : Array.isArray(slice.steps) ? slice.steps : [];
-    const rawGms = Array.isArray(slice.generatorMetadatasInSlice) ? slice.generatorMetadatasInSlice : Array.isArray(slice.generatorMetadata) ? slice.generatorMetadata : [];
-    const cwu = projectContextWindowUsage(st.contextWindowUsage);
+    const st = findSliceAgentState(mgr, cid, lowerCid);
+    if (!st || typeof st !== 'object') return null;
+    const slice = st.trajectorySlice && typeof st.trajectorySlice === 'object' ? st.trajectorySlice : null;
+    const rawSteps = Array.isArray(slice && slice.stepsInSlice) ? slice.stepsInSlice : Array.isArray(slice && slice.steps) ? slice.steps : Array.isArray(st.steps) ? st.steps : [];
+    const rawGms = Array.isArray(slice && slice.generatorMetadatasInSlice) ? slice.generatorMetadatasInSlice : Array.isArray(slice && slice.generatorMetadata) ? slice.generatorMetadata : Array.isArray(st.generatorMetadata) ? st.generatorMetadata : [];
+    const cwu = projectContextWindowUsage(st.contextWindowUsage || (slice && slice.contextWindowUsage));
     if (!rawSteps.length && !rawGms.length && !cwu) return null;
-    const totalSteps = numVal(slice.totalStepsLength) ?? rawSteps.length;
-    const explicitStart = numVal(slice.startIndex);
+    const totalSteps = numVal(slice && slice.totalStepsLength) ?? rawSteps.length;
+    const explicitStart = numVal(slice && slice.startIndex);
     const sliceStart = explicitStart !== undefined && explicitStart >= 0 ? explicitStart : (totalSteps > rawSteps.length ? totalSteps - rawSteps.length : 0);
     const rawStatus = typeof st.status === 'bigint' ? Number(st.status) : st.status;
     const rawCmp = projectCompactedIndices(st.compactedAtStepIndices || st.compactionInfo);
@@ -144,7 +160,11 @@ const buildCloudSliceTrajectory = (cid, lowerCid, params, h) => {
       ...(compactedAtStepIndices ? { compactedAtStepIndices } : {}),
       trajectory: { cascadeId: st.cascadeId || cid, steps, generatorMetadata: gms },
     };
-    return steps.length >= 256 || gms.length >= 128 ? { ok: true, packed: JSON.stringify(dataObj) } : { ok: true, data: dataObj };
+    const outRes = steps.length >= 256 || gms.length >= 128 ? { ok: true, packed: JSON.stringify(dataObj) } : { ok: true, data: dataObj };
+    if (isRemoteSliceState(st)) {
+      try { Object.defineProperty(outRes, '_remoteHint', { value: true, enumerable: false, configurable: true }); } catch {}
+    }
+    return outRes;
   } catch {
     return null;
   }

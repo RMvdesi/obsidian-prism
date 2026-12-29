@@ -488,3 +488,426 @@ test('native host i18n: bare ZH/EN model labels, chrome prefixes, orchestrator b
   assert.match(tcSrc, /h\|hr\|小时\|小時/);
   assert.match(tcSrc, /breadcrumb\|面包屑\|麵包屑/);
 });
+
+test('Issue #587: Remote Control trajectorySlice fallback handles non-unimplemented LS errors, peer-keyed getAgentStates, empty LS shells, and transient local recovery', async () => {
+  const remoteCid = '22222222-3333-4444-5555-666666666666';
+  const localNewCid = '33333333-4444-5555-6666-777777777777';
+  const emptyShellCid = '44444444-5555-6666-7777-888888888888';
+  const createdAt = { seconds: 1766630000n, nanos: 0 };
+  const viewableAt = { seconds: 1766630001n, nanos: 200_000_000 }; // TTFT = 1.2s
+  const finishedAt = { seconds: 1766630003n, nanos: 200_000_000 }; // streaming = 2.0s
+
+  let fakeNow = Date.parse('2026-12-29T10:00:00.000Z');
+  class FakeDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [fakeNow])); }
+    static now() { return fakeNow; }
+  }
+
+  let remoteTrajCalls = 0;
+  let localNewTrajCalls = 0;
+  let localReady = false;
+
+  const remoteState = {
+    cascadeId: remoteCid,
+    isRemote: true,
+    remoteHostName: 'Mac mini',
+    status: 3,
+    trajectorySlice: {
+      startIndex: 0,
+      totalStepsLength: 2,
+      stepsInSlice: [
+        {
+          type: 'CORTEX_STEP_TYPE_USER_INPUT',
+          status: 3,
+          step: { case: 'userInput', value: { text: 'REMOTE SECRET PROMPT' } },
+          metadata: { createdAt },
+        },
+        {
+          type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+          status: 3,
+          step: { case: 'plannerResponse', value: { response: 'REMOTE SECRET REPLY', toolCalls: [] } },
+          metadata: {
+            createdAt,
+            viewableAt,
+            finishedGeneratingAt: finishedAt,
+            completedAt: finishedAt,
+            modelInfo: { apiProvider: 24, modelName: 'gemini-4-neon-high', displayName: 'Gemini Neon (High)', maxTokens: 1048576 },
+            modelUsage: {
+              apiProvider: 24,
+              inputTokens: '10000',
+              cacheReadTokens: '90000',
+              cacheWriteTokens: '0',
+              outputTokens: '500',
+              thinkingOutputTokens: '100',
+            },
+          },
+        },
+      ],
+      generatorMetadatasInSlice: [],
+    },
+  };
+  const localNewState = {
+    cascadeId: localNewCid,
+    status: 2,
+    trajectorySlice: {
+      totalStepsLength: 1,
+      stepsInSlice: [
+        {
+          type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+          status: 2,
+          metadata: {
+            createdAt,
+            viewableAt,
+            finishedGeneratingAt: finishedAt,
+            modelInfo: { apiProvider: 24, modelName: 'gemini-4-neon-high', maxTokens: 1048576 },
+            modelUsage: { inputTokens: '5000', cacheReadTokens: '0', outputTokens: '100' },
+          },
+        },
+      ],
+    },
+  };
+  const emptyShellState = {
+    cascadeId: emptyShellCid,
+    isRemote: true,
+    status: 1,
+    contextWindowUsage: { estimatedTokensUsed: 256000, maxContextTokens: 1048576, estimatedAfterCompaction: false },
+  };
+
+  // Remote peer conversation is keyed under a peer prefix in getAgentStates() rather than raw cid in peek()
+  const agentMgr = {
+    peek(id) {
+      const low = String(id || '').toLowerCase();
+      if (low === localNewCid) return { getState: () => localNewState };
+      if (low === emptyShellCid) return { getState: () => emptyShellState };
+      return null;
+    },
+    getAgentStates() {
+      return new Map([['peer:mac-mini:' + remoteCid, { getState: () => remoteState }]]);
+    },
+  };
+  const ls = {
+    async getUserStatus() { return { userStatus: {} }; },
+    async getCascadeTrajectory({ cascadeId }) {
+      const low = String(cascadeId || '').toLowerCase();
+      if (low === remoteCid) {
+        remoteTrajCalls += 1;
+        throw new Error('conversation not found in local language server');
+      }
+      if (low === localNewCid) {
+        localNewTrajCalls += 1;
+        if (!localReady) throw new Error('trajectory not yet persisted');
+        return {
+          status: 3,
+          numTotalSteps: 2,
+          numTotalGeneratorMetadata: 1,
+          trajectory: {
+            cascadeId: localNewCid,
+            steps: [{ metadata: { createdAt } }, { metadata: { completedAt: finishedAt } }],
+            generatorMetadata: [{ stepIndices: [1], chatModel: { usage: { inputTokens: '5000', outputTokens: '200' } } }],
+          },
+        };
+      }
+      if (low === emptyShellCid) {
+        return { status: 1, numTotalSteps: 0, trajectory: { cascadeId: emptyShellCid, steps: [], generatorMetadata: [] } };
+      }
+      throw new Error('unknown');
+    },
+  };
+  const root = { '__reactContainer$rc': { child: { memoizedProps: { value: ls }, sibling: { memoizedProps: { value: agentMgr } } } } };
+  const ctx = vm.createContext({
+    document: { getElementById: () => root, querySelectorAll: () => [] },
+    WeakRef: globalThis.WeakRef,
+    Date: FakeDate,
+    WeakMap, Map, Set, Object, Array, Number, String, Boolean, JSON, Promise, Math,
+  });
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+
+  // 1) Remote Control non-unimplemented error falls back via peer-keyed getAgentStates() and strips secret text
+  const r1 = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: remoteCid }), ctx);
+  assert.equal(r1.ok, true, r1.error);
+  assert.equal(r1.data.cloudSliceFallback, true);
+  assert.equal(remoteTrajCalls, 1);
+  assert.equal(JSON.stringify(r1.data).includes('SECRET'), false);
+  const m1 = trajectoryMetrics(normalizeRendererTrajectory(r1.data, remoteCid));
+  assert.ok(Math.abs(m1.cache.hitRate - 0.9) < 1e-6);
+  assert.ok(Math.abs(m1.ttftSeconds - 1.2) < 1e-3);
+  assert.ok(Math.abs(m1.tps - 250) < 1e-2);
+  assert.equal(m1.context?.maxTokens, 1048576);
+
+  // Subsequent poll on remote peer conversation uses cached fallback with 0 extra failing LS RPCs
+  const r2 = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', {
+    cascadeId: remoteCid,
+    lastStepCount: r1.data.numTotalSteps,
+    lastStepSig: r1.data.lastStepSig,
+  }), ctx);
+  assert.equal(r2.ok, true);
+  assert.equal(r2.data.unchanged, true);
+  assert.equal(remoteTrajCalls, 1);
+
+  // 2) Transient local conversation error uses short 15s cooldown and upgrades to full LS once DB lands
+  const l1 = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: localNewCid }), ctx);
+  assert.equal(l1.ok, true);
+  assert.equal(l1.data.cloudSliceFallback, true);
+  assert.equal(localNewTrajCalls, 1);
+  localReady = true;
+  fakeNow += 5000; // still inside 15s cooldown
+  const l2 = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: localNewCid }), ctx);
+  assert.equal(l2.ok, true);
+  assert.equal(localNewTrajCalls, 1);
+  fakeNow += 15000; // past cooldown -> retries LS and upgrades to full trajectory
+  const l3 = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: localNewCid }), ctx);
+  assert.equal(l3.ok, true);
+  assert.equal(l3.data.cloudSliceFallback, undefined);
+  assert.equal(localNewTrajCalls, 2);
+
+  // 3) Empty LS shell falls back to top-level AgentManager contextWindowUsage (even without trajectorySlice)
+  const e1 = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: emptyShellCid }), ctx);
+  assert.equal(e1.ok, true);
+  assert.equal(e1.data.cloudSliceFallback, true);
+  assert.equal(e1.data.contextWindowUsage?.estimatedTokensUsed, 256000);
+  assert.equal(e1.data.contextWindowUsage?.maxContextTokens, 1048576);
+});
+
+test('Issue #587: Remote Control composer remount, cid=null / sessionError / local-estimate preserve 5h & weekly quota chips without cross-conversation speed poisoning', async () => {
+  const speedCardMod = require('../vendor/pulse-dashboard/telemetry-speed-card.js');
+  const inlineMod = require('../vendor/pulse-dashboard/inline-fallback.js');
+
+  const LOCAL_CID = 'aaaaaaaa-1111-2222-3333-444444444444';
+  const REMOTE_CID = 'bbbbbbbb-1111-2222-3333-444444444444';
+  const future5h = new Date(Date.now() + 3 * 3600_000).toISOString();
+  const futureWeek = new Date(Date.now() + 5 * 86400_000).toISOString();
+  const quotaGroups = [
+    {
+      id: 'gemini',
+      name: 'Gemini',
+      windows: {
+        '5h': { available: true, remaining: 0.93, resetAt: future5h },
+        weekly: { available: true, remaining: 0.95, resetAt: futureWeek },
+      },
+    },
+  ];
+  const localSnap = {
+    connection: 'live',
+    quotaContext: 'local:acct1',
+    quotaUpdatedAt: new Date().toISOString(),
+    groups: quotaGroups,
+    speed: {
+      conversationId: LOCAL_CID,
+      model: 'Gemini Neon (High)',
+      tps: 274.8,
+      latestTps: 274.8,
+      cacheHitRate: 0.994,
+      context: { model: 'Gemini Neon (High)', usedTokens: 960000, maxTokens: 1000000, usedFraction: 0.96, sampledAt: new Date().toISOString() },
+    },
+  };
+
+  // 1) Unit contract: mergeCarrySnap never leaks LOCAL_CID speed onto cid=null or REMOTE_CID snapshots
+  const qBoxUnit = { q: null };
+  const mergedNull = speedCardMod.mergeCarrySnap(
+    { connection: 'live', quotaContext: 'local:acct1', groups: quotaGroups, speed: null },
+    localSnap,
+    'local:acct1',
+    qBoxUnit,
+    null
+  );
+  assert.equal(mergedNull.speed, null, 'cid=null snapshot must NOT inherit LOCAL_CID speed');
+  assert.equal(speedCardMod.isValidSnap(null, mergedNull, null), true, 'cid=null quota-only snapshot must pass isValidSnap');
+  assert.equal(mergedNull.groups.length, 1);
+
+  const mergedSame = speedCardMod.mergeCarrySnap(
+    { connection: 'live', quotaContext: 'local:acct1', groups: quotaGroups, speed: null },
+    localSnap,
+    'local:acct1',
+    qBoxUnit,
+    LOCAL_CID
+  );
+  assert.equal(mergedSame.speed?.conversationId, LOCAL_CID, 'Same conversationId still carries previous speed');
+
+  // 2) End-to-end controller: local conv -> remounted Remote Control composer (cid=null & cid=REMOTE_CID) -> local-estimate -> account switch
+  const makeMiniDom = (initialCid) => {
+    const mkEl = (tag) => {
+      const attrs = new Map();
+      const listeners = new Map();
+      const styleMap = new Map();
+      const el = {
+        tagName: String(tag || 'DIV').toUpperCase(),
+        nodeType: 1,
+        children: [],
+        childNodes: [],
+        parentElement: null,
+        parentNode: null,
+        isConnected: true,
+        hidden: false,
+        textContent: '',
+        className: '',
+        style: {
+          setProperty(k, v) { styleMap.set(k, String(v)); },
+          getPropertyValue(k) { return styleMap.get(k) || ''; },
+          removeProperty(k) { styleMap.delete(k); },
+        },
+        get id() { return attrs.get('id') || ''; },
+        set id(v) { v ? attrs.set('id', String(v)) : attrs.delete('id'); },
+        getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+        setAttribute(k, v) { attrs.set(k, String(v)); },
+        hasAttribute(k) { return attrs.has(k); },
+        removeAttribute(k) { attrs.delete(k); },
+        appendChild(c) { c.parentElement = this; c.parentNode = this; this.children.push(c); this.childNodes.push(c); return c; },
+        insertBefore(c, ref) {
+          c.parentElement = this; c.parentNode = this;
+          const idx = this.children.indexOf(ref);
+          if (idx >= 0) { this.children.splice(idx, 0, c); this.childNodes.splice(idx, 0, c); }
+          else { this.children.push(c); this.childNodes.push(c); }
+          return c;
+        },
+        remove() {
+          if (this.parentElement) {
+            this.parentElement.children = this.parentElement.children.filter((x) => x !== this);
+            this.parentElement.childNodes = this.parentElement.childNodes.filter((x) => x !== this);
+            this.parentElement = null; this.parentNode = null;
+          }
+          this.isConnected = false;
+        },
+        addEventListener(t, f) { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(f); },
+        removeEventListener(t, f) { if (listeners.has(t)) listeners.set(t, listeners.get(t).filter((x) => x !== f)); },
+        attachShadow() {
+          const sr = mkEl('shadow-root');
+          sr.host = this;
+          this.shadowRoot = sr;
+          return sr;
+        },
+        getBoundingClientRect() { return { left: 0, top: 0, right: 900, bottom: 32, width: 900, height: 32 }; },
+        matches(sel) {
+          return sel.split(',').some((raw) => {
+            const s = raw.trim();
+            if (!s) return false;
+            if (s.startsWith('#')) return this.id === s.slice(1);
+            if (s.startsWith('.')) return (' ' + this.className + ' ').includes(' ' + s.slice(1) + ' ');
+            const m = s.match(/^([a-z0-9_-]*)\[([^\]=]+)(?:="([^"]*)")?\]$/i);
+            if (m) {
+              if (m[1] && this.tagName !== m[1].toUpperCase()) return false;
+              return m[3] !== undefined ? this.getAttribute(m[2]) === m[3] : this.hasAttribute(m[2]);
+            }
+            return this.tagName === s.toUpperCase();
+          });
+        },
+        closest(sel) { let c = this; while (c && c.nodeType === 1) { if (c.matches(sel)) return c; c = c.parentElement; } return null; },
+        getElementById(id) { return this.querySelectorAll('*').find((x) => x.id === id) || null; },
+        querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+        querySelectorAll(sel) {
+          const out = [];
+          const walk = (n) => {
+            for (const ch of n.children || []) {
+              if (sel === '*' || ch.matches?.(sel)) out.push(ch);
+              walk(ch);
+            }
+          };
+          walk(this);
+          return out;
+        },
+        contains(n) { return n === this || this.children.some((c) => c === n || c.contains?.(n)); },
+      };
+      return el;
+    };
+    const documentElement = mkEl('html');
+    const body = mkEl('body');
+    documentElement.appendChild(body);
+    const mountComposer = (cid) => {
+      body.children = []; body.childNodes = [];
+      const conv = mkEl('div');
+      conv.setAttribute('data-testid', 'conversation-view');
+      if (cid) conv.setAttribute('data-cascade-id', cid);
+      const box = mkEl('div'); box.setAttribute('data-testid', 'agent-input-box');
+      const footer = mkEl('div'); footer.className = 'agy-composer-footer';
+      const sendBtn = mkEl('button'); sendBtn.setAttribute('data-testid', 'input-send-button');
+      footer.appendChild(sendBtn); box.appendChild(footer); conv.appendChild(box); body.appendChild(conv);
+      return { conv, footer };
+    };
+    mountComposer(initialCid);
+    const doc = {
+      hidden: false, documentElement, body, createElement: mkEl,
+      querySelector: (s) => documentElement.querySelector(s),
+      querySelectorAll: (s) => documentElement.querySelectorAll(s),
+      getElementById: (id) => documentElement.getElementById(id),
+      addEventListener() {}, removeEventListener() {},
+    };
+    const win = {
+      document: doc,
+      location: { href: `https://local/c/${initialCid}`, pathname: `/c/${initialCid}`, hash: '' },
+      history: { pushState() {}, replaceState() {} },
+      navigator: { language: 'zh-CN', languages: ['zh-CN'] },
+      requestAnimationFrame: (cb) => { cb(); return 1; },
+      cancelAnimationFrame() {},
+      addEventListener() {}, removeEventListener() {},
+    };
+    return { win, doc, mountComposer };
+  };
+
+  const env = makeMiniDom(LOCAL_CID);
+  let nextReply = localSnap;
+  env.win.__agPrismMetricsCall = (raw) => {
+    const { id } = JSON.parse(raw);
+    const reply = typeof nextReply === 'function' ? nextReply(JSON.parse(raw).input) : nextReply;
+    if (reply) queueMicrotask(() => env.win.__agPrismMetricsResolve(id, reply));
+  };
+
+  const ctl = inlineMod.createTelemetryController({ window: env.win, document: env.doc });
+  try {
+    ctl.sync({ telemetryModule: 'on', telemetryQuotaMode: 'both', language: 'zh-CN' });
+    await new Promise((r) => setTimeout(r, 30));
+    const localBar = ctl.getPrimaryBar();
+    assert.equal(localBar.shadowRoot.getElementById('five-balance').textContent, '93%');
+    assert.equal(localBar.shadowRoot.getElementById('week-balance').textContent, '95%');
+    assert.equal(localBar.shadowRoot.getElementById('tps').textContent, '274.8');
+
+    // Switch to a remounted Remote Control conversation where URL/DOM has NO GUID (cid=null) and RPC returns speed:null
+    env.win.location.pathname = '/remote/mac-mini';
+    env.win.location.href = 'https://local/remote/mac-mini';
+    env.mountComposer(null);
+    nextReply = {
+      connection: 'live',
+      quotaContext: 'local:acct1',
+      quotaUpdatedAt: new Date().toISOString(),
+      groups: quotaGroups,
+      speed: null,
+      sessionError: 'conversation not found on local host',
+    };
+    ctl.sync({ telemetryModule: 'on', telemetryQuotaMode: 'both', language: 'zh-CN' });
+    // Even BEFORE async RPC settles, newly mounted bar immediately inherits 5h/weekly quota chips from qBox
+    const remoteBarNullCid = ctl.getPrimaryBar();
+    assert.equal(remoteBarNullCid.shadowRoot.getElementById('five-balance').textContent, '93%');
+    assert.equal(remoteBarNullCid.shadowRoot.getElementById('week-balance').textContent, '95%');
+    assert.equal(remoteBarNullCid.shadowRoot.querySelector('[data-card="five"]').hidden, false);
+    assert.equal(remoteBarNullCid.shadowRoot.querySelector('[data-card="week"]').hidden, false);
+
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(remoteBarNullCid.shadowRoot.getElementById('five-balance').textContent, '93%');
+    assert.equal(remoteBarNullCid.shadowRoot.getElementById('week-balance').textContent, '95%');
+    assert.equal(remoteBarNullCid.shadowRoot.getElementById('tps').textContent, '—', 'Must not display stale LOCAL_CID speed');
+
+    // Switch to a remounted Remote Control conversation with REMOTE_CID and local-estimate fallback
+    env.win.location.pathname = `/c/${REMOTE_CID}`;
+    env.win.location.href = `https://local/c/${REMOTE_CID}`;
+    env.mountComposer(REMOTE_CID);
+    nextReply = {
+      connection: 'local-estimate',
+      speed: { model: 'Gemini 4', tps: null, context: { usedTokens: 8400, maxTokens: null, usedFraction: null } },
+      groups: [],
+    };
+    ctl.sync({ telemetryModule: 'on', telemetryQuotaMode: 'both', language: 'zh-CN' });
+    await new Promise((r) => setTimeout(r, 30));
+    const remoteBarEst = ctl.getPrimaryBar();
+    assert.equal(remoteBarEst.shadowRoot.getElementById('five-balance').textContent, '93%', 'local-estimate must retain 5h quota chip');
+    assert.equal(remoteBarEst.shadowRoot.getElementById('week-balance').textContent, '95%', 'local-estimate must retain weekly quota chip');
+    assert.equal(remoteBarEst.shadowRoot.querySelector('[data-card="five"]').hidden, false);
+    assert.equal(remoteBarEst.shadowRoot.querySelector('[data-card="week"]').hidden, false);
+
+    // Account switch clears stale quota chips cleanly
+    nextReply = { connection: 'live', quotaContext: 'local:acct2', groups: [], speed: null };
+    await ctl.refresh({ immediate: true, force: true });
+    assert.equal(remoteBarEst.shadowRoot.querySelector('[data-card="five"]').hidden, true, 'Account switch must clear old account 5h chip');
+    assert.equal(remoteBarEst.shadowRoot.querySelector('[data-card="week"]').hidden, true, 'Account switch must clear old account weekly chip');
+  } finally {
+    ctl.destroy();
+  }
+});

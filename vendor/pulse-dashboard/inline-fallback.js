@@ -221,8 +221,8 @@
         const rc = ca.get(it.cid || ''), pv = rc?.snap || gPv();
         pv && pv[QC] === cx && (!rc || rc.sig === pl.sig) ? ((uc = !0), (sy = syQG(pv, !1)), rc ? ((rc.snap = sy), (rc.at = now()), isStr(pl.sig) && pl.sig && (rc.sig = pl.sig)) : pLm(it.cid, sy, it.inc, pl.sig, pl.transport), stG(sy)) : (sy = estSn());
       }
-      !uc && sy && !isLocE(sy) && ((sy[QC] || sy.groups?.length) && ((sy = gSC()?.mergeCarrySnap?.(sy, gPv(), cx, qBox) || syQG(sy, !0)), stG(sy)), pLm(it.cid, sy, it.inc, pl?.sig, pl?.transport));
-      if ((it.syncUi || uc) && sy && !isLocE(sy) && sy.speed?.context && IS.size) {
+      !uc && sy && !isLocE(sy) && ((sy[QC] || sy.groups?.length) && ((sy = gSC()?.mergeCarrySnap?.(sy, gPv(), cx, qBox, it.cid) || syQG(sy, !0)), stG(sy)), pLm(it.cid, sy, it.inc, pl?.sig, pl?.transport));
+      if ((it.syncUi || uc) && sy && !isLocE(sy) && (sy.speed?.context || sy.groups?.length) && IS.size) {
         const mm = isMultiMain(); syPN(mm);
         for (const n of iV()) if (iC(n.host) && n.snap !== sy) {
           const sd = iSP(n.host), ml = sd || mm, lc = dCd(n.host, ml, n);
@@ -301,14 +301,15 @@
     const rePaintAll = (em, lb) => { for (const it of iV()) { lb && sLb(it.sr); const sn = fSn(it); sn ? apSn(it, sn) : apM(it); em && emit({ event: 'render', data: sn || lS, host: it.host }); } };
     const apSn = (it, sn, clr = 0) => {
       if (!it?.sr || !it.host || (!clr && (!sn || !vSnap(it.cid, sn, ownSnap(it))))) return;
-      const str = gStr();
-      if (clr) sn = { groups: [] };
+      const str = gStr(), isLe = !clr && isLocE(sn), qg = qBox.q?.gs;
+      if (clr) sn = { groups: qg || [] };
       else {
         sn = syQG(sn, !1); it.pAt = now(); it.snap = sn; it.snapCid = it.cid; it.cid && pCS(it.cid, sn);
         const side = iSP(it.host), act = actIn();
         if (!side) { it.cid && (bag.mainCidByHost.set(it.host, it.cid), (bag.lastMainCid = it.cid)); (!lS || !act || act === it || (iSP(act.host) && !isMultiMain())) && (lS = sn); }
       }
-      const mSet = parseMet(mStr), qRes = skW()?.paintFallbackDom?.(it, sn, clr, { win: W, str, mSet, qm, isLe: isLocE(sn), cardOpen: iCO(it) });
+      isLe && qg?.length && (it.lG = qg);
+      const mSet = parseMet(mStr), qRes = skW()?.paintFallbackDom?.(it, sn, clr, { win: W, str, mSet, qm, isLe, cardOpen: iCO(it) });
       apM(it, mSet, qRes?.s5 ?? !1, qRes?.sW ?? !1); sySC(it, clr ? null : sn);
       clr || emit({ event: 'render', data: sn, host: it.host, [CK]: it.cid });
     };
@@ -345,7 +346,7 @@
       aCh(it).forEach((c) => { onM(c, EV, () => oE(c)); onM(c, LV, (e) => oL(e, c)); on(c, 'click', (e) => { e?.stopPropagation?.(); const cd = tCd(it, c); cd && !cd.hidden && it.pn === cd ? clC(it, !0) : opC(it, cd, c, !0); }); });
       [xD, sD].forEach((cd) => cd && (onM(cd, EV, () => (it.hC = clrT(it.hC))), onM(cd, LV, (e) => oL(e, cd)), on(cd, 'pointerdown', () => it.hV && !cd.hidden && (cHv(it), (it.pn = cd), (it.hV = !1))), on(cd, 'click', () => later(() => fitC(it, cd), 0))));
       safeInsertBar(anc, host); IS.set(anc, it); IH.set(host, it); syH(host); apM(it); atT(it);
-      const iCid = dCd(host, mlFor(host), it); iCid && ((it.cid = iCid), ((c) => c && apSn(it, c))(gCS(iCid))); return it;
+      const iCid = dCd(host, mlFor(host), it), c0 = iCid && ((it.cid = iCid), gCS(iCid)); (c0 || qBox.q?.gs?.length) && apSn(it, c0, !c0); return it;
     };
     const recB = () => {
       if (!D || !W) return { mounted: !1, added: [], reseated: [] };

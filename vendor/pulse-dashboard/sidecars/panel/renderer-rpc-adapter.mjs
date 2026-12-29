@@ -1180,7 +1180,7 @@ const execWithLs = async (activeLs, retry = false) => {
     };
     const readCloudSliceTrajectory = (cid) => buildCloudSliceTrajectory(cid, lowerCid, params, { findAgentMgr, projectContextWindowUsage, projectCompactedIndices, projectStepItem, mapGm, numVal, numStr, ts, tsSec });
     const cloudMap = getCloudFallbackMap(g);
-    if (cloudMap && cloudMap.get(lowerCid) === activeLs) {
+    if (cloudMap && isSliceFallbackActive(cloudMap.get(lowerCid), activeLs)) {
       const fb = readCloudSliceTrajectory(params.cascadeId);
       if (fb) return fb;
     }
@@ -1242,20 +1242,22 @@ const execWithLs = async (activeLs, retry = false) => {
     try {
       t = await activeLs.getCascadeTrajectory({ cascadeId: params.cascadeId });
     } catch (err) {
-      if (isCloudUnimpErr(err)) {
-        const fb = readCloudSliceTrajectory(params.cascadeId);
-        if (fb) {
-          if (cloudMap) {
-            cloudMap.delete(lowerCid);
-            cloudMap.set(lowerCid, activeLs);
-            while (cloudMap.size > 64) cloudMap.delete(cloudMap.keys().next().value);
-          }
-          return fb;
+      const fb = readCloudSliceTrajectory(params.cascadeId);
+      if (fb) {
+        if (cloudMap) {
+          cloudMap.delete(lowerCid);
+          cloudMap.set(lowerCid, (isCloudUnimpErr(err) || fb._remoteHint) ? activeLs : { ls: activeLs, until: Date.now() + 15000 });
+          while (cloudMap.size > 64) cloudMap.delete(cloudMap.keys().next().value);
         }
+        return fb;
       }
       throw err;
     }
     const traj = (t && t.trajectory) || {}, rawSteps = Array.isArray(traj.steps) ? traj.steps : [], rawGms = Array.isArray(traj.generatorMetadata) ? traj.generatorMetadata : [];
+    if (!rawSteps.length && !rawGms.length && !projectContextWindowUsage((t && t.contextWindowUsage) || traj.contextWindowUsage)) {
+      const fbEmpty = readCloudSliceTrajectory(params.cascadeId);
+      if (fbEmpty) return fbEmpty;
+    }
     const liveState = readLiveAgentState(params.cascadeId), rawStatus = typeof (t && t.status) === 'bigint' ? Number(t.status) : (t && t.status);
     const totalSteps = numVal(t && t.numTotalSteps) ?? rawSteps.length, totalGms = numVal(t && t.numTotalGeneratorMetadata) ?? rawGms.length;
     const selfId = String(traj.cascadeId || params.cascadeId || '').trim().toLowerCase();
