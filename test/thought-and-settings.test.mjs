@@ -984,6 +984,67 @@ test('mountOrSyncSettingsSection mounts via Turkish Görünüm fallback and prio
   }
 });
 
+test('settings bridge mounts into the pt-BR Appearance panel (Aparência) and picks the single visible page panel when no localized heading matches', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevStorage = globalThis.localStorage;
+  const build = (pages) => {
+    const env = createMockDomEnv('dark');
+    globalThis.document = env.doc;
+    globalThis.window = env.win;
+    globalThis.localStorage = env.storage;
+    env.doc.querySelector('[role="dialog"]')?.remove();
+    const scroller = env.doc.createElement('div');
+    scroller.setAttribute('data-testid', 'settings-main-scroller');
+    for (const pg of pages) {
+      const panel = env.doc.createElement('div');
+      panel.className = 'p-6';
+      if (pg.hidden) panel.hidden = true;
+      if (pg.vis !== undefined) panel.checkVisibility = () => pg.vis;
+      const h2 = env.doc.createElement('h2');
+      h2.textContent = pg.title;
+      panel.appendChild(h2);
+      scroller.appendChild(panel);
+      pg.el = panel;
+    }
+    env.doc.body.appendChild(scroller);
+    return { ...env, scroller, pages };
+  };
+  try {
+    // 1) pt-BR host: heading 'Aparência' must win over the raw scroller column
+    const pt = build([{ title: 'Geral', hidden: false }, { title: 'Aparência', hidden: true }]);
+    settingsPanel.mountOrSyncSettingsSection({ version: '1.0.9', lang: 'pt-BR', getLang: () => 'pt-BR', document: pt.doc });
+    const secPt = pt.doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
+    assert.ok(secPt, 'Bridge must mount for pt-BR');
+    assert.equal(secPt.parentElement, pt.pages[1].el, 'pt-BR card must mount inside the Aparência page panel, not the scroller');
+    assert.equal(secPt.parentElement.parentElement, pt.scroller);
+    assert.equal(secPt.getAttribute('data-ag-locale'), 'pt-BR');
+
+    // 2) Unknown locale: single visible page panel is preferred over the scroller
+    const single = build([{ title: 'Geral', hidden: true, vis: false }, { title: 'General', hidden: false, vis: true }]);
+    settingsPanel.mountOrSyncSettingsSection({ version: '1.0.9', lang: 'en', getLang: () => 'en', document: single.doc });
+    assert.equal(single.doc.getElementById(settingsPanel.SETTINGS_SEC_ID).parentElement, single.pages[1].el, 'Single visible page panel must host the bridge');
+
+    // 3) Ambiguous (two visible page panels): never mount into the raw scroller column
+    const amb = build([{ title: 'One', hidden: false, vis: true }, { title: 'Two', hidden: false, vis: true }]);
+    settingsPanel.mountOrSyncSettingsSection({ version: '1.0.9', lang: 'en', getLang: () => 'en', document: amb.doc });
+    assert.equal(amb.doc.getElementById(settingsPanel.SETTINGS_SEC_ID), null, 'Ambiguous panels must skip mounting instead of appending to the scroller');
+    assert.equal(amb.scroller.querySelector('#ag-cs-settings-sec'), null, 'Card must never be a child of the flex-row settings scroller');
+
+    // 4) Bridge CSS looks like a native row (host tokens, nowrap button, shrinkable text)
+    const css = pt.doc.getElementById('ag-prism-settings-bridge-css')?.textContent || '';
+    assert.ok(css.includes('white-space:nowrap') && css.includes('min-width:0') && css.includes('var(--card') && css.includes('border-radius:12px'), 'Bridge CSS must style a compact native row, not a stretched column');
+    assert.equal(css.includes('align-self:flex-start'), false, 'No side-column workaround needed once the card mounts inside a page panel');
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+    if (prevStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prevStorage;
+  }
+});
+
 test('Dock Workspace blocks keyboard3d when DLC is missing/corrupted, wakes sleeping DLC, and Ch9 bridge forwards openSettings', async () => {
   const fs = require('node:fs');
   const prevDoc = globalThis.document;

@@ -1,10 +1,10 @@
 (() => {
-const g = globalThis, SEC = 'ag-cs-settings-sec', CID = 'ag-prism-settings-bridge-css', D = 'Prism Dock', V = 'var(--ag-prism-', BR = 'data-ag-prism-settings-bridge';
+const g = globalThis, SEC = 'ag-cs-settings-sec', CID = 'ag-prism-settings-bridge-css', D = 'Prism Dock', BR = 'data-ag-prism-settings-bridge';
 const PRISM_STORAGE_KEYS = 'ag-prism:config|ag-prism:lastFileConfig|agClaudeStyle.settings.v3|ag-claude-style:config|ag-prism:trajRollup.v1|ag-prism:homeSessionScope.v1|ag-prism:settings-open|ag-prism:settings-subtab|__op_chroma_v1|agCs.pulseVialMode.v1|ag_prism_thought_zh_cache_v1|ag_prism_thought_view_mode_v1|ag_prism_thought_style_tag_v1|ag_prism_pp_muted|ag.prism.effortMemory.v1|ag.codexEffortSlider.settings.v1'.split('|');
 const PRISM_STORAGE_PREFIXES = ['ag-prism:trajRollup.v1:'];
-const AP = /^(Appearance|外观|外觀|外観|외관|모양|Apariencia|Apparence|Darstellung|Erscheinungsbild|Görünüm)$/;
+const AP = /^(Appearance|外观|外觀|外観|외관|모양|Apariencia|Apparence|Darstellung|Erscheinungsbild|Görünüm|Aparência|Giao diện|Внешний вид|Оформление)$/;
 const L10N = {'zh-CN':[`在 ${D} 管理全部视觉与高级模块设置`,`打开 ${D}`],'zh-TW':[`在 ${D} 管理全部視覺與進階模組設定`,`開啟 ${D}`],en:[`Visual & module settings in ${D}`,`Open ${D}`],ja:[`外観・モジュール設定を ${D} で管理`,`${D} を開く`],ko:[`${D}에서 시각 및 모듈 설정 관리`,`${D} 열기`],es:[`Ajustes visuales en ${D}`,`Abrir ${D}`],fr:[`Réglages visuels dans ${D}`,`Ouvrir ${D}`],de:[`Optik & Module im ${D}`,`${D} öffnen`],tr:[`Görünüm ve modüller ${D}'ta`,`${D} Aç`],vi:[`Cài đặt giao diện & mô-đun tại ${D}`,`Mở ${D}`],'pt-BR':[`Configurações visuais e módulos no ${D}`,`Abrir ${D}`],ru:[`Оформление и модули в ${D}`,`Открыть ${D}`]};
-const CSS = `#${SEC}{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;padding:10px;border-radius:8px;border:1px solid ${V}border-default,#5554);background:${V}bg-card,#8881);color:${V}text-primary,inherit)}#${SEC} p{margin:0;font-size:12px;opacity:.8}#${SEC} button{border:0;background:${V}accent,#6366f1);color:var(--primary-foreground,#fff);border-radius:6px;padding:6px 10px;cursor:pointer}`;
+const CSS = `#${SEC}{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;box-sizing:border-box;margin:0;padding:10px 12px;border-radius:12px;border:1px solid var(--border,#ffffff14);background:var(--card,#141418);color:var(--foreground,inherit)}#${SEC}>div{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}#${SEC} b{font-size:13px;font-weight:500}#${SEC} p{margin:0;font-size:12px;line-height:1.35;color:var(--muted-foreground,#8a8a98)}#${SEC} button{flex:none;white-space:nowrap;border:0;border-radius:8px;padding:6px 12px;font-size:12.5px;font-weight:500;background:var(--primary,#669df6);color:var(--primary-foreground,#fff);cursor:pointer}`;
 const getWin = () => (g.window && typeof g.window === 'object' ? g.window : g);
 const resolveLocale = r => {
   const w = getWin(), doc = w.document || g.document;
@@ -30,8 +30,20 @@ const findHost = d => {
   if (sb) return [sb];
   for (const r of sc ? [sc] : d.querySelectorAll?.('[role="dialog"]') || []) {
     const a = q(r, '[data-prism-anchor="appearance"]'); if (a) return [a.parentElement || a, a];
-    for (const tag of ['h2', 'h1', 'h3']) for (const h of r.querySelectorAll?.(tag) || []) if (AP.test((h.textContent || '').trim())) return [h.parentElement || r];
-    if (sc) return [sc];
+    for (const tag of ['h2', 'h1', 'h3']) for (const h of r.querySelectorAll?.(tag) || []) if (AP.test((h.textContent || '').trim())) return [h.closest?.('div.p-6') || h.parentElement || r];
+    // Host pre-renders every settings page (display:none switch): never append to the raw
+    // row-flex scroller (it renders as a stretched side column) — use the single visible
+    // page panel, or skip mounting when it is ambiguous.
+    if (sc) {
+      let p = null;
+      for (const e of r.querySelectorAll?.('div.p-6') || []) {
+        if (typeof e.checkVisibility === 'function' && !e.checkVisibility()) continue;
+        if (!q(e, 'h2')) continue;
+        if (p) { p = null; break; }
+        p = e;
+      }
+      return p ? [p] : [];
+    }
   }
   return [];
 };
