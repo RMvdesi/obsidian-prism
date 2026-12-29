@@ -165,7 +165,7 @@
       const dp = (vMod?.resolveDualPaletteTokens || cMod.resolveDualPaletteTokens)(dSeed, false), resolvedP = dna?.persona || dp.persona || (vMod?.classifyWallpaperPersona || cMod.classifyWallpaperPersona)(dna, false, dp.isMonochrome);
       const isMonoP = resolvedP === 'achromatic-silver' || dp.isMonochrome, persona = tintOn ? resolvedP : null;
       syncDockOpenAttr(); syncWpLiveAttr();
-      for (const [a, v] of [[TINT_A, tintOn ? '1' : '0'], [TINT_S, tintOn ? '1' : '0'], [PERS_A, persona], [MONO_A, tintOn && isMonoP ? '1' : null], [BAURA_A, adv.bottomAura === false ? '0' : '1'], [BRIGHT_A, null], [C.WALLPAPER_SURFACE_ATTR || 'data-ag-wp-surface', sMode]]) setAD(h, a, v);
+      for (const [a, v] of [[TINT_A, tintOn ? '1' : '0'], [TINT_S, tintOn ? '1' : '0'], [PERS_A, persona], [MONO_A, tintOn && isMonoP ? '1' : null], [BAURA_A, adv.bottomAura === false ? '0' : '1'], [BRIGHT_A, null], [C.WALLPAPER_SURFACE_ATTR || 'data-ag-wp-surface', sMode], [C.WALLPAPER_NO_BLEED_ATTR || 'data-ag-wp-no-bleed', lm.mainNoBleed ? '1' : null]]) setAD(h, a, v);
       rt.homePlaque.sync(); rt.livingStage.syncTheaterAct?.(); rt.livingStage.syncMicaLoop?.();
     } /* WP_VARS_FALLBACK_END */;
     const applyCssVarsNow = isFn(varsFactory)

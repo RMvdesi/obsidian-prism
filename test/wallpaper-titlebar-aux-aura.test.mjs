@@ -690,3 +690,115 @@ test('10. Wave R Track 3: wallpaper-runtime binds PRISM_EVS only on window (no d
     assert.equal(winListeners.get(ev)?.size || 0, 0, `destroy() must unbind ${ev} from window`);
   }
 });
+
+test('11. Clear surface no-bleed gate (#578): excludes global plugin iframe & non-scroll pages while preserving conversation & inline widget bleed', () => {
+  const { WALLPAPER_CSS, HTML_ATTRS, WALLPAPER_NO_BLEED_ATTR } = opticsCss;
+  const { STAGE_CSS_RULES } = opticsStages;
+  const opticsLayout = require(path.join(WP_DIR, 'optics-layout.js'));
+
+  assert.equal(WALLPAPER_NO_BLEED_ATTR, 'data-ag-wp-no-bleed');
+  assert.ok(HTML_ATTRS.includes('data-ag-wp-no-bleed'), 'HTML_ATTRS must include data-ag-wp-no-bleed for teardown cleanup');
+
+  const bodyBleed = STAGE_CSS_RULES.find((r) => r.includes('[data-main-content-body]{margin-top:-40px !important;padding-top:0 !important;}'));
+  assert.ok(bodyBleed && bodyBleed.includes('[data-ag-wp-no-bleed="1"]'), 'Stage WP_BLEED_CLEAR must exclude [data-ag-wp-no-bleed="1"]');
+  assert.ok(
+    WALLPAPER_CSS.includes('[data-ag-wp-no-bleed="1"]') &&
+      WALLPAPER_CSS.includes('[data-main-content-body] [data-testid="autoscroll-viewport"]{scroll-padding-top:48px !important;}'),
+    'Base WP_BLEED_CLEAR must also exclude [data-ag-wp-no-bleed="1"]'
+  );
+
+  // 1) Pure measureLayoutMetrics coverage
+  const { doc, win } = createSettingsMiniDom();
+  assert.equal(opticsLayout.measureLayoutMetrics(doc, win).mainNoBleed, false, 'Missing [data-main-content-body] must default mainNoBleed to false');
+
+  const mainBody = doc.createElement('div');
+  mainBody.setAttribute('data-main-content-body', 'true');
+  doc.body.appendChild(mainBody);
+
+  // 1a) Non-scroll page inside [data-main-content-body] (e.g. Marketplace / Automations)
+  const observed = new Set();
+  const fakeRo = { observe(n) { observed.add(n); }, unobserve(n) { observed.delete(n); } };
+  const mNonScroll = opticsLayout.measureLayoutMetrics(doc, win, { resizeObserver: fakeRo, observedResizeNodes: new Set(), enabled: true });
+  assert.equal(mNonScroll.mainNoBleed, true, 'Non-scroll page in [data-main-content-body] must set mainNoBleed=true');
+  assert.ok(observed.has(mainBody), 'ResizeObserver must observe [data-main-content-body]');
+
+  // 1b) Global plugin / MCP App iframe page
+  const pluginIframe = doc.createElement('iframe');
+  pluginIframe.setAttribute('data-testid', 'sidecar-iframe');
+  mainBody.appendChild(pluginIframe);
+  const mPlugin = opticsLayout.measureLayoutMetrics(doc, win);
+  assert.equal(mPlugin.mainNoBleed, true, 'Global plugin iframe in [data-main-content-body] must set mainNoBleed=true');
+
+  // 1c) Normal conversation with autoscroll-viewport
+  pluginIframe.remove();
+  const scrollVp = doc.createElement('div');
+  scrollVp.setAttribute('data-testid', 'autoscroll-viewport');
+  mainBody.appendChild(scrollVp);
+  const mConv = opticsLayout.measureLayoutMetrics(doc, win);
+  assert.equal(mConv.mainNoBleed, false, 'Conversation with visible autoscroll-viewport must keep mainNoBleed=false');
+  assert.equal(opticsLayout.haveLayoutMetricsChanged(mPlugin, mConv), true, 'haveLayoutMetricsChanged must detect mainNoBleed transitions');
+
+  // 1d) Conversation containing an inline MCP App / generative_ui iframe INSIDE autoscroll-viewport
+  const inlineIframe = doc.createElement('iframe');
+  scrollVp.appendChild(inlineIframe);
+  const mInlineWidget = opticsLayout.measureLayoutMetrics(doc, win);
+  assert.equal(mInlineWidget.mainNoBleed, false, 'Inline iframe inside autoscroll-viewport must NOT disable Clear header bleed');
+
+  // 1e) Sibling top-level plugin iframe outside autoscroll-viewport
+  mainBody.appendChild(pluginIframe);
+  const mTopPlugin = opticsLayout.measureLayoutMetrics(doc, win);
+  assert.equal(mTopPlugin.mainNoBleed, true, 'Top-level plugin iframe outside autoscroll-viewport must set mainNoBleed=true');
+
+  // 2) End-to-end runtime attribute sync & teardown via VM sandbox
+  const { doc: rtDoc } = createSettingsMiniDom();
+  const rtMain = rtDoc.createElement('div');
+  rtMain.setAttribute('data-main-content-body', 'true');
+  const rtIframe = rtDoc.createElement('iframe');
+  rtMain.appendChild(rtIframe);
+  rtDoc.body.appendChild(rtMain);
+
+  const rtWin = {
+    document: rtDoc, innerWidth: 1280, innerHeight: 720,
+    setTimeout, clearTimeout,
+    addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+  };
+  const sb = {
+    window: rtWin, document: rtDoc, Math, Number, String, Boolean, Array, Object, Set, Map,
+    Promise, Date, setTimeout, clearTimeout,
+  };
+  sb.window.window = rtWin;
+  sb.globalThis = sb;
+  for (const rel of [
+    'optics-color.js', 'optics-vision.js', 'optics-dna.js', 'optics-tokens.js',
+    'optics-css-stages.js', 'optics-css-theater.js', 'optics-css-surfaces.js', 'optics-css-secondary.js',
+    'optics-css.js', 'optics-layout.js', 'mica-sampler.js', 'living-stage.js', 'home-plaque.js',
+    'webgl-stage.js', 'master-shaders.js', 'wallpaper-procedural.js', 'runtime-curator.js',
+    'stage-bridge.js', 'optics-vars-applier.js', 'runtime-dom.js', 'wallpaper-runtime.js', 'wallpaper-client.js',
+  ]) {
+    vm.runInNewContext(fs.readFileSync(path.join(WP_DIR, rel), 'utf8'), sb, { filename: rel });
+  }
+
+  const client = sb.__agPrismWallpaperFactory({ window: rtWin, document: rtDoc });
+  try {
+    client.applyConfig({ schemaVersion: 2, enabled: true, slots: { dark: { source: { kind: 'builtin', builtinId: 'obsidian-caustics' } } } });
+    assert.equal(rtDoc.documentElement.getAttribute('data-ag-wp-no-bleed'), '1', 'Global plugin iframe page must set html[data-ag-wp-no-bleed="1"]');
+
+    // Switch back to conversation view -> attribute clears cleanly
+    rtIframe.remove();
+    const rtVp = rtDoc.createElement('div');
+    rtVp.setAttribute('data-testid', 'autoscroll-viewport');
+    rtMain.appendChild(rtVp);
+    client.applyConfig({ schemaVersion: 2, enabled: true, rev: 2, slots: { dark: { source: { kind: 'builtin', builtinId: 'obsidian-caustics' } } } });
+    assert.equal(rtDoc.documentElement.getAttribute('data-ag-wp-no-bleed'), null, 'Switching back to conversation view must clear data-ag-wp-no-bleed');
+
+    // Switch back to plugin iframe then disable -> 0 attribute residue
+    rtVp.remove();
+    rtMain.appendChild(rtIframe);
+    client.applyConfig({ schemaVersion: 2, enabled: true, rev: 3, slots: { dark: { source: { kind: 'builtin', builtinId: 'obsidian-caustics' } } } });
+    assert.equal(rtDoc.documentElement.getAttribute('data-ag-wp-no-bleed'), '1');
+    client.applyConfig({ schemaVersion: 2, enabled: false, rev: 4 });
+    assert.equal(rtDoc.documentElement.getAttribute('data-ag-wp-no-bleed'), null, 'Disabling wallpaper must clear data-ag-wp-no-bleed with 0 residue');
+  } finally {
+    client.destroy();
+  }
+});
