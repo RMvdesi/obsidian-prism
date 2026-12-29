@@ -4644,3 +4644,180 @@ test('[TH-003] sidebar-client discovers agentMgr via Fiber and overrides stale c
     sandbox.__agPrismSidebar?.destroy?.();
   }
 });
+
+test('Issue #585: passive Code host-route navigate tolerates brand-new conversations not yet in catalog and suppresses passive error toasts', async () => {
+  // 1) Backend service & state-machine contract
+  const svc = createStudioSandboxService();
+  try {
+    const now = Date.now();
+    await svc.applyFixture({
+      catalog: {
+        health: 'ready',
+        items: [
+          { cascadeId: 'code-existing', title: 'Existing Code', status: 'idle', statusStartedAt: now - 5000, updatedAt: now - 1000 },
+          { cascadeId: 'hidden-reserved', title: 'Hidden', status: 'idle', statusStartedAt: now - 5000, updatedAt: now - 1000, hidden: true },
+        ],
+      },
+    });
+    const s0 = svc.getState().snapshot;
+
+    // Explicit (non-fromHost) navigate to unknown conversation still rejects with NOT_FOUND
+    const explicitMissing = await svc.handleRpc({
+      version: 2,
+      action: 'navigate',
+      requestId: 'req-585-explicit',
+      storeId: s0.storeId,
+      baseRev: s0.rev,
+      payload: { mode: 'code', view: '/c/new-conv-585', navRev: s0.navRev },
+    });
+    assert.equal(explicitMissing.ok, false);
+    assert.equal(explicitMissing.error.code, ERROR_CODES.NOT_FOUND);
+
+    // Passive host-route navigate (fromHost: true) in Code mode accepts brand-new conversation
+    const passiveNew = await svc.handleRpc({
+      version: 2,
+      action: 'navigate',
+      requestId: 'req-585-passive',
+      storeId: s0.storeId,
+      baseRev: s0.rev,
+      payload: { mode: 'code', view: '/c/new-conv-585', navRev: s0.navRev, fromHost: true },
+    });
+    assert.equal(passiveNew.ok, true, 'Passive Code host-route navigate must not fail with NOT_FOUND before catalog sync');
+    assert.equal(passiveNew.snapshot.modeLastView.code, '/c/new-conv-585');
+
+    // Once catalog sync delivers the new conversation, currentView resolves to it seamlessly
+    await svc.applyFixture({
+      catalog: {
+        health: 'ready',
+        items: [
+          { cascadeId: 'new-conv-585', title: 'New Conv', status: 'running', statusStartedAt: now, updatedAt: now },
+          { cascadeId: 'code-existing', title: 'Existing Code', status: 'idle', statusStartedAt: now - 5000, updatedAt: now - 1000 },
+          { cascadeId: 'hidden-reserved', title: 'Hidden', status: 'idle', statusStartedAt: now - 5000, updatedAt: now - 1000, hidden: true },
+        ],
+      },
+    });
+    assert.equal(svc.getState().snapshot.currentView, '/c/new-conv-585');
+
+    // Hidden sessions are still rejected even with fromHost: true
+    const sHidden = svc.getState().snapshot;
+    const hiddenRes = await svc.handleRpc({
+      version: 2,
+      action: 'navigate',
+      requestId: 'req-585-hidden',
+      storeId: sHidden.storeId,
+      baseRev: sHidden.rev,
+      payload: { mode: 'code', view: '/c/hidden-reserved', navRev: sHidden.navRev, fromHost: true },
+    });
+    assert.equal(hiddenRes.ok, false);
+    assert.equal(hiddenRes.error.code, ERROR_CODES.NOT_FOUND);
+
+    // fromHost: true is ignored for Chat mode (never bypasses Chat catalog validation)
+    const toChat = await svc.handleRpc({
+      version: 2,
+      action: 'switch-mode',
+      requestId: 'req-585-to-chat',
+      storeId: sHidden.storeId,
+      baseRev: sHidden.rev,
+      payload: { to: 'chat', navRev: sHidden.navRev },
+    });
+    assert.equal(toChat.ok, true);
+    const chatUnknown = await svc.handleRpc({
+      version: 2,
+      action: 'navigate',
+      requestId: 'req-585-chat-unknown',
+      storeId: toChat.snapshot.storeId,
+      baseRev: toChat.rev,
+      payload: { mode: 'chat', view: '/c/unknown-chat-585', navRev: toChat.snapshot.navRev, fromHost: true },
+    });
+    assert.equal(chatUnknown.ok, false);
+  } finally {
+    await svc.dispose();
+  }
+
+  // 2) Frontend sidebar-client router onResolved sends fromHost: true and never flashes an error toast
+  const clientSrc = fs.readFileSync(CLIENT_FILE, 'utf8');
+  let onResolvedCb = null;
+  const router = {
+    state: { location: { pathname: '/' } },
+    navigate: () => {},
+    subscribe: (ev, fn) => {
+      if (ev === 'onResolved') onResolvedCb = fn;
+      return () => { if (onResolvedCb === fn) onResolvedCb = null; };
+    },
+  };
+  const rootEl = {
+    id: 'root',
+    __reactFiber$test: {
+      tag: 10,
+      memoizedProps: { value: router },
+      child: {
+        tag: 10,
+        memoizedProps: {
+          value: {
+            store: {
+              getState: () => ({ trajectorySummaries: { summaries: {} }, models: { visibleModelConfigs: [] } }),
+              subscribe: () => () => {},
+            },
+          },
+        },
+      },
+    },
+  };
+  const appendedToasts = [];
+  const doc = {
+    hidden: false,
+    documentElement: { getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {}, classList: { contains: () => false, add: () => {}, remove: () => {} } },
+    body: {
+      classList: { contains: () => false },
+      appendChild: (node) => {
+        if (node && node.className === 'ag-prism-sb-toast') appendedToasts.push(node.textContent);
+      },
+    },
+    head: { appendChild: () => {} },
+    getElementById: (id) => (id === 'root' ? rootEl : null),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    createElement: (tag) => ({ tagName: String(tag || 'div').toUpperCase(), className: '', textContent: '', style: {}, setAttribute: () => {}, appendChild: () => {}, remove: () => {} }),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  const navCalls = [];
+  const baseSnap = {
+    schemaVersion: 2, storeId: 'st-585', rev: 1, navRev: 1, draftRev: 1,
+    activeMode: 'code', currentView: '/', catalogHealth: 'ready',
+    assignments: {}, knowledgeFolders: [], sparkProjects: [],
+    chatSidebar: { knowledge: { rootItems: [], folders: [] }, spark: { projects: [] }, archived: [] },
+  };
+  const sandbox = {
+    window: null, globalThis: null, document: doc, navigator: { language: 'en' },
+    location: { href: 'http://127.0.0.1:8686/', pathname: '/' },
+    MutationObserver: class { observe() {} disconnect() {} },
+    setTimeout, clearTimeout, requestAnimationFrame: (fn) => setTimeout(fn, 0), cancelAnimationFrame: (t) => clearTimeout(t),
+    __agPrismSidebarBridge: {
+      isOnline: () => true,
+      call: async (req) => {
+        if (req?.action === 'navigate') {
+          navCalls.push(req.payload);
+          return { ok: false, error: { code: 'NOT_FOUND', message: 'Conversation not found in host catalog' }, snapshot: baseSnap };
+        }
+        return { ok: true, snapshot: baseSnap };
+      },
+    },
+    __agPrism: { getState: () => ({ cfg: { sidebarStudio: 'on' } }) },
+  };
+  sandbox.window = sandbox; sandbox.globalThis = sandbox;
+  vm.runInNewContext(clientSrc, sandbox);
+  try {
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(typeof onResolvedCb, 'function', 'sidebar-client must subscribe to router onResolved');
+    router.state.location.pathname = '/c/new-conv-585';
+    onResolvedCb();
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(navCalls.length, 1, 'onResolved must forward passive navigate RPC for new Code conversation');
+    assert.equal(navCalls[0].fromHost, true, 'Passive host-route navigate must tag payload.fromHost = true');
+    assert.equal(navCalls[0].view, '/c/new-conv-585');
+    assert.equal(appendedToasts.length, 0, 'Passive host-route navigate failure must never flash a Toast');
+  } finally {
+    sandbox.__agPrismSidebar?.destroy?.();
+  }
+});

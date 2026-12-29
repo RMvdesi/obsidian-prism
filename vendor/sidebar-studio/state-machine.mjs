@@ -1600,7 +1600,7 @@ export function reduce(state, event, facts = {}) {
           return reject(ERROR_CODES.INVALID_ARGUMENT, `Conversation belongs to "${owner}" mode`);
         }
         const idx = buildCatalogIndex(catalog);
-        if (idx.byId.get(parsed.cascadeId)?.hidden || (idx.health === 'ready' &&
+        if (idx.byId.get(parsed.cascadeId)?.hidden || (!event.fromHost && idx.health === 'ready' &&
             !idx.byId.has(parsed.cascadeId) && !isPendingReservedSession(state, parsed.cascadeId))) {
           return reject(ERROR_CODES.NOT_FOUND, 'Conversation not found in host catalog');
         }

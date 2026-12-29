@@ -2492,6 +2492,7 @@ export class SidebarStudioService {
           mode: payload.mode,
           view: payload.view,
           navRev: payload.navRev,
+          fromHost: payload.fromHost === true && payload.mode === 'code',
         });
 
       case 'open-background-task':

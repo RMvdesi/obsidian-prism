@@ -686,7 +686,7 @@
             if (pathname && pathname !== lastNavigatedRoute) {
               lastNavigatedRoute = pathname;
               if (snapshot.activeMode === 'code' && (pathname === '/' || pathname.startsWith('/c/')) && snapshot.currentView !== pathname) {
-                void callDaemonRpc('navigate', { mode: 'code', view: pathname, navRev: snapshot.navRev });
+                void callDaemonRpc('navigate', { mode: 'code', view: pathname, navRev: snapshot.navRev, fromHost: true });
               }
             }
             renderChatHome();
@@ -1952,14 +1952,14 @@
           ...(extra || {}),
         };
         if (snapshot) {
-          if (Object.prototype.hasOwnProperty.call(req.payload, 'navRev')) req.payload.navRev = snapshot.navRev;
-          if (Object.prototype.hasOwnProperty.call(req.payload, 'draftRev')) req.payload.draftRev = snapshot.draftRev;
+          if (Object.hasOwn(req.payload, 'navRev')) req.payload.navRev = snapshot.navRev;
+          if (Object.hasOwn(req.payload, 'draftRev')) req.payload.draftRev = snapshot.draftRev;
         }
         const res = await bridge.call(req, action === 'pick-project-directory' ? 120000 : 15000);
         if (res && res.snapshot) {
           snapshot = res.snapshot;
         }
-        if (res && !res.ok && res.error && res.error.message && action !== 'sync-catalog' && action !== 'get-state') {
+        if (res && !res.ok && res.error && res.error.message && action !== 'sync-catalog' && action !== 'get-state' && !req.payload.fromHost) {
           showToast(res.error.message);
         }
         if (action !== 'sync-catalog' && snapshot && doesDaemonNeedSync(getLiveCapabilities())) {
