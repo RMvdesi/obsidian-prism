@@ -221,13 +221,7 @@
     const dl = c.now() + 1.5, seenTi = new Set();
     let n = 0, coldTi = false, syncTi = false, coldTl = false;
     const hitTi = (el) => { if (!seenTi.has(el)) { seenTi.add(el); if (c.onTi(el)) coldTi = true; } };
-    const hitTl = (el) => {
-      if (c.onTl(el)) coldTl = true;
-      if (ga(el, 'aria-expanded') === 'true') {
-        const bd = findToolCollapsibleBody(el) || nextSib(el);
-        if (bd && c.onTl(bd)) coldTl = true;
-      }
-    };
+    const hitTl = (el) => { if (c.onTl(el)) coldTl = true; if (ga(el, 'aria-expanded') === 'true') { const bd = findToolCollapsibleBody(el) || nextSib(el); if (bd && c.onTl(bd)) coldTl = true; } };
     const onEl = (el) => {
       if (!el || el.nodeType !== 1 || !c.conn(el) || c.ign(el) || n >= 32 || c.now() >= dl) return;
       n++;

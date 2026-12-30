@@ -23,7 +23,7 @@
   let scanSliceGen = 0, scanSliceRaf = 0, scanSliceTimer = null, scanSliceState = null, streamingWatchTimer = null, cachedConvRoot = null, reqSeq = 0;
 
   const SEL_TRIGGER = 'button[data-testid="thinking-collapsible-trigger"]', SEL_OVERLAY = '.ag-prism-thought-overlay[data-op-thought="1"]';
-  const SEL_TOOL_TRIGGERS = '[data-testid="tool-group-collapsible"], [data-testid="worked-for-collapsible"]', SEL_STEP_PLAN_ITEMS = '[data-testid="step-plan-item"]', SEL_TOOL_ROWS = '[data-testid="tool-call-row"], [data-ag-tool-row="1"], [data-testid="step-plan-item"]';
+  const SEL_TOOL_TRIGGERS = '[data-testid="tool-group-collapsible"], [data-testid="worked-for-collapsible"]', SEL_TOOL_ROWS = '[data-testid="tool-call-row"],[data-ag-tool-row="1"],[data-testid="step-plan-item"]';
   const SEL_TITLE_CONTAINERS = '[data-testid="conversation-row-sidebar"], [data-testid="conversation-row-history"], [data-testid="breadcrumb-segment"], [data-ag-vtabs-label], .ag-prism-part-conv-title';
   const A_EXP = 'aria-expanded', A_RDY = 'data-op-zh-ready', A_PND = 'data-op-zh-pending', A_FLD = 'data-op-zh-failed', A_FBK = 'data-op-zh-fallback';
   const A_SIG = 'data-op-zh-sig', A_SRW = 'data-op-show-raw', A_MRW = 'data-op-manual-raw', A_BIL = 'data-op-bilingual', A_PNL = 'data-op-thought-panel';
@@ -637,21 +637,12 @@ trackedWaitPanels.delete(panel);
     return false;
   }
 
-  const NON_LATIN_TARGET_LANGS = new Set(['zh-CN', 'zh-TW', 'ja', 'ko', 'ru']);
-  function isNativeTargetScriptPrefix(norm, tl) {
-    if (tl === 'zh-CN' || tl === 'zh-TW') return /^[\u4e00-\u9fff]/.test(norm);
-    if (tl === 'ja') return /^[\u3040-\u30ff\u4e00-\u9fff]/.test(norm);
-    if (tl === 'ko') return /^[\uac00-\ud7af]/.test(norm);
-    if (tl === 'ru') return /^[\u0400-\u04ff]/.test(norm);
-    return false;
-  }
-
   function isToolSummaryCandidate(raw, targetLang = currentLang) {
     const norm = trm(raw);
     if (!norm || norm.length < 4 || norm.length > 280 || /__\s*OPID/i.test(norm)) return false;
-    const tl = normalizeLangCode(targetLang) || resolveActiveLang();
-    if (isNativeNonEnI18n() && (!NON_LATIN_TARGET_LANGS.has(tl) || isNativeTargetScriptPrefix(norm, tl))) return false;
-    return isShortProseTranslatable(norm, tl, /^[\u4e00-\u9fff]/.test(norm));
+    const tl = normalizeLangCode(targetLang) || resolveActiveLang(), isZh = /^[\u4e00-\u9fff]/.test(norm);
+    if (isNativeNonEnI18n() && (isZh || !/^(?:zh|ja|ko|ru)/.test(tl))) return false;
+    return isShortProseTranslatable(norm, tl, isZh);
   }
 
   const getStore = () => W.localStorage || null;
@@ -1912,7 +1903,7 @@ trackedWaitPanels.delete(panel);
  for (let i = 0; i < ts.length; i++) {
  const c = ts[i], bs = c.querySelectorAll?.(SEL_TRIGGER);
  if (bs) for (let j = 0; j < bs.length; j++) { const tp = nextSib(bs[j]); if (tp) tps.add(tp); }
- cs.push(ga(c, 'data-testid') === 'tool-call-row' || ga(c, 'data-testid') === 'step-plan-item' || ga(c, 'data-ag-tool-row') === '1' ? { __rows: [c] } : c);
+ cs.push(ga(c, 'data-testid') === 'tool-call-row' || ga(c, 'data-ag-tool-row') === '1' ? { __rows: [c] } : c);
  }
  scanToolSummaryContainers({ containers: cs, thoughtPanelSet: tps });
  }
@@ -2179,7 +2170,7 @@ trackedWaitPanels.delete(panel);
  if (val.length > 1024) return;
  const trimmed = trm(val);
  if (!trimmed) return;
- const staticTr = (isNativeNonEnI18n() || /^[\u4e00-\u9fff]/.test(trimmed)) ? null : (W.__agPrismToolStepVerbs?.lookupStaticToolVerb?.(trimmed, activeLang) || null);
+ const staticTr = (isNativeNonEnI18n() || /^[\u4e00-\u9fff]/.test(trimmed)) ? null : (tvApi()?.lookupStaticToolVerb?.(trimmed, activeLang) || null);
  if (staticTr) {
  if (c.st < 200) { c.st += 1; outList.push({ tn: rootNode, el: parEl(rootNode), raw: val, trimmed, staticTr }); }
  return;
@@ -2296,16 +2287,8 @@ trackedWaitPanels.delete(panel);
  if (isHiddenByAncestor(null, c)) continue;
  visSet.add(c); containers.push({ c, cands: cold });
  }
- const scopedRows = queryAcrossScopes(SEL_TOOL_ROWS, false);
- const docPlanItems = qsa(SEL_STEP_PLAN_ITEMS);
- let rowEls = scopedRows;
- if (docPlanItems && docPlanItems.length) {
- const merged = [], seenRow = new Set();
- if (scopedRows) for (let i = 0; i < scopedRows.length; i++) { const el = scopedRows[i]; if (el && !seenRow.has(el)) { seenRow.add(el); merged.push(el); } }
- for (let i = 0; i < docPlanItems.length; i++) { const el = docPlanItems[i]; if (el && !seenRow.has(el)) { seenRow.add(el); merged.push(el); } }
- rowEls = merged;
- }
- if (rowEls && rowEls.length) {
+ const rowEls = [...new Set([...queryAcrossScopes(SEL_TOOL_ROWS, false), ...qsa('[data-testid="step-plan-item"]')])];
+ if (rowEls.length) {
  const orphanRaw = [];
  for (let i = 0; i < rowEls.length; i++) {
  const r = rowEls[i]; let insideKnown = false;

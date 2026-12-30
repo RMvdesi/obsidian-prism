@@ -481,8 +481,8 @@ test('native host i18n: bare ZH/EN model labels, chrome prefixes, orchestrator b
   // 4) thought-client gates static tool verbs & same-script/native-prefixed chrome under native non-en i18n, while allowing dynamic English summaries & step-plan items (#603), and recognizes ZH streaming/hours/breadcrumb
   const tcSrc = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../vendor/thought-translator/thought-client.js'), 'utf8');
   assert.match(tcSrc, /function isNativeNonEnI18n\(/);
-  assert.match(tcSrc, /if \(isNativeNonEnI18n\(\) && \(!NON_LATIN_TARGET_LANGS\.has\(tl\) \|\| isNativeTargetScriptPrefix\(norm, tl\)\)\) return false;/);
-  assert.match(tcSrc, /return isShortProseTranslatable\(norm, tl, \/\^\[\\u4e00-\\u9fff\]\/\.test\(norm\)\);/);
+  assert.match(tcSrc, /if \(isNativeNonEnI18n\(\) && \(isZh \|\| !\/\^\(\?:zh\|ja\|ko\|ru\)\/\.test\(tl\)\)\) return false;/);
+  assert.match(tcSrc, /return isShortProseTranslatable\(norm, tl, isZh\);/);
   assert.match(tcSrc, /const staticTr = \(isNativeNonEnI18n\(\) \|\| \/\^\[\\u4e00-\\u9fff\]\/\.test\(trimmed\)\) \? null :/);
   assert.match(tcSrc, /\[data-testid="step-plan-item"\]/);
   assert.match(tcSrc, /思考过程\|思考過程\|思考了/);
