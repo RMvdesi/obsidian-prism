@@ -478,12 +478,13 @@ test('native host i18n: bare ZH/EN model labels, chrome prefixes, orchestrator b
   assert.equal(periodic2dSync.inferOrchBadge({}, '编排 Gemini Carbon 高', modelCatalog, hostBridge, slotByZ, null), '0\u00b76C');
   assert.equal(periodic2dSync.inferOrchBadge({}, 'Orchestrator （Neon）', modelCatalog, hostBridge, slotByZ, null), '0\u00b710Ne');
 
-  // 4) thought-client skips native non-en & CJK-prefixed tool summaries, recognizes ZH streaming/hours/breadcrumb
+  // 4) thought-client gates static tool verbs & same-script/native-prefixed chrome under native non-en i18n, while allowing dynamic English summaries & step-plan items (#603), and recognizes ZH streaming/hours/breadcrumb
   const tcSrc = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../vendor/thought-translator/thought-client.js'), 'utf8');
   assert.match(tcSrc, /function isNativeNonEnI18n\(/);
-  assert.match(tcSrc, /if \(isNativeNonEnI18n\(\)\) return false;/);
-  assert.match(tcSrc, /return isShortProseTranslatable\(norm, targetLang, \/\^\[\\u4e00-\\u9fff\]\/\.test\(norm\)\);/);
-  assert.match(tcSrc, /if \(!trimmed \|\| isNativeNonEnI18n\(\)\) return;/);
+  assert.match(tcSrc, /if \(isNativeNonEnI18n\(\) && \(!NON_LATIN_TARGET_LANGS\.has\(tl\) \|\| isNativeTargetScriptPrefix\(norm, tl\)\)\) return false;/);
+  assert.match(tcSrc, /return isShortProseTranslatable\(norm, tl, \/\^\[\\u4e00-\\u9fff\]\/\.test\(norm\)\);/);
+  assert.match(tcSrc, /const staticTr = \(isNativeNonEnI18n\(\) \|\| \/\^\[\\u4e00-\\u9fff\]\/\.test\(trimmed\)\) \? null :/);
+  assert.match(tcSrc, /\[data-testid="step-plan-item"\]/);
   assert.match(tcSrc, /思考过程\|思考過程\|思考了/);
   assert.match(tcSrc, /h\|hr\|小时\|小時/);
   assert.match(tcSrc, /breadcrumb\|面包屑\|麵包屑/);
