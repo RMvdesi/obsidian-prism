@@ -94,6 +94,13 @@ function renderMascot(ct,x){
   const spM=gSp(x);
   mSt=spM?.renderSwissStatusHeader?spM.renderSwissStatusHeader(x,{...statusData(),testId:'prism-mascot-status-bar'}):null;
   const gS=kit.section(x,{id:'mascot-squad',title:tr(x,'masGrpRoster'),children:[rb,gr],attrs:{'data-prism-group':'mascot-squad','data-dock-section':'mascot-squad'}});
+  // External opt-in exposes the roster editor and stage. Ch1 still yields
+  // the in-composer rig, so editing a preference is not a live preview.
+  if (masSup && tc.isExt && kit.themeYieldBanner) {
+    gS.appendChild(kit.themeYieldBanner(x, {
+      themeId: tid, themeName: tc.themeName, testId: 'prism-mascot-yield-banner',
+    }));
+  }
   const gh=gS.querySelector?.('.group-head'),gt=gh?.querySelector?.('.group-title');
   if(gh){const bb=M(x,'span',{class:'micro-badge is-warn',text:'Beta'});if(gt&&gt.parentNode===gh){gt.remove?.();gh.appendChild(M(x,'div',{class:'module-name-row'},[gt,bb]));}else gh.appendChild(bb);if(rst)gh.appendChild(rst);}
 

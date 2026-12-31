@@ -146,14 +146,41 @@ function loadErrCard(x,err,onRty,tid,rTid){
 const el=(d)=>(tg,cl,s,at,ks)=>{const aS=Array.isArray(s),aA=Array.isArray(at);return mk(d,tg,{...(cl?{class:cl}:0),...(!aS&&s!=null&&s!==''?{text:s}:0),...(aS||aA?0:at)},aS?s:(aA?at:ks));};
 const seg=(ux,t,k,tk,lc,os,v,fn)=>segmentRow(ux,{key:k,reset:false,title:t(tk),value:v,options:os.split(' ').map((p)=>{const[a,b]=p.split(':');return[a,t(b)];}),rowClass:'dock-row',labelWrapClass:'dock-row-info',labelClass:lc,segClass:'dock-segment',btnClass:'dock-seg-btn',role:'radiogroup',itemRole:'radio',settingAttr:k,skipSame:1,onChange:fn});
 const sw=(ux,t,rc,tk,ck,act,fn)=>{const r=toggleRow(ux,{reset:false,title:t(tk),checked:ck,rowClass:rc,labelWrapClass:'dock-row-info',labelClass:'dock-row-title',switchClass:'dock-switch',onChange:fn});r.querySelector?.('[role="switch"]')?.setAttribute?.('data-dock-action',act);return r;};
+// One pending manifest per Dock state. Only the current theme may publish it.
+const manifestRequests = new WeakMap();
+const manifestId = m => String(m?.themeId || m?.id || '').trim().toLowerCase();
+function loadThemeManifest(x, state, tid) {
+  if (!x?.state || !isF(x.callDock)) return;
+  const epoch = state.dlcEpoch;
+  const pending = manifestRequests.get(state);
+  if (pending?.tid === tid && pending.epoch === epoch) return;
+  const request = { tid, epoch };
+  manifestRequests.set(state, request);
+  const finish = reply => {
+    if (manifestRequests.get(state) !== request) return;
+    manifestRequests.delete(state);
+    if (!reply?.ok || !isO(reply.manifest) || state.dlcEpoch !== epoch || x.isDestroyed?.()) return;
+    const live = gB(x)?.gCfg?.(x) || state.config || state.cfg || {};
+    if (String(live.themeId || state.themeId || 'classic').trim().toLowerCase() !== tid) return;
+    const id = manifestId(reply.manifest);
+    if (id && id !== tid) return;
+    state.themeManifest = id ? reply.manifest : { ...reply.manifest, id: tid };
+    x.refresh?.({ skipHydrate: true });
+  };
+  try {
+    void Promise.resolve(x.callDock('dlc-theme-manifest', { themeId: tid })).then(finish, () => finish(null));
+  } catch { finish(null); }
+}
 function themeCaps(x){
   const st=x?.state||{};
   const cfg=gB(x)?.gCfg?.(x)||st.config||st.cfg||{};
   const tid=String(cfg.themeId||st.themeId||'classic').trim().toLowerCase()||'classic';
   const isExt=tid!=='classic';
   const stateMf=st.themeManifest;
-  const mfId=isO(stateMf)?String(stateMf.themeId||stateMf.id||'').trim().toLowerCase():'';
+  const mfId=manifestId(stateMf);
   const matchedMf=isO(stateMf)&&(!mfId||mfId===tid)?stateMf:null;
+  if (!matchedMf && isExt && tid !== 'borealis') loadThemeManifest(x, st, tid);
+  else manifestRequests.delete(st);
   const mf=!isExt
     ? {id:tid,name:'Classic',capabilities:{supportsWallpaper:true,supportsMascot:true}}
     : (matchedMf||{id:tid,name:tid==='borealis'?'Borealis':tid,capabilities:{}});

@@ -818,3 +818,63 @@ test('7. Red-team regressions (P1-1..P2-3): svBind out-of-order guard, 4-end boo
     }
   }
 });
+
+test('Dock and channel gates ignore mismatched capabilities and late replies across theme changes', async () => {
+  const { doc, sandbox, cleanup } = createDockVm();
+  const active = { themeId: 'nebula', id: 'theme-nebula', capabilities: { supportsMascot: true } };
+  const stale = { id: 'amber', capabilities: { supportsMascot: true } };
+  const pending = new Map();
+  const ctx = {
+    doc, win: sandbox, state: { config: { ...schema.DEFAULT_CONFIG, themeId: 'amber' } },
+    uiKit: sandbox.__agPrismDockUiKit, bridges: sandbox.__agPrismDockBridges, t: key => key,
+    callDock: (_, { themeId }) => new Promise(resolve => pending.set(themeId, resolve)),
+  };
+  try {
+    const mount = doc.createElement('div');
+    const { appearance, mascot } = sandbox.__agPrismDockModules;
+    appearance.render(mount, ctx);
+    ctx.state.config.themeId = 'nebula';
+    appearance.render(mount, ctx);
+    pending.get('nebula')({ ok: true, manifest: active });
+    await new Promise(resolve => setImmediate(resolve));
+    pending.get('amber')({ ok: true, manifest: stale });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(ctx.state.themeManifest, active);
+    assert.equal(ctx.uiKit.themeCaps(ctx).mas, true);
+    assert.equal(themeCaps.resolveThemeCapabilities('nebula', stale).supportsMascot, false);
+    assert.equal(cdp.shouldEnableMascot({ themeId: 'nebula', mascot: 'crab', themeManifest: stale }), false);
+    mascot.render(mount, ctx);
+    assert.ok(mount.querySelector('[data-testid="prism-mascot-yield-banner"]'));
+    assert.equal(mount.querySelector('[data-testid="prism-mascot-unsupported-scrim"]'), null);
+    ctx.state.config.themeId = 'classic';
+    mascot.render(mount, ctx);
+    assert.equal(mount.querySelector('[data-testid="prism-mascot-yield-banner"]'), null);
+  } finally { cleanup(); }
+});
+
+test('Theme selection waits for ACK, ignores stale responses and rolls back on failure', async () => {
+  const sent = [];
+  const { sandbox, cleanup } = createDockVm({ __agPrismSetting: raw => { sent.push(JSON.parse(raw)); } });
+  try {
+    const dock = sandbox.__agPrismDock;
+    let ctx;
+    sandbox.__agPrismDockModules.themes = { render: (_, context) => { ctx = context; } };
+    dock.sync({ ...schema.DEFAULT_CONFIG, themeId: 'classic' });
+    dock.open({ tab: 'themes', skipHydrate: true });
+    const first = ctx.patchConfig({ themeId: 'amber' });
+    const second = ctx.patchConfig({ themeId: 'nebula' });
+    assert.equal(typeof second.then, 'function');
+    sandbox.__agPrismSettingResolve(sent[1].id, { ok: true, config: { themeId: 'nebula' } });
+    sandbox.__agPrismSettingResolve(sent[0].id, { ok: true, config: { themeId: 'amber' } });
+    assert.equal((await second).ok, true);
+    assert.equal((await first).ok, false);
+    assert.equal(dock.getState().config.themeId, 'nebula');
+    const failed = ctx.patchConfig({ themeId: 'classic' });
+    sandbox.__agPrismSettingResolve(sent[2].id, { ok: false, code: 'config_write_failed' });
+    assert.equal((await failed).ok, false);
+    assert.equal(dock.getState().config.themeId, 'nebula');
+    const closing = ctx.patchConfig({ themeId: 'classic' });
+    dock.destroy();
+    assert.equal((await closing).ok, false);
+  } finally { cleanup(); }
+});

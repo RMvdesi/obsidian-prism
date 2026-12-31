@@ -76,6 +76,10 @@ function resolveThemeCapabilities(themeId, manifest = null) {
   if (tid === CLASSIC_THEME_ID) {
     return CLASSIC_CAPABILITIES;
   }
+  // Match Dock's identity rule. A previous theme's late manifest cannot opt
+  // the active theme into visual channels. Legacy unlabelled inputs still work.
+  const manifestId = String(manifest?.themeId || manifest?.id || '').trim().toLowerCase();
+  if (manifestId && manifestId !== tid) return EXTERNAL_DEFAULT_CAPABILITIES;
   const rawCaps =
     manifest && typeof manifest === 'object' && manifest.capabilities && typeof manifest.capabilities === 'object'
       ? manifest.capabilities

@@ -1,6 +1,6 @@
 // Obsidian Prism Dock -- Appearance Tab
 (function(G){'use strict';if(!G)return;
-const F=Object.freeze,MV=new Set(['off','subtle','standard','ultra']),CC=F({palette:1,lightPreset:1,darkAura:1,accentTone:1,cornerStyle:1,logoInk:1,supportsWallpaper:1,supportsMascot:1}),BC=F({...CC,palette:false,lightPreset:false,darkAura:false,accentTone:false,cornerStyle:false,supportsWallpaper:false,supportsMascot:false}),LG=F({palette:{claude:'warm'},performanceMode:{auto:'balanced',eco:'performance'}});
+const F=Object.freeze,MV=new Set(['off','subtle','standard','ultra']),LG=F({palette:{claude:'warm'},performanceMode:{auto:'balanced',eco:'performance'}});
 const SCENE_PRESETS=F({
   ultra:F({motionLevel:'ultra',targetFps:'180',homeRipple:!0,homeGlow:!0,sidebarCompact:!1,smoothCaret:!0,ambientIntensity:'100'}),
   focus:F({motionLevel:'subtle',targetFps:'120',homeRipple:!1,homeGlow:!1,convRipple:'off',mascot:'off',sidebarCompact:!0,smoothCaret:!0,ambientIntensity:'35'}),
@@ -11,7 +11,7 @@ const gK=(x)=>gR(x,'uiKit','__agPrismDockUiKit'),gB=(x)=>gR(x,'bridges','__agPri
 const gW=(x)=>x?.win||(typeof window!=='undefined'?window:G),dEl=(x)=>(x?.doc||(typeof document!=='undefined'?document:null))?.documentElement;
 const DF=F({themeOverride:'auto',themeId:'classic',darkAura:'subtle',homeGlow:!0,homeRipple:!0,codeLigatures:!1,ignoreReducedMotion:!1,uiFont:'default',uiFontCustom:'',terminalFont:'default',terminalFontCustom:'',customCss:'off',chatFontWeight:'standard',spinnerTone:'classic',titlebarIconBlend:!0,...(G.__agPrismDockStore?.DEFAULT_CONFIG||null)});
 const dF=(x)=>{const s=gS(x)?.DEFAULT_CONFIG;return s?{...DF,...s}:DF;};
-const C={mt:'',m:null,mp:'',va:null,ca:null};
+const C={va:null,ca:null};
 const sCol=(el,h)=>{if(!el)return;h=!!h;el.setAttribute('data-collapsed',h?'1':'0');if(h){el.setAttribute('aria-hidden','true');el.setAttribute('inert','');}else{el.removeAttribute('aria-hidden');el.removeAttribute('inert');}};
 const subBox=(x,M,id,col,ks)=>{const w=M(x,'div',{class:'ws-subparams','data-app-subparams':id},[M(x,'div',{class:'ws-subparams-inner'},ks.filter(Boolean))]);sCol(w,col);return w;};
 const tx=(x,k,fb)=>gB(x)?.tx?gB(x).tx(x,k,fb):/* CH20_ELIDE_START */(typeof x?.t==='function'?x.t(k,fb):fb||k)/* CH20_ELIDE_END */;
@@ -24,18 +24,9 @@ const gHtb=(x)=>gW(x)?.__agPrismHostThemeBridge||G.__agPrismHostThemeBridge||nul
 const rThMode=(x,c,df=DF)=>{const htb=gHtb(x),d=x?.doc||(typeof document!=='undefined'?document:null),w=gW(x);if(htb?.isAvailable?.(d,w))return htb.getMode?.(d,w)||'auto';return vO(c,'themeOverride',df);};
 const rTh=(x,c)=>{const htb=gHtb(x),d=x?.doc||(typeof document!=='undefined'?document:null),w=gW(x);if(htb?.isAvailable?.(d,w)){const dk=htb.getResolvedDark?.(d,w);if(typeof dk==='boolean')return dk?'dark':'light';}const o=vO(c,'themeOverride');if(o==='dark'||o==='light')return o;const s=x?.state||{},cd=s.resolvedTheme||s.effectiveTheme||s.hostTheme||s.activeTheme||s.theme;if(cd==='light'||cd==='dark')return cd;try{const a=dEl(x)?.getAttribute?.('data-ag-cs-theme');if(a==='light'||a==='dark')return a;}catch{}return'dark';};
 const gEN=(x)=>{const e=gW(x)?.electronNative;return e&&typeof e.getZoomLevel==='function'&&typeof e.zoomIn==='function'&&typeof e.zoomOut==='function'&&typeof e.resetZoom==='function'?e:null;};
-const gMf=(x,id)=>id==='classic'?{id:'classic',name:'Classic Obsidian',capabilities:{...CC}}:id==='borealis'?{id:'borealis',name:'Borealis',capabilities:{...BC}}:(x?.state?.themeManifest&&(!x.state.themeManifest.id||x.state.themeManifest.id===id)?x.state.themeManifest:(C.m&&C.mt===id?C.m:{id,name:id,capabilities:{...CC}}));
-const hC=(id,m,k)=>id==='classic'||!m?.capabilities||typeof m.capabilities!=='object'||!Object.prototype.hasOwnProperty.call(m.capabilities,k)||m.capabilities[k]!==false;
 const emMot=(x,lv)=>{const w=gW(x),d=x?.doc||(typeof document!=='undefined'?document:null),h=d?.documentElement;if(h&&(gC(x)?.themeId==='borealis'||h.hasAttribute?.('data-ag-borealis-motion')))try{h.setAttribute('data-ag-borealis-motion',lv);}catch{}const CE=w?.CustomEvent||(typeof CustomEvent==='function'?CustomEvent:null);if(CE){const dt={motionLevel:lv,effectiveMotion:lv,off:lv==='off'};try{w?.dispatchEvent?.(new CE('ag-br:motion-change',{detail:dt}));}catch{}try{d?.dispatchEvent?.(new CE('ag-br:motion-change',{detail:dt}));}catch{}}};
 const pt=(x,o)=>{const p=typeof x?.patchConfig==='function'?Promise.resolve(x.patchConfig(o)).catch((e)=>{x.showHumanError?x.showHumanError(e||{code:'config_write_failed'}):/* CH20_ELIDE_START */x.toast?.(tx(x,'statusOffline'),'err')/* CH20_ELIDE_END */;return null;}):Promise.resolve(null);if(o&&typeof o==='object'&&('motionLevel'in o||'performanceMode'in o)){const lv=o.performanceMode==='performance'?'off':String(o.motionLevel||gC(x)?.motionLevel||'ultra').trim().toLowerCase();if(MV.has(lv))emMot(x,lv);}return p;};
 const sTM=(x,v)=>{const m=(v==='dark'||v==='light'||v==='auto')?v:'auto';if(typeof x?.setThemeMode==='function')return Promise.resolve(x.setThemeMode(m));const w=gW(x);if(typeof w?.__agPrismToggleTheme==='function')try{const r=w.__agPrismToggleTheme(m),nextOv=r?.unifiedHostTheme?'auto':(r?.themeOverride||m);gS(x)?.syncFromShell?.({config:{...gC(x),themeOverride:nextOv},themeOverride:nextOv,resolvedTheme:r?.effectiveTheme});return Promise.resolve(r);}catch{}return pt(x,{themeOverride:m});};
-const syA=(x,tid)=>{
-  const st=x.state&&typeof x.state==='object'?x.state:null;
-  if(tid==='borealis'){C.mt=tid;C.m={id:'borealis',name:'Borealis',builtin:true,kind:'theme',capabilities:{...BC}};if(st)st.themeManifest=C.m;return;}
-  if(tid==='classic'){C.mt='classic';C.m={id:'classic',name:'Classic Obsidian',capabilities:{...CC}};return;}
-  if(st?.themeManifest?.id===tid){C.mt=tid;C.m=st.themeManifest;return;}
-  if(typeof x?.callDock==='function'&&C.mt!==tid&&C.mp!==tid){C.mp=tid;void Promise.resolve(x.callDock('dlc-theme-manifest',{themeId:tid})).then((r)=>{if(C.mp===tid)C.mp='';if(r?.ok&&r.manifest){C.mt=tid;C.m=r.manifest;if(st)st.themeManifest=r.manifest;x.refresh?.();}},()=>{if(C.mp===tid)C.mp='';});}
-};
 const mFnt=(x,K,M,df,k,cur,l,ph)=>{
   let last=String(cur||'');const sv=tx(x,'dock.common.save');
   const ip=M(x,'input',{type:'text',class:'prism-input is-full',value:last,placeholder:ph,maxlength:'160',autocomplete:'off',spellcheck:'false','data-testid':`prism-dock-${k}-input`});
@@ -49,8 +40,8 @@ const mFnt=(x,K,M,df,k,cur,l,ph)=>{
 };
 function render(ct,x){
   const K=gK(x);if(!ct||!x||!K)return;K.clr(ct);
-  const M=K.mk,cfg=gC(x),df=dF(x),t=(k,v)=>tx(x,k,v),o=(k)=>t('ao.'+k),wp=isW(x),rT=rTh(x,cfg),tid=vO(cfg,'themeId',df)||'classic',mf=gMf(x,tid);
-  const tc=K.themeCaps?K.themeCaps(x):{tid,isExt:tid!=='classic',themeName:mf?.name||tid,homeStudio:tid==='classic',homeEffects:tid==='classic',convEffects:tid==='classic',visualAccents:tid==='classic'};
+  const M=K.mk,cfg=gC(x),df=dF(x),t=(k,v)=>tx(x,k,v),o=(k)=>t('ao.'+k),wp=isW(x),rT=rTh(x,cfg),tid=vO(cfg,'themeId',df)||'classic';
+  const tc=K.themeCaps?K.themeCaps(x):{tid,isExt:tid!=='classic',themeName:tid,homeStudio:tid==='classic',homeEffects:tid==='classic',convEffects:tid==='classic',visualAccents:tid==='classic'};
   const yHint=tc.isExt?t('themeYieldRowHint',{theme:tc.themeName}):'';
   const mergeHint=(a,b)=>[a,b].filter(Boolean).join(' \u00b7 ');
   const yieldBar=(testId)=>(tc.isExt&&typeof K.themeYieldBanner==='function'?K.themeYieldBanner(x,{themeId:tc.tid,themeName:tc.themeName,testId}):null);
@@ -60,7 +51,6 @@ function render(ct,x){
   const sel=(k,lk,v,its,onP)=>K.selectRow(x,{key:k,title:t(lk),value:v,defaultValue:df[k],options:its,attrs:at(k),onChange:onP||((n)=>void pt(x,{[k]:n}))});
   const grp=(id,tk,ch)=>{const ks=ch.filter(Boolean);return ks.length?K.section(x,{id,title:t(tk),children:ks}):null;};
   const mOv=(h)=>h&&ho?t('ovHomeOff'):(mo?t('ovMotion'):(pf?t('ovPerf'):''));
-  syA(x,tid);
   const runD=(b,act,onOk,er)=>{if(b.disabled)return;const fail=(e)=>x.showHumanError?x.showHumanError(e||{code:er}):/* CH20_ELIDE_START */x.toast?.(t('statusOffline'),'err')/* CH20_ELIDE_END */;if(typeof x.callDock!=='function'){fail();return;}b.disabled=true;let pr;try{pr=Promise.resolve(x.callDock(act,{}));}catch(e){pr=Promise.reject(e);}void pr.then((r)=>{b.disabled=false;onOk(r,fail);},(e)=>{b.disabled=false;fail(e);});};
   const en=gEN(x);let zR=null;
   if(en){
