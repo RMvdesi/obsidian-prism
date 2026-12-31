@@ -84,6 +84,17 @@ npm run workbench
 npm run install:plugin
 ```
 
+### External theme evidence
+
+Run these checks from the candidate checkout with explicit local inputs. The two matrix paths may point to repositories or their `prism-dlc/` directories.
+
+```bash
+node scripts/test-theme-matrix.mjs --strict-external --v022 "$PUBLIC_BOREALIS" --v025 "$DEV_BOREALIS"
+npm run release:check -- --channel beta --borealis-dir "$DEV_BOREALIS"
+```
+
+Strict mode checks the signed input, the real Ch30 budget, the theme lifecycle and the Dock. Missing inputs, skipped cases and failed checks block that result. The per-channel build uses a sample for Ch30 when no theme is present. A check without an explicit theme leaves cross-theme acceptance outstanding. Use the non-strict matrix for diagnostics on unsigned development sources. Treat `--skip-gates` or skipping required channel checks as diagnostic runs only. The tag workflow runs the automated preflight. Device tests and maintainer sign-off remain separate requirements.
+
 ## Pull Request Self-Check List / Pull Request 自检清单
 
 1. For `> 3`-file features or new on-demand channels (`Ch33+`), [`docs/ROADMAP.md`](../docs/ROADMAP.md) was reviewed and scope/slot alignment completed via Issue / RFC first. *(大功能/新通道已先阅读路线图并通过 Issue/RFC 领号对齐。)*

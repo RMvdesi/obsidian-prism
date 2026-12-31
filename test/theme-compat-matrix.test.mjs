@@ -719,3 +719,14 @@ test('Theme matrix requires a completed non-empty run, including every external 
     assert.equal(passedTarget({ ...run, counts: { ...run.counts, [key]: 1 } }), false);
   }
 });
+
+test('Signed theme check refuses a manifest-shaped directory before loading any theme script', async t => {
+  const { checkSignedBorealis } = await import('../scripts/test-theme-matrix.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-unverified-fixture-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'borealis-client.js'), '// inert fixture');
+  fs.writeFileSync(path.join(dir, 'dlc.manifest.json'), JSON.stringify({
+    id: 'theme-borealis', themeId: 'borealis', version: '0.2.5', kind: 'theme',
+  }));
+  assert.throws(() => checkSignedBorealis(dir), /Invalid signed Borealis input/);
+});

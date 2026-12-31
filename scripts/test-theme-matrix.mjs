@@ -6,6 +6,9 @@
 // Never conflates synthetic pass with real external Borealis pass.)
 
 import { spawnSync } from 'node:child_process';
+import reader from '../src/channels/theme-pack-reader.cjs';
+import ch30 from '../src/channels/builders-ch30.cjs';
+import schema from '../src/config/schema.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import { stripVTControlCharacters } from 'node:util';
@@ -193,6 +196,35 @@ function runTarget(name, sourceKind, suites, sourceInfo = null) {
   };
 }
 
+const BOREALIS_SUITES = ['test/theme-pack.test.mjs', 'test/borealis-transitions.test.mjs', 'test/prism-dock-ui.test.mjs'];
+
+export function checkSignedBorealis(dir, name = 'borealis-release') {
+  const info = resolveBorealisSourceDir(dir, dir);
+  const suites = BOREALIS_SUITES;
+  if (!info.exists) return runTarget(name, 'external-repo', suites, info);
+  // Pin the requested standalone package. Never read a locally installed fallback.
+  const isolated = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-signed-review-'));
+  try {
+    const opts = { dlcDir: isolated, standaloneDirs: [info.dir], rootDir: ROOT_DIR, noCache: true };
+    const verified = reader.readVerifiedThemePackFiles('borealis', opts);
+    if (verified?.source !== 'standalone' || verified.themeId !== 'borealis' ||
+        verified.version !== info.version || verified.files.size !== info.fileCount) {
+      throw new Error('Invalid signed Borealis input for ' + name);
+    }
+    const cfg = { ...schema.DEFAULT_CONFIG, themeId: 'borealis', borealisHomePreset: 'terracotta' };
+    const bytes = Buffer.byteLength(ch30.buildThemePackChannel(cfg, { ...opts, verifiedThemePack: verified }));
+    const result = runTarget(name, 'external-repo', suites, info);
+    result.signedCh30Bytes = bytes;
+    if (!bytes || bytes >= 1920000 || resolveBorealisSourceDir(dir, dir).manifestSha256 !== info.manifestSha256) {
+      result.status = 'fail';
+      result.failures.push({ test: 'Signed Ch30 budget and input stability' });
+    }
+    return result;
+  } finally {
+    fs.rmdirSync(isolated);
+  }
+}
+
 function printHumanSummary(report) {
   console.log('=== Obsidian Prism Cross-Theme Compatibility Matrix ===');
   console.log(`Generated: ${report.generatedAt}`);
@@ -231,9 +263,9 @@ function main() {
   if (!opts.syntheticOnly) {
     const v022Info = discoverSibling(opts.v022, ['prism-borealis-console']);
     const v025Info = discoverSibling(opts.v025, ['prism-borealis-console-dev']);
-    const borealisSuites = ['test/theme-pack.test.mjs', 'test/borealis-transitions.test.mjs', 'test/prism-dock-ui.test.mjs'];
-    targets.push(runTarget('borealis-public', 'external-repo', borealisSuites, v022Info));
-    targets.push(runTarget('borealis-dev', 'external-repo', borealisSuites, v025Info));
+    for (const [name, info] of [['borealis-public', v022Info], ['borealis-dev', v025Info]]) {
+      targets.push(opts.strictExternal ? checkSignedBorealis(info.dir, name) : runTarget(name, 'external-repo', BOREALIS_SUITES, info));
+    }
   }
 
   const externals = targets.filter((t) => t.sourceKind === 'external-repo');

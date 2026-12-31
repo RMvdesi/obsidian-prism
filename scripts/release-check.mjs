@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateHealthReport } from './health-report.mjs';
+import { checkSignedBorealis } from './test-theme-matrix.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -277,6 +278,17 @@ export async function runReleaseCheck({
     record('borealis-input-unavailable', true, false, 'Invalid or missing Borealis input');
   }
 
+  if (borealisInput.available && !skipGates) {
+    const result = checkSignedBorealis(borealisDir);
+    borealisInput.tested = true;
+    borealisInput.manifestSha256 = result.manifestSha256;
+    borealisInput.signedCh30Bytes = result.signedCh30Bytes;
+    borealisInput.counts = result.counts;
+    record('signed-borealis-compatibility', true, result.status === 'pass',
+      result.counts.pass + '/' + result.counts.tests + ' passed');
+  } else {
+    borealisInput.tested = false;
+  }
   const automatedPassed = blockers.length === 0;
   return {
     schemaVersion: 1,
