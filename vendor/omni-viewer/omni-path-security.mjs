@@ -2,9 +2,32 @@
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  stripExtendedWinPrefix,
+  canonicalizeRealPathSync,
+  realpathNativeCleanAsync,
+  isBlockedUncPath,
+  isWindowsShortNameSegment,
+  hasWindowsShortNameSegment,
+  hasUserShortNameOutsideOsTmp,
+  hasNonDriveColonSegment,
+  hasDotDotSegment,
+  splitCleanPathSegments,
+  isAllowedGeminiSubpath,
+} from '../../src/security/path-guard.mjs';
+
+export {
+  stripExtendedWinPrefix,
+  canonicalizeRealPathSync,
+  realpathNativeCleanAsync,
+  isBlockedUncPath,
+  isWindowsShortNameSegment,
+  hasWindowsShortNameSegment,
+  hasUserShortNameOutsideOsTmp,
+  hasNonDriveColonSegment,
+};
 
 export const MAX_TEXT_SLICE_BYTES = 2 * 1024 * 1024;
 export const DEFAULT_HEAD_BYTES = 262144;
@@ -169,172 +192,7 @@ const SENSITIVE_SYS_SUFFIXES = Array.isArray(SENSITIVE_PATH_RULES.sysSuffixes)
   ? SENSITIVE_PATH_RULES.sysSuffixes
   : [];
 
-const ARCHIVE_TOPLEVEL_SCRIPT_EXTS = new Set(['.mjs', '.js', '.cmd', '.sh', '.md']);
-const SCRATCH_DENIED_BASENAMES = new Set(['settings.json', 'settings.local.json', 'config.toml']);
-const BLOCKED_GEMINI_PLUGIN_SEGMENTS = new Set([
-  'dlc',
-  'wallpapers',
-  'module-memory.json',
-  'module-memory.json.tmp',
-  'project-partitions.json',
-  'project-partitions.json.tmp',
-]);
-
-export function isWindowsShortNameSegment(seg) {
-  const idx = seg.lastIndexOf('~');
-  if (idx < 0 || idx === seg.length - 1) return false;
-  for (let i = idx + 1; i < seg.length; i++) {
-    const code = seg.charCodeAt(i);
-    if (code < 48 || code > 57) return false;
-  }
-  return true;
-}
-
-export function hasWindowsShortNameSegment(candidatePath) {
-  const s = String(candidatePath || '');
-  if (process.platform !== 'win32' && !/^\/?[a-zA-Z]:[\\/]/.test(s)) {
-    return false;
-  }
-  const segs = s.replace(/\\/g, '/').toLowerCase().split('/');
-  for (let i = 0; i < segs.length; i++) {
-    if (segs[i] && isWindowsShortNameSegment(segs[i])) {
-      return true;
-    }
-  }
-  return false;
-}
-
-export function hasUserShortNameOutsideOsTmp(candidatePath) {
-  const s = String(candidatePath || '');
-  if (!hasWindowsShortNameSegment(s)) return false;
-  if (process.platform === 'win32') {
-    try {
-      const tmp = path.resolve(os.tmpdir()).replace(/[\\/]+$/, '');
-      const resolved = path.resolve(s);
-      if (
-        tmp &&
-        hasWindowsShortNameSegment(tmp) &&
-        (resolved.toLowerCase() === tmp.toLowerCase() ||
-          resolved.toLowerCase().startsWith(tmp.toLowerCase() + path.sep))
-      ) {
-        return hasWindowsShortNameSegment(resolved.slice(tmp.length));
-      }
-    } catch {}
-  }
-  return true;
-}
-
-function isBlockedGeminiPluginSubpath(segs, geminiIdx) {
-  const relSegs = segs.slice(geminiIdx + 3).map((seg) => String(seg || '').replace(/[. ]+$/, ''));
-  for (let i = 0; i < relSegs.length; i += 1) {
-    const cur = relSegs[i];
-    if (BLOCKED_GEMINI_PLUGIN_SEGMENTS.has(cur)) return true;
-    if (cur === 'backups' && relSegs[i + 1] === 'snapshots') return true;
-  }
-  return false;
-}
-
-export function hasNonDriveColonSegment(rawPathOrSegs) {
-  const segs = Array.isArray(rawPathOrSegs)
-    ? rawPathOrSegs
-    : String(rawPathOrSegs || '').replace(/\\/g, '/').toLowerCase().split('/').filter(Boolean);
-  return segs.some((seg, idx) => seg.includes(':') && !(idx === 0 && /^[a-z]:$/.test(seg)));
-}
-
-function hasCleanNonHiddenTail(segs, segPairs, startIdx) {
-  if (startIdx >= segs.length) return false;
-  for (let k = startIdx; k < segs.length; k += 1) {
-    if (!segPairs[k].clean || segPairs[k].raw !== segPairs[k].clean || segs[k].startsWith('.') || segPairs[k].raw.includes(':')) return false;
-  }
-  return true;
-}
-
-function isAllowedGeminiSubpath(segs, geminiIdx, segPairs) {
-  if (geminiIdx + 3 >= segs.length) return false;
-  const s1 = segs[geminiIdx + 1];
-  const s2 = segs[geminiIdx + 2];
-  if (s1 === 'config' && s2 === 'plugins') {
-    return !isBlockedGeminiPluginSubpath(segs, geminiIdx);
-  }
-  if (s1 === 'config' && (s2 === 'skills' || s2 === 'rules')) return true;
-  if (s1 === 'antigravity' && (s2 === 'worktrees' || s2 === 'workspace' || s2 === 'brain')) return true;
-  if (s1 === 'antigravity' && s2 === 'scratch') {
-    return hasCleanNonHiddenTail(segs, segPairs, geminiIdx + 3) && !SCRATCH_DENIED_BASENAMES.has(segs[segs.length - 1]);
-  }
-  if (s1 === 'antigravity' && s2 === 'conversations_archive' && segs.length === geminiIdx + 4) {
-    const leaf = String(segs[geminiIdx + 3] || '').replace(/[. ]+$/, '');
-    const ext = path.posix.extname(leaf);
-    if (ext && ARCHIVE_TOPLEVEL_SCRIPT_EXTS.has(ext)) return true;
-  }
-  return false;
-}
-
-// 拦截远程 Windows UNC / SMB 路径（防 NetNTLMv2 哈希泄露，仅放行本地盘符或 WSL 回路）
-export function isBlockedUncPath(rawInput) {
-  if (!rawInput || typeof rawInput !== 'string') return false;
-  let s = rawInput.trim();
-  if (!s) return false;
-  if (s.startsWith('@') && s.length > 1 && !s.startsWith('@/')) s = s.slice(1).trim();
-  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
-    s = s.slice(1, -1).trim();
-  }
-  if (/^file:\/\//i.test(s)) {
-    const afterScheme = s.slice(7);
-    if (!afterScheme.startsWith('/')) {
-      const host = afterScheme.split(/[/?#\\]/)[0].toLowerCase();
-      if (
-        host &&
-        host !== 'localhost' &&
-        host !== '127.0.0.1' &&
-        host !== '[::1]' &&
-        host !== 'wsl.localhost' &&
-        host !== 'wsl$' &&
-        !/^[a-z]:$/i.test(host)
-      ) {
-        return true;
-      }
-    }
-    try {
-      s = decodeURIComponent(afterScheme);
-    } catch {
-      s = afterScheme;
-    }
-  }
-  if (/^[\\/]{2}/.test(s)) {
-    const rest = s.replace(/^[\\/]+/, '');
-    if (/^[?.][\\/]/.test(rest)) {
-      const inner = rest.slice(2).replace(/^[\\/]+/, '');
-      if (/^[A-Za-z]:(?:[\\/]|$)/.test(inner)) {
-        return false;
-      }
-      const uncMatch = inner.match(/^(?:global[\\/]+)*unc[\\/]+(.+)$/i);
-      if (uncMatch) {
-        const uncHost = uncMatch[1].split(/[\\/]/)[0].toLowerCase();
-        return uncHost !== 'localhost' && uncHost !== '127.0.0.1' && uncHost !== 'wsl.localhost' && uncHost !== 'wsl$';
-      }
-      // 除本地盘符与本地回环 UNC 白名单外，拦截全部 NT 设备路径（如 GLOBALROOT\Device\LanmanRedirector / WebDavRedirector / Mup 等）
-      return true;
-    }
-    const host = rest.split(/[\\/]/)[0].toLowerCase();
-    if (host === 'localhost' || host === '127.0.0.1' || host === 'wsl.localhost' || host === 'wsl$') {
-      return false;
-    }
-    return true;
-  }
-  // 拦截单斜杠变体 NT 设备/对象管理器前缀（/?/、/./、\??\、/GLOBALROOT/Device/...），与 inline-diff-filter.mjs 对齐
-  if (/^[\\/](?:[?.]+[\\/])+/.test(s)) return true;
-  if (/^[\\/]globalroot[\\/]/i.test(s)) return true;
-  if (
-    /^[\\/](?:global(?:root)?[\\/]+)*(?:unc|device[\\/]+(?:mup|lanmanredirector|webdavredirector|hgfs|vmhgfs|vboxsvr))(?:[\\/]|$)/i.test(
-      s
-    )
-  ) {
-    return true;
-  }
-  return false;
-}
-
-// 敏感凭据文件统一黑名单校验
+// Sensitive file path denylist (core path-guard primitives unified in src/security/path-guard.mjs)
 export function isSensitiveFilePath(filePath) {
   if (!filePath || typeof filePath !== 'string') return false;
   let normalized = filePath.replace(/\\/g, '/');
@@ -371,12 +229,15 @@ export function isSensitiveFilePath(filePath) {
   ) {
     return true;
   }
-  const rawSegs = lower.split('/').filter(Boolean);
-  const segPairs = rawSegs.map((raw) => ({ raw, clean: raw.replace(/[. ]+$/, '') }));
+  const {
+    hasNonDotEmptyCleanSeg,
+    hasNonDriveColon,
+    segPairs,
+    segs,
+    cleanNorm: cleanRelPath,
+  } = splitCleanPathSegments(normalized, { allowFileUriScheme: true });
   // 严禁静默丢弃纯点/纯空格段（如 ... / ....）与非盘符段冒号（NTFS ADS :stream），防绕过 .gemini 白名单与后缀检查
-  if (hasNonDriveColonSegment(lower.startsWith('file:///') ? lower.slice(8) : rawSegs) || segPairs.some((p) => !p.clean && p.raw !== '.')) return true;
-  const segs = segPairs.map((p) => p.clean || p.raw);
-  const cleanRelPath = (lower.startsWith('/') ? '/' : '') + segs.join('/');
+  if (hasNonDriveColon || hasNonDotEmptyCleanSeg) return true;
   if (
     cleanRelPath !== lower &&
     (SENSITIVE_SYS_PREFIX_RE.test(cleanRelPath) || SENSITIVE_SUBPATH_RE.test(cleanRelPath))
@@ -439,11 +300,6 @@ export function lookupMimeType(filePath, isBinary = false) {
 export const OMNI_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
 export const OMNI_OPEN_NOFOLLOW_RDONLY =
   fs.constants.O_RDONLY | (typeof fs.constants.O_NOFOLLOW === 'number' ? fs.constants.O_NOFOLLOW : 0);
-
-function hasDotDotSegment(rawPath) {
-  if (typeof rawPath !== 'string') return true;
-  return rawPath.split(/[\\/]+/).some((seg) => seg === '..');
-}
 
 // 解析本地路径、file:// URI 以及 #L10-L20 / :10:5 / (10,5) 行号定位
 export function parseRawPathInput(rawInput, workspaceHint = '') {
@@ -612,29 +468,6 @@ export function trimIncompleteUtf8Tail(buf) {
     return idx;
   }
   return len;
-}
-
-export function stripExtendedWinPrefix(p) {
-  const s = String(p || '');
-  if (/^\\\\\?\\[a-zA-Z]:\\/.test(s)) {
-    return s.slice(4);
-  }
-  return s;
-}
-
-export function canonicalizeRealPathSync(targetPath) {
-  const raw = String(targetPath || '');
-  if (!raw) return raw;
-  const fn = typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native : fs.realpathSync;
-  try {
-    return stripExtendedWinPrefix(fn(raw));
-  } catch {
-    return path.resolve(raw);
-  }
-}
-
-export async function realpathNativeCleanAsync(targetPath) {
-  return stripExtendedWinPrefix(await fs.promises.realpath(targetPath));
 }
 
 export function etagMatchesHeader(ifNoneMatch, etag) {

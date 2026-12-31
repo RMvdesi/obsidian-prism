@@ -7,19 +7,21 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
+  isBlockedUncPath,
+  hasNonDriveColonSegment,
+  hasWindowsShortNameSegment,
+  hasUserShortNameOutsideOsTmp,
+  canonicalizeRealPathSync,
+  realpathNativeCleanAsync,
+} from '../../src/security/path-guard.mjs';
+import {
   DEFAULT_HEAD_BYTES,
   normalizeViewerLang,
   MIME_BY_EXT,
   BLOCKED_EXTERNAL_EXEC_EXTS,
-  isBlockedUncPath,
   isSensitiveFilePath,
-  hasNonDriveColonSegment,
-  hasWindowsShortNameSegment,
-  hasUserShortNameOutsideOsTmp,
   OMNI_CONTROL_CHAR_RE,
   OMNI_OPEN_NOFOLLOW_RDONLY,
-  canonicalizeRealPathSync,
-  realpathNativeCleanAsync,
   etagMatchesHeader,
   detectPreviewKind,
   lookupMimeType,
