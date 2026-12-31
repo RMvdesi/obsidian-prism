@@ -1060,8 +1060,8 @@ test('2.38.0 holiday snow/frost seamless composer alignment, official model-sele
 test('Home snow --ag-cs-snow-top sync (mascot-independent), targetFps native fallback, and same-frame caret coalescing in ui-runtime.js', () => {
   const uiSrc = readUiRuntimeSource();
   assert.ok(
-    uiSrc.includes("const getTargetFps = () => cfg.targetFps || (curPm() === 'performance' ? '180' : 'native');"),
-    'getTargetFps() must default to native (0ms gap) in balanced/quality modes'
+    uiSrc.includes("const getTargetFps = () => cfg.targetFps || '180';") && uiSrc.includes('native: 0'),
+    'getTargetFps() must align fallback with CONFIG_SCHEMA (180) while preserving native (0ms gap)'
   );
 
   // Self-contained minimal DOM sandbox for ui-runtime.js Home snow + same-frame caret coalescing

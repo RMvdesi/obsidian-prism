@@ -162,8 +162,9 @@ test('Issue #315 batterySaver: static redlines, 4-platform schema sync, and Dock
   const csText = readCommonCs();
   const csEntries = readCsEntries('common');
   const swiftBuf = fs.readFileSync(path.join(ROOT, 'installer', 'macos', 'Common', 'CdpClient.swift'));
+  const swiftSsot = fs.readFileSync(path.join(ROOT, 'installer', 'macos', 'Common', 'GeneratedSsot.g.swift'), 'utf8');
   assert.ok(csText.includes('"batterySaver"'));
-  assert.ok(swiftBuf.toString('utf8').includes('"batterySaver"'));
+  assert.ok((swiftBuf.toString('utf8') + '\n' + swiftSsot).includes('"batterySaver"'));
   for (const e of csEntries) {
     assert.ok(e.buf.length <= 230283, `${e.rel} ${e.buf.length} B exceeds ratchet`);
   }

@@ -392,7 +392,7 @@ test('Issue #149 12-locale Prism Dock i18n copy (0 CJK in non-CJK) and Dock Appe
   assert.equal(CONFIG_SCHEMA.homeGlow.default, true);
   const appSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-appearance.js'), 'utf8');
   assert.ok(/eco:F\(\{[^}]*homeGlow:!1/.test(appSrc), 'Dock Appearance eco preset must disable homeGlow');
-  assert.ok(/wR\('homeGlow','appHomeGlow',mOv\(1\)\)/.test(appSrc), 'Dock Appearance must mount homeGlow toggle with motion/homeLayout override hint');
+  assert.ok(/wR\('homeGlow','appHomeGlow',(?:mOv\(1\)|mergeHint\(mOv\(1\),)/.test(appSrc), 'Dock Appearance must mount homeGlow toggle with motion/homeLayout override hint');
   const uiSrc = readUiRuntimeSource();
   assert.ok(uiSrc.includes("'homeGlow'"), 'ui-runtime.js must include homeGlow in BT_KEYS');
   assert.ok(uiSrc.includes('isGlowAllowed:'), 'ui-runtime.js must pass isGlowAllowed to home-ripple-host');

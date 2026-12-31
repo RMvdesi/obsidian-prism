@@ -194,7 +194,7 @@ test('1. Full 100-key validity matrix & SET-03 6-end SSOT alignment (case-insens
 
   // Verify zero private paths in JSON & Markdown output
   const serialized = JSON.stringify(report) + renderMatrixMarkdown(report);
-  assert.equal(/C:\\Users\\|workspace_program/i.test(serialized), false, 'Matrix output must never leak private host paths');
+  assert.equal(/(?:[A-Z]:[\\/]Users[\\/]|\/(?:home|Users)\/)[\w.-]+[\\/]/i.test(serialized), false, 'Matrix output must never leak private host paths');
 
   // SET-03: telemetryPassiveQuotaOnly is strictOn everywhere & case-insensitive coercion works identically in schema + dock-store
   assert.equal(schema.CONFIG_SCHEMA.telemetryPassiveQuotaOnly.stringBoolMode, 'strictOn');
@@ -331,7 +331,7 @@ test('3. SET-04: convReorder full lifecycle (UI toggle -> isolated config persis
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-svm-conv-'));
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
   const cfgPath = path.join(tmpDir, 'config.json');
-  const store = storeMod.createConfigStore({ configPath: cfgPath });
+  const store = storeMod.createConfigStore({ configFile: cfgPath });
   store.writeConfig({ ...schema.DEFAULT_CONFIG, language: 'zh-CN' });
 
   const { doc, sandbox, cleanup } = createDockVm({
@@ -583,7 +583,7 @@ test('5. SET-06: Cold-offline dock-shell fail-closed rollback, AI prefs/TTL/bind
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-svm-reset-'));
     t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
     const cfgPath = path.join(tmpDir, 'config.json');
-    const store = storeMod.createConfigStore({ configPath: cfgPath });
+    const store = storeMod.createConfigStore({ configFile: cfgPath });
     const before = {
       ...schema.DEFAULT_CONFIG,
       configVersion: 2,

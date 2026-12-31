@@ -498,8 +498,9 @@ test('8. Ch1 bundle integration, schema/native/Swift <=121111B, host-selectors, 
 
   const csText = readCommonCs();
   const swiftBuf = fs.readFileSync(path.join(ROOT, 'installer', 'macos', 'Common', 'CdpClient.swift'));
+  const swiftSsot = fs.readFileSync(path.join(ROOT, 'installer', 'macos', 'Common', 'GeneratedSsot.g.swift'), 'utf8');
   assert.ok(csText.includes('"strictInputFocus"'));
-  assert.ok(swiftBuf.toString('utf8').includes('"strictInputFocus"'));
+  assert.ok((swiftBuf.toString('utf8') + '\n' + swiftSsot).includes('"strictInputFocus"'));
   assert.ok(swiftBuf.length <= 121111, `CdpClient.swift ${swiftBuf.length} B must stay <= 121,111 B`);
 
   // Ch1 budget < 512,000 B & runtime VM lifecycle integration (on -> off -> on -> destroy)
