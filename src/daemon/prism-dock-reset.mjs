@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { assertNotSymlinkSync, hasSymlinkSegment, isDarwinSystemRootSymlink, writeFileAtomicSync } from './fs-atomic.mjs';
-import { createSnapshot, diffSnapshot, listSnapshots, restoreSnapshot } from './config-snapshot-service.mjs';
+import { createSnapshot, diffSnapshot, listSnapshots, restoreSnapshot, sanitizeSnapshotData } from './config-snapshot-service.mjs';
 
 const require = createRequire(import.meta.url);
 const {
@@ -84,7 +84,7 @@ export function safeConfig(cfg) {
 }
 
 export function beforeResetSnapshot(env, cfg) {
-  const scrubbed = safeConfig(cfg);
+  const scrubbed = sanitizeSnapshotData(safeConfig(cfg));
   const previous = RESET_SNAPSHOTS.get(env.baseDir);
   RESET_SNAPSHOTS.delete(env.baseDir);
   if (
@@ -144,11 +144,10 @@ export async function importPreferences(env, payload, hooks = {}) {
   const entries = Object.entries(raw);
   const resetKeys = getResetPreferenceKeys();
   const expectedResetValue = (key) => (Object.hasOwn(DEFAULT_CONFIG, key) ? DEFAULT_CONFIG[key] : SETTINGS_META[key]?.resetValue);
-  if (
-    (entries.length === resetKeys.length && resetKeys.every((key) => raw[key] === expectedResetValue(key)))
-    || (entries.length === 55 && entries.every(([k, v]) => resetKeys.includes(k) && v === expectedResetValue(k)))
-  ) {
-    return resetPreferences(env, entries.length === 55 ? entries.map(([k]) => k) : resetKeys, false, hooks);
+  // Only a complete legacy reset payload has reset semantics. Partial imports
+  // apply the supplied preferences even when every value matches a v1 default.
+  if (entries.length === resetKeys.length && resetKeys.every((key) => raw[key] === expectedResetValue(key))) {
+    return resetPreferences(env, resetKeys, false, hooks);
   }
   const { patch, appliedKeys, rejectedKeys } = filterValidPreferencePatch(entries);
   if (!appliedKeys.length) return { ok: false, code: 'empty_config_patch', appliedKeys, rejectedKeys };
@@ -189,7 +188,18 @@ export async function handleSnapshotAndResetAction(action, payload, env, hooks =
     case 'snapshot-restore': {
       if (!input.id) return { ok: false, code: 'snapshot_id_required' };
       const prevCfg = env.readConfig();
-      const result = restoreSnapshot(baseDir, input.id);
+      const result = restoreSnapshot(baseDir, input.id, {
+        mergeBeforeReset(snapshot) {
+          // Reset never changes opaque or protected settings. The redacted backup
+          // cannot reconstruct them. Keep their current local values off the wire.
+          const restored = { ...prevCfg };
+          for (const key of [...getResetPreferenceKeys(), 'features']) {
+            if (Object.hasOwn(snapshot, key)) restored[key] = snapshot[key];
+            else delete restored[key];
+          }
+          return restored;
+        },
+      });
       env.markConfig(result.config);
       const syncedCfg = typeof hooks.syncFeaturesAndAiAfterConfigWrite === 'function'
         ? await hooks.syncFeaturesAndAiAfterConfigWrite(env, result.config, { preserveExplicitDisabledFeatures: true })
@@ -197,11 +207,11 @@ export async function handleSnapshotAndResetAction(action, payload, env, hooks =
       if (typeof hooks.dismissStorageGuardIfDisabled === 'function') {
         await hooks.dismissStorageGuardIfDisabled(env.ctx, prevCfg, syncedCfg);
       }
-      return { ok: true, id: result.id, config: syncedCfg, refreshed: await env.refresh() };
+      return { ok: true, id: result.id, config: sanitizeSnapshotData(safeConfig(syncedCfg)), refreshed: await env.refresh() };
     }
     case 'config-export': {
       const exportedAt = new Date().toISOString();
-      const safeCfg = safeConfig(env.readConfig());
+      const safeCfg = sanitizeSnapshotData(safeConfig(env.readConfig()));
       const now = new Date();
       const pad2 = (n) => String(n).padStart(2, '0');
       const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;

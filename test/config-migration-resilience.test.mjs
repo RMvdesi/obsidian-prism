@@ -462,3 +462,48 @@ test('Stage 8 §11.2 (7): Atomic upgrade, malicious obsolete cleanup, and mid-co
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('A 55-field partial import keeps explicit choices and never infers reset from length', async (t) => {
+  const { importPreferences, getResetPreferenceKeys } = await import('../src/daemon/prism-dock-reset.mjs');
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'partial-pref-'));
+  t.after(() => fs.rmSync(baseDir, { recursive: true, force: true }));
+  const keys = getResetPreferenceKeys().filter(k => Object.hasOwn(DEFAULT_CONFIG, k) && k !== 'hiddenDockTabs');
+  const config = Object.fromEntries(keys.slice(0, 55).map(k => [k, DEFAULT_CONFIG[k]]));
+  assert.equal(Object.keys(config).length, 55);
+  assert.equal(config.homeRipple, true);
+  let disk = { ...createFreshInstallConfig(), features: { ai: false }, hiddenDockTabs: '' };
+  const env = { baseDir, readConfig: () => disk, refresh: async () => true };
+  const res = await importPreferences(env, { config }, { writeConfig: (_, cfg) => { disk = cfg; } });
+  assert.equal(res.ok, true);
+  assert.equal(disk.homeRipple, true);
+  assert.equal(disk.features.ai, false);
+  assert.equal(res.snapshotId, undefined);
+});
+
+test('Reset undo preserves unexported state and private theme fields stay out of exports and backups', async (t) => {
+  const { handleSnapshotAndResetAction } = await import('../src/daemon/prism-dock-reset.mjs');
+  const { sanitizeSnapshotData } = await import('../src/daemon/config-snapshot-service.mjs');
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'reset-undo-'));
+  t.after(() => fs.rmSync(baseDir, { recursive: true, force: true }));
+  const privateValue = 'should-stay-local';
+  let disk = { ...createFreshInstallConfig(), language: 'de', compatSeeded: true,
+    futureSetting: 42, themePrefs: { aurora: { accent: 'blue', authToken: privateValue } } };
+  const env = { baseDir, readConfig: () => disk, markConfig: cfg => { disk = cfg; }, refresh: async () => true };
+  const backup = await handleSnapshotAndResetAction('snapshot-create', { reason: 'before-reset' }, env);
+  assert.equal(JSON.stringify(backup).includes(privateValue), false);
+  const exported = await handleSnapshotAndResetAction('config-export', { writeFile: false }, env);
+  assert.equal(exported.config.themePrefs.aurora.accent, 'blue');
+  assert.equal(JSON.stringify(exported).includes(privateValue), false);
+  let tree = { secret: privateValue };
+  for (let i = 0; i < 19; i++) tree = { child: tree };
+  assert.equal(JSON.stringify(sanitizeSnapshotData(tree)).includes(privateValue), false);
+  disk = { ...disk, language: 'en', futureSetting: 43 };
+  const result = await handleSnapshotAndResetAction('snapshot-restore', { id: backup.id }, env);
+  assert.equal(result.ok, true);
+  assert.equal(JSON.stringify(result).includes(privateValue), false);
+  const saved = JSON.parse(fs.readFileSync(path.join(baseDir, 'config.json'), 'utf8'));
+  assert.equal(saved.language, 'de');
+  assert.equal(saved.compatSeeded, true);
+  assert.equal(saved.futureSetting, 43);
+  assert.equal(saved.themePrefs.aurora.authToken, privateValue);
+});
