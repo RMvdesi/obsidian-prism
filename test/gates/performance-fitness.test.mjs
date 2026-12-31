@@ -1015,8 +1015,8 @@ test('Performance Fitness 7: ui-runtime resolveHomeStudioCtl disposes and recrea
   api.destroy();
 });
 
-// ── 8: R2 永久性能红线门禁（V8 .prop IC / 0 preserveDrawingBuffer:true / 暗色 CSS <180KB + wallpaper 不写 html.style / Canvas 瘦身 + stub <2KB）──
-test('Performance Fitness 8 (R2 Permanent Redlines): V8 .prop IC lock, 0 preserveDrawingBuffer:true, dark CSS <180KB + wallpaper no html.style, lazy miniCrabs + single-canvas vial + stub <2KB', () => {
+// ── 8: R2 永久性能红线门禁（V8 .prop IC / 0 preserveDrawingBuffer:true / 暗色 CSS <180KB + wallpaper 不写 html.style / Canvas 瘦身 + stub <4KB (ADR-008)）──
+test('Performance Fitness 8 (R2 Permanent Redlines): V8 .prop IC lock, 0 preserveDrawingBuffer:true, dark CSS <180KB + wallpaper no html.style, lazy miniCrabs + single-canvas vial + stub <4KB', () => {
   const cdp = require(path.join(ROOT, 'cdp.js'));
   const cssPack = require(path.join(ROOT, 'src', 'compiler', 'css-pack.cjs'));
   const cssFlatten = require(path.join(ROOT, 'src', 'compiler', 'css-flatten.cjs'));
@@ -1098,7 +1098,7 @@ test('Performance Fitness 8 (R2 Permanent Redlines): V8 .prop IC lock, 0 preserv
   assert.ok(wpRoot && wpRoot.style['--ag-prism-wp-opacity'] === '0.4', 'wallpaper-client.js must sink --ag-prism-wp-* onto #ag-prism-wallpaper-root');
   wp.destroy();
 
-  // 8d) dual-mascot-rig miniCrabs 惰性 0 Canvas + vial-core 单 Canvas 纹理叠加 0 drawImage + periodic-picker-stub.js < 2048 B
+  // 8d) dual-mascot-rig miniCrabs 惰性 0 Canvas + vial-core 单 Canvas 纹理叠加 0 drawImage + periodic-picker-stub.js < 4096 B (ADR-008)
   const rig = require(path.join(ROOT, 'dual-mascot-rig.js'));
   const mDoc = { hidden: false };
   const mHtml = makeFakeElement('html', mDoc);

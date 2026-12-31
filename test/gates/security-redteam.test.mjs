@@ -148,7 +148,6 @@ test('Law 7c: Repo-wide AV redline gate (including vendor/, src/, installer/ and
   // Blocks passing destructive/self-delete or ad-hoc inline JS code to spawn/execFile regardless of variable naming.
   const ALLOWED_READONLY_DASH_E_PROBES = new Set([
     'src/platform/host-relaunch.cjs',
-    'tools/patch-asar.cjs',
   ]);
   const DESTRUCTIVE_INLINE_CODE_RE =
     /\b(?:rmSync|unlinkSync|rmdirSync|writeFileSync|renameSync|chmodSync|child_process)\b|\bfs\.(?:rm|unlink|rmdir)\b/;
