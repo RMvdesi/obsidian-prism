@@ -1307,7 +1307,7 @@ test('Motion tier subtle aligns to standard across home-popovers and workspace-f
   mh.destroy();
 });
 
-test('R3 locks: theme-toggle Borealis VT freeze/resume/aRv ownership, pop-style tooltip reclaim, QS CSS on-demand, cvEscaped reset & sLc cache', { skip: !HAS_BOREALIS_SRC ? 'external prism-borealis-console not present' : false }, async () => {
+test('R3 locks: theme-toggle Borealis VT freeze/resume/aRv ownership, QS CSS on-demand, cvEscaped reset & sLc cache', { skip: !HAS_BOREALIS_SRC ? 'external prism-borealis-console not present' : false }, async () => {
   const { createRequire } = await import('node:module');
   const require = createRequire(import.meta.url);
   const { createThemeToggleController } = require('../src/runtime/theme-toggle.js');
@@ -1376,44 +1376,6 @@ test('R3 locks: theme-toggle Borealis VT freeze/resume/aRv ownership, pop-style 
   assert.equal(hAttrs.get('data-ag-br-vt-freeze'), '1', 'must not clear outer aRv vt-freeze');
   assert.equal(dispatched.some((x) => x[1] === 'ag-br:vt-resume'), false);
   ctl.dispose();
-
-  // 2) bus-router excludes .animate-overview-panel from POP_LIVE_SEL & schedules tooltip reclaim even during keepUntil.pop
-  const routerDoc = new Map();
-  const rListeners = new Map();
-  const rTimers = [];
-  let rTid = 1;
-  let tooltipVisible = true;
-  const popEl = { id: 'ag-prism-borealis-pop-style', textContent: '', disabled: false, remove() { routerDoc.delete(this.id); } };
-  routerDoc.set(popEl.id, popEl);
-  const rDocObj = {
-    documentElement: { getAttribute: () => null, setAttribute() {}, removeAttribute() {} },
-    head: { appendChild(e) { routerDoc.set(e.id, e); return e; } },
-    getElementById: (id) => routerDoc.get(id) || null,
-    querySelector: (s) => (s === '[role="tooltip"],.compact-tooltip' || s.includes('[role="tooltip"]')) && tooltipVisible ? { tagName: 'DIV' } : null,
-    querySelectorAll: () => [],
-    addEventListener: (k, fn) => rListeners.set(k, fn),
-    removeEventListener: (k) => rListeners.delete(k),
-    dispatchEvent() {},
-    createElement: () => ({ id: '', textContent: '', disabled: false, setAttribute() {}, remove() {} }),
-  };
-  const rWin = {
-    document: rDocObj,
-    setTimeout: (fn, ms) => { const id = rTid++; rTimers.push({ id, fn, ms, cleared: false }); return id; },
-    clearTimeout: (id) => { const t = rTimers.find((x) => x.id === id); if (t) t.cleared = true; },
-    requestAnimationFrame: (fn) => { fn(); return 1; },
-    cancelAnimationFrame() {},
-    addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
-  };
-  const brMod = load('bus-router', rWin);
-  assert.equal(brMod.POP_LIVE_SEL.includes('.animate-overview-panel'), true, 'POP_LIVE_SEL must exclude .animate-overview-panel');
-  const router = brMod.createBusRouter(rDocObj);
-  router.applySheets(rDocObj, { textContent: '' }, '/*@BR_POP_S*/.p{color:#111}/*@BR_POP_E*/');
-  router.warmSheet('pop', 500);
-  rTimers.length = 0;
-  rListeners.get('pointerout')();
-  // HARD DEFECT LOCK (do NOT relax): Borealis R1-15 — pointerout during keepUntil must still queue tooltip reclaim.
-  assert.ok(rTimers.some((t) => !t.cleared && t.ms >= 80 && t.ms <= 580), 'pointerout during keepUntil must still queue tooltip reclaim (external Borealis defect R1-15 if onPtrOut returns early on rcT.pop)');
-  router.destroy();
 
   // 3) quick-settings keeps #ag-br-qs-css disabled until opened and re-disables after close
   const qsStyles = new Map();
@@ -1523,6 +1485,76 @@ test('R3 locks: theme-toggle Borealis VT freeze/resume/aRv ownership, pop-style 
   qs2.destroy();
   qsDoc.createElement = origCreate;
 });
+
+function tooltipReclaim(hideAt) {
+  // 2) bus-router excludes .animate-overview-panel from POP_LIVE_SEL & schedules tooltip reclaim even during keepUntil.pop
+  const routerDoc = new Map();
+  const rListeners = new Map();
+  const rTimers = [];
+  let rTid = 1;
+  let now = 1000;
+  const visible = () => now < 1000 + hideAt;
+  const tip = { nodeType: 1, tagName: 'DIV', isConnected: true, style: {},
+    getAttribute: k => k === 'role' ? 'tooltip' : null };
+  const popEl = { id: 'ag-prism-borealis-pop-style', textContent: '', disabled: false, remove() { routerDoc.delete(this.id); } };
+  routerDoc.set(popEl.id, popEl);
+  const rDocObj = {
+    documentElement: { getAttribute: () => null, setAttribute() {}, removeAttribute() {} },
+    head: { appendChild(e) { routerDoc.set(e.id, e); return e; } },
+    getElementById: (id) => routerDoc.get(id) || null,
+    querySelector: (s) => (s === '[role="tooltip"],.compact-tooltip' || s.includes('[role="tooltip"]')) && visible() ? tip : null,
+    querySelectorAll: s => s.includes('[role="tooltip"]') && visible() ? [tip] : [],
+    addEventListener: (k, fn) => rListeners.set(k, fn),
+    removeEventListener: (k) => rListeners.delete(k),
+    dispatchEvent() {},
+    createElement: () => ({ id: '', textContent: '', disabled: false, setAttribute() {}, remove() {} }),
+  };
+  const rWin = {
+    document: rDocObj,
+    setTimeout: (fn, ms) => { const id = rTid++; rTimers.push({ id, fn, ms, due: now + ms, cleared: false }); return id; },
+    clearTimeout: (id) => { const t = rTimers.find((x) => x.id === id); if (t) t.cleared = true; },
+    requestAnimationFrame: (fn) => { fn(); return 1; },
+    cancelAnimationFrame() {},
+    addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+  };
+  runInNewContext(readB('borealis-bus-router.js'), {
+    window: rWin, document: rDocObj, Date: class extends Date { static now() { return now; } },
+  });
+  const brMod = rWin.__agPrismBorealisModules;
+  assert.equal(brMod.POP_LIVE_SEL.includes('.animate-overview-panel'), true, 'POP_LIVE_SEL must exclude .animate-overview-panel');
+  const router = brMod.createBusRouter(rDocObj);
+  router.applySheets(rDocObj, { textContent: '' }, '/*@BR_POP_S*/.p{color:#111}/*@BR_POP_E*/');
+  router.warmSheet('pop', 500);
+  // Keep the original timer alive. An exit may finish before or after it fires.
+  const firstExitTimer = rTid;
+  now += 450;
+  rListeners.get('pointerout')();
+  const rescheduled = rTimers.some(t => t.id >= firstExitTimer && !t.cleared && t.ms >= 80 && t.ms <= 580);
+  try {
+    for (let i = 0; i < 12; i++) {
+      const timer = rTimers.filter(t => !t.cleared).sort((a, b) => a.due - b.due)[0];
+      if (!timer || timer.due > 4000) break;
+      now = timer.due;
+      timer.cleared = true;
+      timer.fn();
+      if (visible()) assert.equal(popEl.disabled, false, 'a live tooltip still needs its stylesheet');
+    }
+    return { disabled: popEl.disabled, rescheduled, pending: rTimers.filter(t => !t.cleared).length };
+  } finally {
+    router.destroy();
+  }
+}
+
+test('R3 pop-style tooltip reclaim during keepUntil handles early and late exits',
+  { skip: !HAS_BOREALIS_SRC ? 'external prism-borealis-console not present' : false }, () => {
+    const early = tooltipReclaim(480);
+    const late = tooltipReclaim(600);
+    assert.equal(early.disabled, true, 'tooltip gone before the warm timer must release pop CSS');
+    assert.equal(late.disabled, true, 'tooltip hidden after the warm timer must still release pop CSS without another event');
+    assert.equal(early.pending + late.pending, 0);
+    // Retain the strict R1-15 pointerout scheduling contract in both cases.
+    assert.ok(early.rescheduled && late.rescheduled, 'pointerout during keepUntil must still queue tooltip reclaim (80..580ms)');
+  });
 
 test('Ambient stage pairs OAuth-style on-demand 2D capsule field with 100% opaque Pixel tonal dual-hill fluid', { skip: !HAS_BOREALIS_SRC ? 'external prism-borealis-console not present' : false }, () => {
   const livCss = readB('borealis-styles-living.css');
