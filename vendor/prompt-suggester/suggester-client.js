@@ -733,13 +733,27 @@ bgDoneAt.delete(cid);
 if (!settleTimer && !inflight.has(cid)) regIdleSig(cid, snap.view);
 syncCards();
 };
+const VT_RESUME_EVENTS = ['ag-theme:vt-resume', 'ag-br:vt-resume'];
 const isVtB = () => {
 const h = doc?.documentElement;
-return Boolean(h?.classList?.contains?.('ag-th-sw') || h?.getAttribute?.('data-ag-br-vt-freeze') === '1');
+return Boolean(
+h?.classList?.contains?.('ag-th-sw') ||
+h?.getAttribute?.('data-ag-theme-vt-freeze') === '1' ||
+h?.getAttribute?.('data-ag-br-vt-freeze') === '1'
+);
 };
 const isTrG = () => Boolean(isVtB() || (win?.__agDomBus || win?.__agPrismDomBus)?.isTransitionGuarded?.());
-let vtOff = null;
+let vtOff = null, lastVtCycle = null, lastVtAt = -1;
 const clrVt = () => { if (vtOff) { safeRun(vtOff); vtOff = null; } };
+const isDupVtResume = (ev) => {
+const cid = ev?.detail?.cycleId;
+const now = nowMs();
+if (cid !== undefined && cid !== null && cid === lastVtCycle) return true;
+if ((cid === undefined || cid === null) && lastVtAt >= 0 && now - lastVtAt < 50) return true;
+lastVtCycle = cid !== undefined && cid !== null ? cid : null;
+lastVtAt = now;
+return false;
+};
 const schedMount = () => {
 if (destroyed || !config.enabled || mountRaf) return;
 const onMountTick = () => {
@@ -755,13 +769,20 @@ const schedMut = () => {
 if (destroyed || !config.enabled) return;
 clrMut(); clrVt();
 const vt = isVtB(), g = vt || isTrG();
-const fire = () => { clrVt(); mutDebounceTimer = 0; if (isTrG()) return schedMut(); schedMount(); };
+let fired = false;
+const fire = (ev) => {
+if (fired) return;
+if (ev && isDupVtResume(ev)) return;
+fired = true;
+clrMut(); clrVt();
+if (isTrG()) return schedMut();
+schedMount();
+};
 if (vt && isFn(doc?.addEventListener)) {
-const onR = () => { clrMut(); fire(); };
-doc.addEventListener('ag-br:vt-resume', onR, { once: true });
-vtOff = () => doc.removeEventListener?.('ag-br:vt-resume', onR);
+for (const evName of VT_RESUME_EVENTS) doc.addEventListener(evName, fire);
+vtOff = () => { for (const evName of VT_RESUME_EVENTS) doc.removeEventListener?.(evName, fire); };
 }
-mutDebounceTimer = setTimeout(fire, vt ? 1100 : (g ? 320 : 120));
+mutDebounceTimer = setTimeout(() => fire(null), vt ? 1100 : (g ? 320 : 120));
 };
 const activateRuntime = () => {
 if (destroyed || runtimeActive) return;

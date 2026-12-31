@@ -428,7 +428,8 @@
       lastSig = renderSig; host.syncScrollMargin(listEl, rootEl); syncHideCss();
     }
 
-    let renderRafIsTimer = false, vtResumeOff = null;
+    let renderRafIsTimer = false, vtResumeOff = null, lastVtCycle = null, lastVtAt = -1;
+    const VT_RESUME_EVENTS = ['ag-theme:vt-resume', 'ag-br:vt-resume'];
     function clrVtWait() { if (vtResumeOff) { safe(vtResumeOff); vtResumeOff = null; } }
     function cxlRaf() {
       clrVtWait();
@@ -437,19 +438,42 @@
       if (isT) safe(() => clearTimeout(id));
       else safe(() => (isFn(win?.cancelAnimationFrame) ? win.cancelAnimationFrame(id) : cancelAnimationFrame(id)));
     }
-    const isVtBusy = () => { const h = docEl(); return Boolean(h?.classList?.contains?.('ag-th-sw') || ga(h, 'data-ag-br-vt-freeze') === '1'); };
+    const isVtBusy = () => {
+      const h = docEl();
+      return Boolean(
+        h?.classList?.contains?.('ag-th-sw') ||
+        ga(h, 'data-ag-theme-vt-freeze') === '1' ||
+        ga(h, 'data-ag-br-vt-freeze') === '1'
+      );
+    };
+    const isDupVtResume = (ev) => {
+      const cid = ev?.detail?.cycleId;
+      const now = Date.now();
+      if (cid !== undefined && cid !== null && cid === lastVtCycle) return true;
+      if ((cid === undefined || cid === null) && lastVtAt >= 0 && now - lastVtAt < 50) return true;
+      lastVtCycle = cid !== undefined && cid !== null ? cid : null;
+      lastVtAt = now;
+      return false;
+    };
     function schedRender(immediate = false) {
       if (destroyed) return;
       if (immediate) { cxlRaf(); safe(renderPartitions); return; }
       if (renderRaf) return;
       const bus = getDomBus(win), vt = isVtBusy();
       if (vt || bus?.isTransitionGuarded?.()) {
-        const wake = () => { cxlRaf(); if (!destroyed) schedRender(false); };
+        let fired = false;
+        const wake = (ev) => {
+          if (fired) return;
+          if (ev && isDupVtResume(ev)) return;
+          fired = true;
+          cxlRaf();
+          if (!destroyed) schedRender(false);
+        };
         if (vt && isFn(doc?.addEventListener)) {
-          doc.addEventListener('ag-br:vt-resume', wake, { once: true });
-          vtResumeOff = () => doc.removeEventListener?.('ag-br:vt-resume', wake);
+          for (const evName of VT_RESUME_EVENTS) doc.addEventListener(evName, wake);
+          vtResumeOff = () => { for (const evName of VT_RESUME_EVENTS) doc.removeEventListener?.(evName, wake); };
         }
-        renderRafIsTimer = true; renderRaf = after(wake, vt ? 900 : 200);
+        renderRafIsTimer = true; renderRaf = after(() => wake(null), vt ? 900 : 200);
         return;
       }
       let ran = 0;

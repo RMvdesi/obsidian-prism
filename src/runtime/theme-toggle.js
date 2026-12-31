@@ -24,6 +24,10 @@
   const TC = 'theme-dark|theme-light|dark|light|dark-theme|light-theme'.split('|');
   const NT = 'ag-th-sw';
   const CS = 'color-scheme';
+  const VT_FREEZE_ATTR = 'data-ag-theme-vt-freeze';
+  const LEGACY_VT_FREEZE_ATTR = 'data-ag-br-vt-freeze';
+  const VT_PAUSE_EVENTS = Object.freeze(['ag-theme:vt-pause', 'ag-br:vt-pause']);
+  const VT_RESUME_EVENTS = Object.freeze(['ag-theme:vt-resume', 'ag-br:vt-resume']);
 
   function createThemeToggleController(ctx) {
     const { W, D, gC, sO, gL, isD, mR, aR, eO, oT, gM, sA } = ctx;
@@ -32,11 +36,13 @@
     const de = () => D.documentElement;
     const qs = (s, r = D) => r?.querySelector?.(s) || null;
     const clHas = (e, c) => Boolean(e?.classList?.contains?.(c));
-    const isExt = (e) => { const t = e?.getAttribute?.('data-ag-theme-id'); return Boolean((t && t !== 'classic') || e?.getAttribute?.('data-ag-prism-theme-pack')); };
+    const getThemeId = (e) => String(e?.getAttribute?.('data-ag-theme-id') || '').trim().toLowerCase();
+    const isExt = (e) => { const t = getThemeId(e); return Boolean((t && t !== 'classic') || e?.getAttribute?.('data-ag-prism-theme-pack')); };
+    const hasVtFreeze = (e) => Boolean(e?.getAttribute?.(VT_FREEZE_ATTR) === '1' || e?.getAttribute?.(LEGACY_VT_FREEZE_ATTR) === '1');
     const sp = (e, k, v) => e?.style?.setProperty?.(k, v);
     const gp = (e, k) => e?.style?.getPropertyValue?.(k) || '';
 
-    let sn = null, dm = '', gn = 0, pd = null, gT = 0, tT = 0, lp = 0, ld = 0, bt = null, idEl = null, idHad = false, wpSeq = 1, wg = 0, vfEl = null, ownFrz = false;
+    let sn = null, dm = '', gn = 0, pd = null, gT = 0, tT = 0, lp = 0, ld = 0, bt = null, idEl = null, idHad = false, wpSeq = 1, wg = 0, vfEl = null, ownFrz = false, frzCycle = 0, frzTheme = '';
     const VF_ID = 'ag-br-vt-freeze-style';
     const setVfCss = (on) => {
       try {
@@ -51,22 +57,43 @@
         if (vfEl) vfEl.disabled = !on;
       } catch {}
     };
-    const emitVt = (ev) => {
+    const emitVtPair = (kind, detail) => {
       if (typeof W.CustomEvent !== 'function') return;
-      for (const tg of [W, D]) try { tg?.dispatchEvent?.(new W.CustomEvent(ev)); } catch {}
+      const names = kind === 'pause' ? VT_PAUSE_EVENTS : VT_RESUME_EVENTS;
+      const init = detail ? { detail } : undefined;
+      for (const ev of names) {
+        for (const tg of [W, D]) try { tg?.dispatchEvent?.(new W.CustomEvent(ev, init)); } catch {}
+      }
     };
     const vtFrz = (on) => {
       const h = de();
-      if (h) on ? sA(h, 'data-ag-br-vt-freeze', '1') : h.removeAttribute?.('data-ag-br-vt-freeze');
+      const apply = (el) => {
+        if (!el) return;
+        if (on) {
+          sA(el, VT_FREEZE_ATTR, '1');
+          sA(el, LEGACY_VT_FREEZE_ATTR, '1');
+        } else {
+          el.removeAttribute?.(VT_FREEZE_ATTR);
+          el.removeAttribute?.(LEGACY_VT_FREEZE_ATTR);
+        }
+      };
+      apply(h);
       for (const s of ['[data-testid="sidebar-split"]>div:first-child', '[data-testid="pane-titlebar-toolbar"]']) {
-        const el = qs(s);
-        if (el) on ? sA(el, 'data-ag-br-vt-freeze', '1') : el.removeAttribute?.('data-ag-br-vt-freeze');
+        apply(qs(s));
       }
       setVfCss(on);
     };
     const htb = () => W?.__agPrismHostThemeBridge || (typeof globalThis !== 'undefined' ? globalThis.__agPrismHostThemeBridge : null);
     const hasHost = () => Boolean(htb()?.isAvailable?.(D, W));
-    const clrTr = (emitRes) => { CT(gT); gT = 0; pd = null; de()?.classList?.remove?.(NT); if (ownFrz) { ownFrz = false; vtFrz(false); if (emitRes) emitVt('ag-br:vt-resume'); } };
+    const clrTr = (emitRes) => {
+      CT(gT); gT = 0; pd = null; de()?.classList?.remove?.(NT);
+      if (ownFrz) {
+        const detail = { cycleId: frzCycle, themeId: frzTheme };
+        ownFrz = false; frzCycle = 0; frzTheme = '';
+        vtFrz(false);
+        if (emitRes) emitVtPair('resume', detail);
+      }
+    };
     const osD = () => (typeof W.matchMedia === 'function' ? W.matchMedia('(prefers-color-scheme: dark)')?.matches : undefined);
     const ov = () => (hasHost() ? htb().getMode?.(D, W) || 'auto' : gC().themeOverride || 'auto');
     const isWpOn = () => {
@@ -251,18 +278,19 @@
       const y = oy > 0 || oy === 0 ? oy : r?.height ? (r.top + r.height / 2) | 0 : 48;
       const ok = () => !isD() && g === gn;
       const ext = isExt(h);
-      const isBr = h.getAttribute?.('data-ag-theme-id') === 'borealis';
-      const hadFrz = ext && h.getAttribute?.('data-ag-br-vt-freeze') === '1';
+      const themeId = getThemeId(h) || (ext ? 'external' : 'classic');
+      const usesCustomVtCss = themeId === 'borealis' || h.getAttribute?.('data-ag-theme-vt-css') === '1';
+      const hadFrz = ext && hasVtFreeze(h);
       const useVt = typeof D.startViewTransition === 'function' && !mR() && gC().performanceMode !== 'performance';
       pd = ed; CT(gT);
       if (!ext) h.classList?.add?.(NT);
       else if (useVt && !hadFrz) {
-        ownFrz = true; vtFrz(true);
-        if (isBr) {
-          const mr = Math.ceil(Math.hypot(Math.max(x, iw - x), Math.max(y, ih - y)));
-          sp(h, '--vt-x', `${Math.round(x)}px`); sp(h, '--vt-y', `${Math.round(y)}px`); sp(h, '--vt-r', `${mr}px`);
-          emitVt('ag-br:vt-pause');
-        }
+        ownFrz = true; frzCycle = g; frzTheme = themeId; vtFrz(true);
+        const mr = Math.ceil(Math.hypot(Math.max(x, iw - x), Math.max(y, ih - y)));
+        sp(h, '--vt-x', `${Math.round(x)}px`); sp(h, '--vt-y', `${Math.round(y)}px`); sp(h, '--vt-r', `${mr}px`);
+        emitVtPair('pause', { cycleId: g, themeId });
+      } else if (useVt && ownFrz) {
+        frzCycle = g; frzTheme = themeId;
       }
 
       let pDone = 0;
@@ -307,7 +335,7 @@
         let vt;
         try { vt = D.startViewTransition(cm); } catch { cm(); }
         if (vt?.ready?.then) {
-          if (!isBr) {
+          if (!usesCustomVtCss) {
             const xp = ((x / iw) * 100).toFixed(2), yp = ((y / ih) * 100).toFixed(2);
             const rp = ((Math.hypot(Math.max(x, iw - x), Math.max(y, ih - y)) / (Math.hypot(iw, ih) / Math.SQRT2)) * 100).toFixed(2);
             const c = (z) => `circle(${z}% at ${xp}% ${yp}%)`;
@@ -351,7 +379,12 @@
       gT = tT = lp = 0;
       pd = null;
       de()?.classList?.remove?.(NT);
-      if (ownFrz) { ownFrz = false; vtFrz(false); emitVt('ag-br:vt-resume'); }
+      if (ownFrz) {
+        const detail = { cycleId: frzCycle, themeId: frzTheme };
+        ownFrz = false; frzCycle = 0; frzTheme = '';
+        vtFrz(false);
+        emitVtPair('resume', detail);
+      }
       if (full) {
         try { vfEl?.remove?.(); } catch {}
         vfEl = null;

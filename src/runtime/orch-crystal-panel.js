@@ -60,7 +60,13 @@
       return p === 'warm' || p === 'claude' || (!dk && p === 'obsidian' && ga(h, 'data-ag-cs-light-preset') === 'alabaster') ? 'warm' : 'default';
     };
     const isZhTw = () => /^zh[-_](?:tw|hk|mo|hant)/i.test(String(ga(getRootHtml(), 'data-ag-cs-lang') || getCfg?.()?.language || ''));
-    const isEffortSliderOff = () => ga(getRootHtml(), 'data-ag-cs-effort-slider') === 'off' || ga(getRootHtml(), 'data-ag-theme-id') === 'borealis' || getCfg?.()?.effortSliderModule === 'off';
+    const isExternalThemeActive = () => {
+      const h = getRootHtml();
+      const tid = String(ga(h, 'data-ag-theme-id') || getCfg?.()?.themeId || 'classic').trim().toLowerCase();
+      const hasExtPack = Boolean((tid && tid !== 'classic') || ga(h, 'data-ag-prism-theme-pack'));
+      return hasExtPack && ga(h, 'data-ag-theme-cap-effort-slider') !== 'on';
+    };
+    const isEffortSliderOff = () => ga(getRootHtml(), 'data-ag-cs-effort-slider') === 'off' || isExternalThemeActive() || getCfg?.()?.effortSliderModule === 'off';
     const readRootAmbientFloat = () => {
       const r = ga(getRootHtml(), 'data-ag-cs-ambient');
       if (G.__agPrismRipple?.parseAmbientScale) return G.__agPrismRipple.parseAmbientScale(r);
