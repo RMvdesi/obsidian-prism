@@ -34,6 +34,8 @@
     "lint": "biome lint",
     "lint:changed": "biome lint --changed",
     "format:check": "biome format",
+    "health": "node scripts/health-report.mjs",
+    "release:check": "node scripts/release-check.mjs",
     "compat:probe": "node scripts/probe-host-compat.mjs",
     "workbench": "node workbench/server.cjs",
     "inject": "node inject.js",

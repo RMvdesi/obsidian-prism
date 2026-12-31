@@ -36,7 +36,7 @@ jobs:
       - name: Verify single version SSOT sync
         run: npm run version:check
 
-      - name: Install dev-only lint toolchain (Biome, --ignore-scripts)
+      - name: Install dev-only lint & build toolchain (Biome + esbuild, --ignore-scripts)
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Biome error regression gate (full repository, 0 exclusions)
@@ -44,6 +44,15 @@ jobs:
         run: |
           # Enforce strict 0 Biome errors across 100% of the repository with zero exclusions.
           npx --no-install biome lint --diagnostic-level=error --reporter=concise .
+
+      - name: Verify real release esbuild+deflateB91 & native-fallback dual-track channel build
+        run: |
+          node scripts/build-channels.mjs --no-write --compare
+          node scripts/build-channels.mjs --no-esbuild --no-write --compare
+          node --test test/build-channels-esbuild.test.mjs
+
+      - name: Run engineering health report (0 Tier-A blockers)
+        run: npm run health -- --no-write
 
   test:
     name: Node ${{ matrix.node }} (${{ matrix.os }})
