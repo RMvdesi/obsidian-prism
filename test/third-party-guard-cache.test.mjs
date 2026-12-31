@@ -725,3 +725,153 @@ test('7. Dynamic provider .class and [attr] detection via G.__agPrismCompatProvi
   };
   assert.equal(guard.isForeignPluginNode(classNameOnly), true);
 });
+
+test('8. Red-team F1-F5 regressions: syncSl reconnect drain, same-tick MO drain, unstamped ancestor stamp cleanup, isPrismOwn stale stamp clear, and body-only observer safety', async () => {
+  const { doc, win, guard, domBus, mos } = createSandboxEnv({ withDomBus: true });
+  try {
+    // F3 (ATK-5): observeBody-only subscriber must NOT claim document-root foreign cache safety
+    const unsubBody = domBus.subscribe('body-only', () => {}, {
+      doc,
+      win,
+      observeBody: true,
+      observeOptions: { childList: true, subtree: true, attributes: true, attributeFilter: [...guard.FOREIGN_OBSERVE_ATTRS] },
+    });
+    assert.equal(domBus.isForeignCacheObserving(), false, 'body-only observer must not blind <head>/<html> mutations');
+    const headStyle = doc.createElement('style');
+    doc.head.appendChild(headStyle);
+    assert.equal(guard.isForeignPluginNode(headStyle), false);
+    headStyle.id = 'ag-claude-style-theme-vars';
+    assert.equal(guard.isForeignPluginNode(headStyle), true, '<head> mutation must stay live under body-only observer');
+    unsubBody();
+
+    // Activate full documentElement root observer
+    const delivered = [];
+    const unsubRoot = domBus.subscribe(
+      'root-sub',
+      (muts) => {
+        delivered.push(...muts);
+      },
+      {
+        doc,
+        win,
+        priority: 'high',
+        observeOptions: {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          characterData: true,
+          attributeFilter: [...guard.FOREIGN_OBSERVE_ATTRS],
+        },
+      }
+    );
+    assert.equal(domBus.isForeignCacheObserving(), true);
+    const rootMo1 = mos.find((m) => m.connected && m.opts?.subtree === true);
+    assert.ok(rootMo1);
+
+    // F1 (ATK-1): syncSl reconnect must drain pending records AND invalidate foreign cache epoch
+    const p1 = doc.createElement('div');
+    const c1 = doc.createElement('button');
+    p1.appendChild(c1);
+    doc.body.appendChild(p1);
+    assert.equal(guard.isForeignPluginNode(c1), false);
+    const epBeforeReconnect = guard.getCacheEpoch();
+    p1.id = 'antigravity-quota-widget';
+    rootMo1.pending.push({ type: 'attributes', target: p1, attributeName: 'id' });
+    const unsubExtra = domBus.subscribe('extra-attr', () => {}, {
+      doc,
+      win,
+      observeOptions: { childList: true, subtree: true, attributes: true, attributeFilter: ['data-extra-test-attr'] },
+    });
+    assert.ok(guard.getCacheEpoch() > epBeforeReconnect, 'syncSl reconnect must bump foreign cache epoch');
+    assert.equal(guard.isForeignPluginNode(c1), true, 'reconnected observer must not leave stale false cache');
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.ok(
+      delivered.some((r) => r.target === p1 && r.attributeName === 'id'),
+      'syncSl reconnect must replay pending pre-disconnect records to subscribers'
+    );
+    unsubExtra();
+
+    // F5 (ATK-2): same-tick queued MO records drained synchronously on cache read without losing delivery
+    const rootMo2 = mos.find((m) => m.connected && m.opts?.subtree === true);
+    const p2 = doc.createElement('div');
+    const c2 = doc.createElement('span');
+    p2.appendChild(c2);
+    doc.body.appendChild(p2);
+    assert.equal(guard.isForeignPluginNode(c2), false);
+    p2.setAttribute('data-ag-pulse-bar', 'true');
+    rootMo2.pending.push({ type: 'attributes', target: p2, attributeName: 'data-ag-pulse-bar' });
+    assert.equal(guard.isForeignPluginNode(c2), true, 'same-tick attribute mutation must invalidate cache immediately');
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.ok(
+      delivered.some((r) => r.target === p2 && r.attributeName === 'data-ag-pulse-bar'),
+      'drainPendingForeignEpoch must replay drained records to subscribers on microtask'
+    );
+
+    // Pure characterData queued in pending must NOT bump cache epoch or cause parent walks
+    const epBeforeCd = guard.getCacheEpoch();
+    c2._resetParentReadCount();
+    p2._resetParentReadCount();
+    rootMo2.pending.push({ type: 'characterData', target: { nodeType: 3, parentElement: c2, parentNode: c2 } });
+    assert.equal(guard.isForeignPluginNode(c2), true);
+    assert.equal(guard.getCacheEpoch(), epBeforeCd, 'queued characterData must not invalidate foreign cache epoch');
+    assert.equal(c2._getParentReadCount(), 0, 'characterData drain must keep O(1) cache hit');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // discardMutations() cancels pending drained replay cleanly
+    const delCountBefore = delivered.length;
+    rootMo2.pending.push({ type: 'attributes', target: p2, attributeName: 'class' });
+    domBus.drainPendingForeignEpoch();
+    domBus.discardMutations();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(delivered.length, delCountBefore, 'discardMutations must cancel queued drained replay');
+
+    // F2 (ATK-3A & ATK-3B): unstamped parent losing foreign id & unmarked wrapper moving to host clear child Prism stamps
+    const cont = doc.createElement('div', { id: 'antigravity-quota-widget' });
+    const menuA = doc.createElement('div', { attrs: { role: 'menu' } });
+    cont.appendChild(menuA);
+    doc.body.appendChild(cont);
+    guard.markPrismForeignStamp(menuA);
+    assert.equal(guard.isPrismForeignStamped(cont), false);
+    assert.equal(menuA.getAttribute('data-ag-ext-plugin'), '1');
+    cont.removeAttribute('id');
+    guard.invalidateForeignCache();
+    guard.stampForeignMutation({ type: 'attributes', target: cont, attributeName: 'id' });
+    assert.equal(menuA.getAttribute('data-ag-ext-plugin'), null, 'ATK-3A: unstamped parent attr loss must clear child Prism stamp');
+
+    const extBox = doc.createElement('div', { id: 'antigravity-quota-widget' });
+    const wrapper = doc.createElement('div');
+    const menuB = doc.createElement('div', { attrs: { role: 'menu' } });
+    wrapper.appendChild(menuB);
+    extBox.appendChild(wrapper);
+    doc.body.appendChild(extBox);
+    guard.markPrismForeignStamp(menuB);
+    const hostBox = doc.createElement('div');
+    doc.body.appendChild(hostBox);
+    hostBox.appendChild(wrapper);
+    guard.invalidateForeignCache();
+    guard.stampForeignMutation({ type: 'childList', target: hostBox, addedNodes: [wrapper], removedNodes: [] });
+    assert.equal(menuB.getAttribute('data-ag-ext-plugin'), null, 'ATK-3B: moving unmarked wrapper to host must clear child Prism stamp');
+
+    // F4 (ATK-4A): Prism-stamped node gaining data-ag-owned="1" cleans stale self-stamp while keeping intentional dual-stamped modals
+    const reused = doc.createElement('div');
+    doc.body.appendChild(reused);
+    guard.markPrismForeignStamp(reused);
+    reused.setAttribute('data-ag-owned', '1');
+    assert.equal(guard.isForeignPluginNode(reused), false);
+    assert.equal(reused.getAttribute('data-ag-ext-plugin'), null, 'ATK-4A: stale Prism self-stamp must clear on isPrismOwn');
+    assert.equal(guard.isPrismForeignStamped(reused), false);
+
+    const dualModal = doc.createElement('div', { attrs: { 'data-ag-owned': '1', 'data-ag-ext-plugin': '1' } });
+    doc.body.appendChild(dualModal);
+    assert.equal(guard.isForeignPluginNode(dualModal), false);
+    assert.equal(dualModal.getAttribute('data-ag-ext-plugin'), '1', 'ATK-4B: intentional dual-stamped Prism modal stays intact');
+
+    unsubRoot();
+  } finally {
+    domBus.dispose(doc);
+  }
+});

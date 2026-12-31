@@ -45,6 +45,7 @@
 
   const _foreignCache = new WeakMap();
   const _prismStampedExt = new WeakSet();
+  let _prismStampedCount = 0;
   let _cacheEpoch = 1;
 
   function invalidateForeignCache() {
@@ -62,8 +63,8 @@
     return bus && typeof bus.isObserving === 'function' ? bus : null;
   }
 
-  function isDomBusCacheTrusted() {
-    const bus = getActiveDomBus();
+  function isDomBusCacheTrusted(busArg) {
+    const bus = busArg || getActiveDomBus();
     if (!bus) return false;
     if (typeof bus.isForeignCacheObserving === 'function') return bus.isForeignCacheObserving() === true;
     return bus.isObserving() === true;
@@ -82,13 +83,17 @@
     if (hasA(el, 'data-ag-ext-plugin')) return false;
     if (typeof el.setAttribute !== 'function') return false;
     el.setAttribute('data-ag-ext-plugin', '1');
-    _prismStampedExt.add(el);
+    if (!_prismStampedExt.has(el)) {
+      _prismStampedExt.add(el);
+      _prismStampedCount += 1;
+    }
     return true;
   }
 
   function clearPrismForeignStamp(el) {
     if (!isEl(el) || !_prismStampedExt.has(el)) return false;
     _prismStampedExt.delete(el);
+    if (_prismStampedCount > 0) _prismStampedCount -= 1;
     if (getA(el, 'data-ag-ext-plugin') === '1') {
       el.removeAttribute?.('data-ag-ext-plugin');
     }
@@ -134,9 +139,15 @@
 
   function isForeignPluginNode(rawEl) {
     const el = normEl(rawEl);
-    if (!isEl(el) || isPrismOwn(el)) return false;
-    const canUseCache = isDomBusCacheTrusted() && el.isConnected !== false;
+    if (!isEl(el)) return false;
+    if (isPrismOwn(el)) {
+      if (_prismStampedExt.has(el)) clearPrismForeignStamp(el);
+      return false;
+    }
+    const bus = getActiveDomBus();
+    const canUseCache = Boolean(bus && isDomBusCacheTrusted(bus) && el.isConnected !== false);
     if (canUseCache) {
+      bus.drainPendingForeignEpoch?.();
       const hit = _foreignCache.get(el);
       if (hit && hit.ep === _cacheEpoch) return hit.v;
     }
@@ -166,7 +177,9 @@
     }
   };
   const clearStalePrismStampsInSubtree = (rootEl) => {
-    if (!isEl(rootEl) || !rootEl.querySelectorAll || !(rootEl.firstElementChild || rootEl.children?.length)) return;
+    if (_prismStampedCount <= 0 || !isEl(rootEl) || !rootEl.querySelectorAll || !(rootEl.firstElementChild || rootEl.children?.length)) return;
+    const tag = String(rootEl.tagName || '').toUpperCase();
+    if (tag === 'HTML' || tag === 'BODY') return;
     const stamped = rootEl.querySelectorAll('[data-ag-ext-plugin="1"]') || [];
     for (let i = 0; i < stamped.length; i++) {
       if (_prismStampedExt.has(stamped[i])) isForeignPluginNode(stamped[i]);
@@ -175,10 +188,9 @@
   function stampForeignMutation(m) {
     if (!m) return;
     if (isEl(m.target)) {
-      const hadOwnStamp = _prismStampedExt.has(m.target);
       if (isForeignPluginNode(m.target)) {
         markPrismForeignStamp(m.target);
-      } else if (hadOwnStamp) {
+      } else if (_prismStampedCount > 0 && m.type !== 'childList') {
         clearStalePrismStampsInSubtree(m.target);
       }
     }
@@ -188,10 +200,9 @@
     for (let j = 0; j < aN.length; j++) {
       const nd = aN[j];
       if (!isEl(nd)) continue;
-      const hadOwnStamp = _prismStampedExt.has(nd);
       if (isForeignPluginNode(nd)) markExtSub(nd);
       else {
-        if (hadOwnStamp) clearStalePrismStampsInSubtree(nd);
+        if (_prismStampedCount > 0) clearStalePrismStampsInSubtree(nd);
         if (canWalk && nd.querySelectorAll && (nd.firstElementChild || nd.children?.length)) {
           const hits = nd.querySelectorAll(FOREIGN_NODE_SEL) || [];
           for (let k = 0; k < hits.length; k++) if (isForeignPluginNode(hits[k])) markExtSub(hits[k]);
