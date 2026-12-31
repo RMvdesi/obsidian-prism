@@ -73,7 +73,7 @@ function defNonUser(kind, extra = {}) {
 
 const RAW_META = {
   // === Appearance & Themes (37 keys) ===
-  language: defUser('system', 'general', 'sys-general', 'dock.sys.language', { showInModified: false }),
+  language: defUser('system', 'general', 'sys-general', 'dock.sys.language'),
   lang: defAlias('language'),
   themeId: defUser('themes', '', 'themes-pack', 'appThemeId'),
   themeAutoUpdate: defUser('themes', '', 'themes-pack', 'appThemeAutoUpdate'),
@@ -161,7 +161,7 @@ const RAW_META = {
   autoUpdate: defUser('system', 'general', 'sys-general', 'dock.sys.autoUpdate'),
   updateChannel: defUser('system', 'general', 'sys-general', 'dock.sys.updateChannel'),
   autoArchiveOnExit: defUser('system', 'general', 'sys-general', 'dock.sys.autoArchiveOnExit'),
-  pollIntervalMs: defUser('system', 'general', 'sys-general', 'sysPollInterval', { showInModified: false }),
+  pollIntervalMs: defUser('system', 'general', 'sys-general', 'sysPollInterval'),
   storageGuard: defUser('system', 'general', 'sys-general', 'sysStorageGuard'),
   hostPerf: defUser('system', 'general', 'sys-general', 'sysHostPerf'),
   autoPromptCdpRelaunch: defUser('system', 'general', 'sys-general', 'dock.sys.autoPromptRelaunch', {
@@ -171,7 +171,7 @@ const RAW_META = {
   }),
   showDownloadableContent: defUser('system', 'modules', 'dlc', 'sysShowDlcToggle'),
   hiddenDockTabs: defUser('system', 'modules', 'modules', 'sysModulesTitle'),
-  prismDockPinned: defUser('system', 'general', 'dock-header', 'actPin', { showInModified: false }),
+  prismDockPinned: defUser('system', 'general', 'dock-header', 'actPin'),
 
   // === Composite Module Suite (codexSuite) ===
   codexFlow: defComposite('codexSuite', 'system', 'modules', 'modules-suite', 'codexSuite', 'modTitleCodexSuite'),
@@ -246,20 +246,20 @@ function getSkipModifiedKeys() {
  */
 function buildDockMetaSlice() {
   const defaults = {};
+  const optionalDefaults = {};
   const strictOnBoolKeys = [];
   const onOffEnumKeys = [];
   const skipModifiedKeys = [];
-  const routes = {};
+  const routesByDest = {};
   const titleI18n = {};
-  const themeYields = {};
 
   for (const key of SETTINGS_META_KEYS) {
     const meta = SETTINGS_META[key];
     const schemaSpec = CONFIG_SCHEMA[key];
     if (Object.hasOwn(DEFAULT_CONFIG, key)) {
       defaults[key] = DEFAULT_CONFIG[key];
-    } else if (meta.key === 'autoPromptCdpRelaunch') {
-      defaults[key] = true;
+    } else if (Object.hasOwn(meta, 'resetValue')) {
+      optionalDefaults[key] = meta.resetValue;
     }
     if (schemaSpec.stringBoolMode === 'strictOn') {
       strictOnBoolKeys.push(key);
@@ -271,31 +271,28 @@ function buildDockMetaSlice() {
       skipModifiedKeys.push(key);
     }
     if (meta.ui) {
-      const route = [meta.ui.tab];
-      if (meta.ui.subtab) route.push(meta.ui.subtab);
-      if (meta.ui.fieldId && meta.ui.fieldId !== key) {
-        if (route.length === 1) route.push('');
-        route.push(meta.ui.fieldId);
-      }
-      routes[key] = route;
+      const dest =
+        meta.ui.fieldId && meta.ui.fieldId !== key
+          ? `${meta.ui.tab}/${meta.ui.subtab || ''}/${meta.ui.fieldId}`
+          : meta.ui.subtab
+            ? `${meta.ui.tab}/${meta.ui.subtab}`
+            : meta.ui.tab;
+      routesByDest[dest] = routesByDest[dest] ? `${routesByDest[dest]} ${key}` : key;
       if (meta.ui.titleI18nKey) {
         titleI18n[key] = meta.ui.titleI18nKey;
       }
-    }
-    if (meta.themeYield && meta.themeYield.mode !== 'pass' && meta.themeYield.capability) {
-      themeYields[key] = [meta.themeYield.mode === 'classic-only' ? 1 : 2, meta.themeYield.capability];
     }
   }
 
   return {
     v: FRESH_INSTALL_CONFIG_VERSION,
     defaults,
+    optionalDefaults,
     strictOnBoolKeys,
     onOffEnumKeys,
     skipModifiedKeys,
-    routes,
+    routesByDest,
     titleI18n,
-    themeYields,
   };
 }
 

@@ -49,10 +49,14 @@ const mFnt=(x,K,M,df,k,cur,l,ph)=>{
 };
 function render(ct,x){
   const K=gK(x);if(!ct||!x||!K)return;K.clr(ct);
-  const M=K.mk,cfg=gC(x),df=dF(x),t=(k)=>tx(x,k),o=(k)=>t('ao.'+k),wp=isW(x),rT=rTh(x,cfg),tid=vO(cfg,'themeId',df)||'classic',mf=gMf(x,tid);
+  const M=K.mk,cfg=gC(x),df=dF(x),t=(k,v)=>tx(x,k,v),o=(k)=>t('ao.'+k),wp=isW(x),rT=rTh(x,cfg),tid=vO(cfg,'themeId',df)||'classic',mf=gMf(x,tid);
+  const tc=K.themeCaps?K.themeCaps(x):{tid,isExt:tid!=='classic',themeName:mf?.name||tid,homeStudio:tid==='classic',homeEffects:tid==='classic',convEffects:tid==='classic',visualAccents:tid==='classic'};
+  const yHint=tc.isExt?t('themeYieldRowHint',{theme:tc.themeName}):'';
+  const mergeHint=(a,b)=>[a,b].filter(Boolean).join(' \u00b7 ');
+  const yieldBar=(testId)=>(tc.isExt&&typeof K.themeYieldBanner==='function'?K.themeYieldBanner(x,{themeId:tc.tid,themeName:tc.themeName,testId}):null);
   const pf=vO(cfg,'performanceMode',df)==='performance',mo=vO(cfg,'motionLevel',df)==='off',ho=vO(cfg,'homeLayout',df)==='off',at=(k)=>({'data-testid':`prism-dock-ctrl-${k}`});
-  const sR=(k,lk,sp,dk,oh,sc)=>K.segmentRow(x,{key:k,title:t(lk),desc:dk?t(dk):'',overrideHint:oh||'',value:vO(cfg,k,df),defaultValue:df[k],...(sc?{segClass:sc}:null),attrs:at(k),options:sp.split(' ').map((p)=>{const[v,a]=p.split(':');return[v,a?a[0]==='@'?a.slice(1):o(a):o(v)];}),onChange:(v)=>void pt(x,{[k]:v})});
-  const wR=(k,lk,oh,dk)=>K.toggleRow(x,{key:k,title:t(lk),desc:dk?t(dk):'',checked:!!vO(cfg,k,df),defaultValue:df[k],overrideHint:oh||'',attrs:at(k),onChange:(v)=>void pt(x,{[k]:v})});
+  const sR=(k,lk,sp,dk,oh,sc,ty)=>K.segmentRow(x,{key:k,title:t(lk),desc:dk?t(dk):'',overrideHint:oh||'',themeYield:!!ty,value:vO(cfg,k,df),defaultValue:df[k],...(sc?{segClass:sc}:null),attrs:at(k),options:sp.split(' ').map((p)=>{const[v,a]=p.split(':');return[v,a?a[0]==='@'?a.slice(1):o(a):o(v)];}),onChange:(v)=>void pt(x,{[k]:v})});
+  const wR=(k,lk,oh,dk,ty)=>K.toggleRow(x,{key:k,title:t(lk),desc:dk?t(dk):'',checked:!!vO(cfg,k,df),defaultValue:df[k],overrideHint:oh||'',themeYield:!!ty,attrs:at(k),onChange:(v)=>void pt(x,{[k]:v})});
   const sel=(k,lk,v,its,onP)=>K.selectRow(x,{key:k,title:t(lk),value:v,defaultValue:df[k],options:its,attrs:at(k),onChange:onP||((n)=>void pt(x,{[k]:n}))});
   const grp=(id,tk,ch)=>{const ks=ch.filter(Boolean);return ks.length?K.section(x,{id,title:t(tk),children:ks}):null;};
   const mOv=(h)=>h&&ho?t('ovHomeOff'):(mo?t('ovMotion'):(pf?t('ovPerf'):''));
@@ -94,11 +98,13 @@ function render(ct,x){
   const g1=K.section(x,{id:'appearance-theme',className:'dock-group is-spacious',title:`01 / ${t('swSecCoreApp')||t('appGrpTheme')}`,children:[
     K.segmentRow(x,{key:'themeOverride',title:t('appThemeMode'),value:rThMode(x,cfg,df),defaultValue:df.themeOverride,attrs:at('themeOverride'),options:[['auto',t('appThemeAuto')],['dark',t('appThemeDark')],['light',t('appThemeLight')]],onChange:(v)=>void sTM(x,v),onReset:()=>void sTM(x,df.themeOverride)}),
     zR,
-    sR('ambientIntensity','appAmbient','0:@0% 35:@35% 70:@70% 100:@100%','','','seg-group is-row-4'),
+    !tc.convEffects?yieldBar('prism-app-yield-banner-theme'):null,
+    sR('ambientIntensity','appAmbient','0:@0% 35:@35% 70:@70% 100:@100%','',!tc.convEffects?yHint:'','seg-group is-row-4',!tc.convEffects),
   ].filter(Boolean)});
-  const vaSub=subBox(x,M,'visualAccents',!vaOn,[sR('userBubbleStyle','appUserBubbleStyle','classic prism aura','appUserBubbleStyleDesc'),sR('permissionIconTone','appPermissionIconTone','off duotone','appPermissionIconToneDesc')]);
-  const vaRow=K.toggleRow(x,{key:'visualAccents',fieldId:'visualAccents',title:t('modTitleVisualAccents'),desc:t('modDescVisualAccents'),checked:vaOn,reset:false,attrs:at('visualAccents'),onChange:(nx)=>{if(!nx){if(bubV!=='classic'||permV!=='off')C.va={userBubbleStyle:bubV,permissionIconTone:permV};sCol(vaSub,1);void pt(x,{userBubbleStyle:'classic',permissionIconTone:'off'});return;}const m=C.va&&(C.va.userBubbleStyle!=='classic'||C.va.permissionIconTone!=='off')?C.va:{userBubbleStyle:'prism'};sCol(vaSub,0);void pt(x,m);}});
-  const g2=mkDrawer('02','appearance-optics','appearance-atmosphere',t('modTitleVisualAccents'),vaOn?`${o(bubV)} · ${curAmb}%`:`${curAmb}%`,[vaRow,vaSub,wR('titlebarIconBlend','appTitlebarIconBlend','','appTitlebarIconBlendDesc'),sR('spinnerTone','appSpinnerTone','classic camp','appSpinnerToneDesc')]);
+  const vaYield=!tc.visualAccents;
+  const vaSub=subBox(x,M,'visualAccents',!vaOn,[sR('userBubbleStyle','appUserBubbleStyle','classic prism aura','appUserBubbleStyleDesc',vaYield?yHint:'','',vaYield),sR('permissionIconTone','appPermissionIconTone','off duotone','appPermissionIconToneDesc',vaYield?yHint:'','',vaYield)]);
+  const vaRow=K.toggleRow(x,{key:'visualAccents',fieldId:'visualAccents',title:t('modTitleVisualAccents'),desc:t('modDescVisualAccents'),overrideHint:vaYield?yHint:'',themeYield:vaYield,checked:vaOn,reset:false,attrs:at('visualAccents'),onChange:(nx)=>{if(!nx){if(bubV!=='classic'||permV!=='off')C.va={userBubbleStyle:bubV,permissionIconTone:permV};sCol(vaSub,1);void pt(x,{userBubbleStyle:'classic',permissionIconTone:'off'});return;}const m=C.va&&(C.va.userBubbleStyle!=='classic'||C.va.permissionIconTone!=='off')?C.va:{userBubbleStyle:'prism'};sCol(vaSub,0);void pt(x,m);}});
+  const g2=mkDrawer('02','appearance-optics','appearance-atmosphere',t('modTitleVisualAccents'),vaOn?`${o(bubV)} · ${curAmb}%`:`${curAmb}%`,[vaYield?yieldBar('prism-app-yield-banner-accents'):null,vaRow,vaSub,wR('titlebarIconBlend','appTitlebarIconBlend','','appTitlebarIconBlendDesc'),sR('spinnerTone','appSpinnerTone','classic camp','appSpinnerToneDesc')]);
   const uf=vO(cfg,'uiFont',df),cf=vO(cfg,'chatFont',df),kf=vO(cfg,'codeFont',df),tf=vO(cfg,'terminalFont',df),fO=(ls)=>[['default',o('def')],...ls,['custom',o('custom')]],sfO=fO([['system-sans',o('sysSans')],['noto-sans','Noto Sans'],['inter','Inter'],['harmony','HarmonyOS Sans']]);
   const cF=(k,ph)=>mFnt(x,K,M,df,k,vO(cfg,k,df),t('app'+k[0].toUpperCase()+k.slice(1)),ph);
   const cAct=(act,tid0,lk,ok)=>{const b=M(x,'button',{type:'button',class:'btn-subtle dock-btn-sm',text:t(lk),'data-dock-action':act,'data-testid':tid0});b.addEventListener('click',()=>runD(b,act,(r,fail)=>{if(r&&r.ok!==false)x.toast?.(t(ok),'ok');else fail(r);},'host_bridge_unavailable'));return b;};
@@ -113,14 +119,19 @@ function render(ct,x){
   const g3=mkDrawer('03','appearance-type','appearance-typo',t('swSecType')||t('appGrpTypo'),typoSum,[sR('uiFontSize','appUiFontSize','default:def 12px:@12px 14px:@14px 16px:@16px 18px:@18px','','','seg-group is-row-5'),sR('chatFontWeight','appChatFontWeight','standard:std medium:fwMed','appChatFontWeightDesc'),sel('chatFont','appChatFont',cf,sfO),cf==='custom'?cF('chatFontCustom','"Inter", "Noto Sans"'):null,sel('codeFont','appCodeFont',kf,fO([['jetbrains','JetBrains Mono'],['cascadia','Cascadia Code'],['sfmono','SF Mono']])),kf==='custom'?cF('codeFontCustom','"JetBrains Mono", "Fira Code"'):null,caRow,caSub,typePlate]);
   const matchPreset=(spec)=>Object.entries(spec).every(([k,v])=>vO(cfg,k,df)===v);
   const actPreset=Object.keys(SCENE_PRESETS).find((id)=>matchPreset(SCENE_PRESETS[id]))||'';
-  const presetRow=M(x,'div',{class:'ctrl-row is-stacked','data-prism-control':'scenePreset','data-field-id':'scenePreset','data-testid':'prism-dock-ctrl-scenePreset'},[
-    M(x,'div',{class:'ctrl-label-wrap'},[M(x,'div',{class:'ctrl-label-line'},[M(x,'span',{class:'ctrl-label',text:t('appScenePreset')})])]),
+  const presetYield=tc.isExt&&(!tc.homeEffects||!tc.convEffects);
+  const presetRow=M(x,'div',{class:'ctrl-row is-stacked','data-prism-control':'scenePreset','data-field-id':'scenePreset','data-testid':'prism-dock-ctrl-scenePreset',...(presetYield?{'data-theme-yield':'1'}:null)},[
+    M(x,'div',{class:'ctrl-label-wrap'},[
+      M(x,'div',{class:'ctrl-label-line'},[M(x,'span',{class:'ctrl-label',text:t('appScenePreset')})]),
+      presetYield?M(x,'div',{class:'ctrl-override-hint',text:t('themeYieldPresetHint',{theme:tc.themeName}),attrs:{'data-override-hint':'1'}}):null,
+    ].filter(Boolean)),
     M(x,'div',{class:'dock-btn-row',role:'group','aria-label':t('appScenePreset')},[['ultra','appPresetUltra'],['focus','appPresetFocus'],['eco','appPresetEco']].map(([pid,lk])=>M(x,'button',{type:'button',class:'dock-btn dock-btn-sm'+(actPreset===pid?' dock-btn-primary is-active':''),text:t(lk),'aria-pressed':actPreset===pid?'true':'false','data-dock-action':'scene-preset','data-scene-preset':pid,'data-testid':`prism-dock-preset-${pid}`,on:{click:()=>void pt(x,{...SCENE_PRESETS[pid]})}}))),
   ]);
   const bsRow=K.toggleRow(x,{key:'batterySaver',title:t('appBatterySaver'),desc:t('appBatterySaverDesc'),checked:vO(cfg,'batterySaver',df)==='on',defaultValue:'off',attrs:at('batterySaver'),onChange:(v)=>void pt(x,{batterySaver:v?'on':'off'}),onReset:()=>void pt(x,{batterySaver:'off'})});
   const curPerf=vO(cfg,'performanceMode',df),curFps=vO(cfg,'targetFps',df);
   const advSum=`${o(curPerf==='balanced'?'bal':(curPerf==='performance'?'perf':'qual'))} \u00b7 ${curFps==='native'?o('native'):curFps+'Hz'}`;
-  const adv=mkDrawer('04','appearance-advanced','appearance-advanced',t('appGrpMotion'),advSum,[presetRow,sR('homeLayout','appHomeLayout','studio classic off'),wR('homeGlow','appHomeGlow',mOv(1)),wR('homeRipple','appHomeRipple',mOv(1)),sR('convRipple','appConvRipple','off subtle medium:med full','',mOv(0),'seg-group is-row-4'),sR('motionLevel','appMotionLevel','off subtle standard:std ultra','','','seg-group is-row-4'),sR('performanceMode','appPerfMode','balanced:bal performance:perf quality:qual'),sR('targetFps','appTargetFps','60:@60 120:@120 180:@180 native','',pf&&curFps!=='60'?t('ovPerfFps'):'','seg-group is-row-4'),bsRow,wR('codeLigatures','appCodeLigatures'),wR('ignoreReducedMotion','appIgnoreReducedMotion',mo?t('ovMotion'):'')], 'prism-dock-appearance-advanced');
+  const motionYieldBanner=(!tc.homeStudio||!tc.homeEffects||!tc.convEffects)?yieldBar('prism-app-yield-banner-motion'):null;
+  const adv=mkDrawer('04','appearance-advanced','appearance-advanced',t('appGrpMotion'),advSum,[motionYieldBanner,presetRow,sR('homeLayout','appHomeLayout','studio classic off','',!tc.homeStudio?yHint:'','',!tc.homeStudio),wR('homeGlow','appHomeGlow',mergeHint(mOv(1),!tc.homeEffects?yHint:''),'',!tc.homeEffects),wR('homeRipple','appHomeRipple',mergeHint(mOv(1),!tc.homeEffects?yHint:''),'',!tc.homeEffects),sR('convRipple','appConvRipple','off subtle medium:med full','',mergeHint(mOv(0),!tc.convEffects?yHint:''),'seg-group is-row-4',!tc.convEffects),sR('motionLevel','appMotionLevel','off subtle standard:std ultra','','','seg-group is-row-4'),sR('performanceMode','appPerfMode','balanced:bal performance:perf quality:qual'),sR('targetFps','appTargetFps','60:@60 120:@120 180:@180 native','',pf&&curFps!=='60'?t('ovPerfFps'):'','seg-group is-row-4'),bsRow,wR('codeLigatures','appCodeLigatures'),wR('ignoreReducedMotion','appIgnoreReducedMotion',mo?t('ovMotion'):'')], 'prism-dock-appearance-advanced');
   for(const n of[g1,g2,g3,adv])if(n)ct.appendChild(n);
   const wEv=gW(x);
   if(typeof wEv?.addEventListener==='function'){

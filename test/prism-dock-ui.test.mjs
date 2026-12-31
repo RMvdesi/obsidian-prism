@@ -686,6 +686,7 @@ test('9. Wave D-Fix P2-3: dock-shell patchConfig sends only incremental patch to
     addEventListener() {},
     removeEventListener() {},
     __agPrism: { sync(p) { syncCalls.push({ ...p }); } },
+    __agPrismSetting() { return Promise.resolve({ ok: true }); },
   });
   const dock = sandbox.__agPrismDock;
   dock.open({ tab: 'appearance' });
@@ -855,6 +856,7 @@ test('12. Wave O Dock dark stage lock without themeOverride mutation + wallpaper
       wpCalls.push(JSON.parse(raw));
       return Promise.resolve({ ok: true });
     },
+    __agPrismSetting() { return Promise.resolve({ ok: true }); },
   });
   doc.documentElement.setAttribute('data-ag-cs-theme', 'dark');
   doc.documentElement.setAttribute('data-ag-cs-theme-override', 'light');
@@ -2505,6 +2507,7 @@ test('26. Phase 2 UI/UX closure: Ch22 Appearance controls, stale themeId fallbac
     removeEventListener(type, fn) { winListeners.get(type)?.delete(fn); },
     __agPrismVisualAccents: { sync: (cfg) => vaSyncs.push({ ...cfg }) },
     __agPrismWallpaperCall: (raw) => { wpCalls.push(JSON.parse(raw)); return Promise.resolve({ ok: true }); },
+    __agPrismSetting: () => Promise.resolve({ ok: true }),
   });
 
   const bridges = win.__agPrismDockBridges;

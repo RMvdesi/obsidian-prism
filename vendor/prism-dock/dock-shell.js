@@ -10,7 +10,7 @@ const F=Object.freeze,K=Object.keys,E=Object.entries,St=String,Nu=Number,M=Math.
 const WIN=typeof window!=='undefined'?window:null,DOC=typeof document!=='undefined'?document:null;
 const TABS=F(['appearance','themes','wallpaper','workspace','mascot','ai','system']);
 const OTB=F(['wallpaper','mascot','ai']),CTB=new Set(['appearance','themes','workspace','system']);
-const SKM=new Set('lang homeMode ripple composer promptStyle sidebar features autoPromptCdpRelaunch autoRelaunchOnBareLaunch compatSeeded binding'.split(' '));
+const SKM=new Set('lang homeMode ripple composer promptStyle sidebar features autoRelaunchOnBareLaunch compatSeeded binding preAstraPalette effortMemoryMap themePrefs sideStageMiniPod'.split(' '));
 const OPEN='data-dock-open',AL='aria-label',CL='is-closed',ACT='is-active',IO='is-open',ICL='is-closing',IH='is-highlighted',AP='aria-pressed',PK='prismDockPinned',TI='data-testid',AT='activeTab',SQ='searchQuery',MO='modifiedOnly',HS='highlightSection';
 const P1=F({preserveScroll:!0}),P0=F({preserveScroll:!1});
 const FB_CSS=/* CH20_ELIDE_START */':host([data-dock-open="0"]),.prism-dock.is-closed,.dock-backdrop-scrim.is-closed,.dock-modal-layer[hidden]{display:none!important}'/* CH20_ELIDE_END */||'';
@@ -19,7 +19,7 @@ const TRIG_CSS='[data-testid="pane-titlebar-toolbar"]{display:inline-flex;align-
 const ok=(f)=>{try{return f();}catch{}},gf=(k,w)=>G[k]||(w||WIN)?.[k]||null;
 const rq=(k,r,w)=>gf(k,w)||(typeof require==='function'?ok(()=>require(r)):null);
 const getHT=(w)=>rq('__agPrismDockHostTrigger','./dock-host-trigger.js',w);
-const DFC=rq('__agPrismDockStore','./dock-store.js')?.DEFAULT_CONFIG||/* CH20_ELIDE_START */(()=>{const o={configVersion:1,pollIntervalMs:2500,effortMemoryMap:F({}),themePrefs:F({})},d=(k,v)=>Object.defineProperty(o,k,{value:v});for(const p of'auto=language themeOverride telemetryModule effortSliderModule hostLocalization;off=thoughtTranslate convRipple sidebarNavFold projectPartitions sidebarStudio autoUpdate permissionIconTone sidePanelVerticalTabs customCss promptEnhancer contextGuard composerDrafts batterySaver sideStageMiniPod;1=homeRipple homeGlow composerRestyle sidebarRestyle smoothCaret contextMenu showDownloadableContent titlebarIconBlend;0=ignoreReducedMotion sidebarCompact codeLigatures autoArchiveOnExit prismDockPinned telemetrySpeedCard telemetryPassiveQuotaOnly;=chatFontCustom codeFontCustom hiddenDockTabs uiFontCustom terminalFontCustom telemetryMetrics telemetryCardOrder;default=chatFont codeFont uiFontSize uiFont terminalFont;studio=homeLayout placeholderStyle;balanced=performanceMode cornerStyle;on=composerPrismRim effortMemory omniModule storageGuard hostPerf inlineDiff strictInputFocus codexFlow sideStage nativeSkin;@=palette:obsidian lightPreset:crystal darkAura:subtle darkAuraStyle:prism motionLevel:ultra targetFps:180 telemetryQuotaMode:compact telemetryVialMode:vial periodicModelPicker:standard thoughtTrigger:preload mascot:crab logoInk:accent scrollBottomMotion:smooth accentTone:follow ambientIntensity:100 thoughtView:immersive linkTarget:builtin updateChannel:stable themeId:classic borealisHomePreset:terracotta userBubbleStyle:classic chatFontWeight:standard spinnerTone:classic compactThreshold:80'.split(';')){const[g,vs]=p.split('=');for(const x of vs.split(' '))if(g==='@'){const[k,v]=x.split(':');o[k]=v;}else o[x]=g==='1'?!0:g==='0'?!1:g;}d('features',F({wallpaper:!0,mascot:!0,ai:!0}));for(const x of'lang:auto homeMode:studio ripple:on composer:on promptStyle:studio sidebar:on'.split(' '))d(...x.split(':'));return F(o);})()/* CH20_ELIDE_END */;
+const DFC=rq('__agPrismDockStore','./dock-store.js')?.DEFAULT_CONFIG||/* CH20_ELIDE_START */(()=>{const o={configVersion:1,pollIntervalMs:2500,preAstraPalette:'',effortMemoryMap:F({}),themePrefs:F({})},d=(k,v)=>Object.defineProperty(o,k,{value:v});for(const p of'auto=language themeOverride telemetryModule effortSliderModule hostLocalization;off=thoughtTranslate convRipple sidebarNavFold projectPartitions sidebarStudio autoUpdate permissionIconTone sidePanelVerticalTabs customCss promptEnhancer contextGuard composerDrafts batterySaver sideStageMiniPod;1=homeRipple homeGlow composerRestyle sidebarRestyle smoothCaret contextMenu showDownloadableContent titlebarIconBlend themeAutoUpdate;0=ignoreReducedMotion sidebarCompact codeLigatures autoArchiveOnExit prismDockPinned telemetrySpeedCard telemetryPassiveQuotaOnly;=chatFontCustom codeFontCustom hiddenDockTabs uiFontCustom terminalFontCustom telemetryMetrics telemetryCardOrder;default=chatFont codeFont uiFontSize uiFont terminalFont;studio=homeLayout placeholderStyle;balanced=performanceMode cornerStyle;on=composerPrismRim effortMemory omniModule storageGuard hostPerf inlineDiff strictInputFocus codexFlow sideStage nativeSkin convReorder;@=palette:obsidian lightPreset:crystal darkAura:subtle darkAuraStyle:prism motionLevel:ultra targetFps:180 telemetryQuotaMode:compact telemetryVialMode:vial periodicModelPicker:standard thoughtTrigger:preload mascot:crab logoInk:accent scrollBottomMotion:smooth accentTone:follow ambientIntensity:100 thoughtView:immersive linkTarget:builtin updateChannel:stable themeId:classic borealisHomePreset:terracotta userBubbleStyle:classic chatFontWeight:standard spinnerTone:classic compactThreshold:80'.split(';')){const[g,vs]=p.split('=');for(const x of vs.split(' '))if(g==='@'){const[k,v]=x.split(':');o[k]=v;}else o[x]=g==='1'?!0:g==='0'?!1:g;}d('features',F({wallpaper:!0,mascot:!0,ai:!0}));for(const x of'lang:auto homeMode:studio ripple:on composer:on promptStyle:studio sidebar:on'.split(' '))d(...x.split(':'));return F(o);})()/* CH20_ELIDE_END */;
 const iO=(v)=>!!(v&&typeof v==='object'&&!isA(v));
 const iF=(v)=>typeof v==='function',iS=(v)=>typeof v==='string',iB=(v)=>typeof v==='boolean';
 const yn=(v)=>(v?'true':'false'),qs=(n,s)=>n?.querySelector?.(s);
@@ -98,18 +98,64 @@ function createDockShell(io={}){
  const hydLang=(lg)=>{const lc=St(lg||S.lang||'').trim();if(!lc||lc==='en'||dead||!hasDB()||lReq.has(lc))return;const ex=gf('__agPrismDockI18n',W);if(ex?.packs?.[lc]||ex?.dict?.[lc]||ex?.[lc])return;lReq.add(lc);void B.callDock('dock-i18n-pack',{lang:lc},W).then((r)=>{if(dead||!r||r.ok===!1||!iO(r.dict))return;const k=St(r.lang||lc),cur=gf('__agPrismDockI18n',W)||{packs:{}};if(!iO(cur.packs))cur.packs={};cur.packs[k]=r.dict;ok(()=>{G.__agPrismDockI18n=cur;if(W&&W!==G)W.__agPrismDockI18n=cur;});if(S.lang===lc||S.lang===k){uH();dPr();}}).catch(()=>{}).finally(()=>{lReq.delete(lc);});};
  const hydCfg=()=>{if(cfgHyd||!hasDB())return;cfgHyd=1;const bEp=ep;void B.callDock('get-state',{},W).then((r)=>{if(!dead&&r&&r.ok!==!1&&iO(r.config))hm?.hydCfg?.(R,r.config,bEp);}).catch(()=>{}).finally(()=>{cfgHyd=0;});};
  const hydWp=()=>{if(wpHyd||cHd().has('wallpaper')||!gSt()||!iF(W?.__agPrismWallpaperCall))return;wpHyd=1;void cW('get-state',{}).then((r)=>{if(!dead&&r&&r.ok!==!1)hm?.hydWp?.(R,r);}).catch(()=>{}).finally(()=>{wpHyd=0;});};
- function pCf(p,o={}){
-  if(!iO(p))return;const ap=nPt(p),ks=K(p),keys=K(ap);if(!keys.length)return;
-  const prev={};for(const k of keys)prev[k]=S.config[k];
-  const sd=W?.__agPrismSetting||W?.__agClaudeStyleSetting,canSd=iF(sd),hasBr=hasDB();
-  if(canSd||hasBr)hadTr=1;const doP=o.persist!==!1&&(canSd||hasBr||hadTr),reqEp=doP?nEp():0;
-  if(doP)for(const k of keys){kEp.set(k,reqEp);kPd.set(k,reqEp);}
-  aCfg(ap,!1);if(!doP)for(const k of keys)if(!kPd.has(k))lCfg[k]=ap[k];
-  if(o.syncHost!==!1)sH(ap);chr();if(S.open&&o.silent!==!0&&o.rerender!==!1)draw(P1);
-  if(!doP)return;const ent={ep:reqEp,keys,prev,ap,o,t:0};
-  if(canSd){const id=sReq++;if(pSet.size>32)finId(pSet.keys().next().value,{ok:!1,silent:!0});ent.t=sT(()=>finId(id,{ok:!1,timeout:!0,error:'rpc_timeout'}),15000);pSet.set(id,ent);const py=JSON.stringify({id,clientEpoch:reqEp,...(ks.length===1?{key:ks[0],value:p[ks[0]]}:{action:'patch-batch',entries:p})});try{const x=sd(py);if(iF(x?.then))x.then((r)=>iO(r)&&finId(id,r),(e)=>finId(id,errO(e)));}catch(e){finId(id,errO(e));}}
-  else if(hasBr)void cD('config-patch',{entries:p,clientEpoch:reqEp}).then((r)=>stlP(ent,r),(e)=>stlP(ent,errO(e)));
-  else stlP(ent,{ok:!1,offline:!0,error:'bridge_offline'});
+ function pCf(patch, opts = {}) {
+  if (!iO(patch)) return;
+  const normalizedPatch = nPt(patch);
+  const rawKeys = K(patch);
+  const keys = K(normalizedPatch);
+  if (!keys.length) return;
+
+  const prev = {};
+  for (const k of keys) prev[k] = S.config[k];
+
+  const settingSender = W?.__agPrismSetting || W?.__agClaudeStyleSetting;
+  const canSend = iF(settingSender);
+  const hasBridge = hasDB();
+  if (canSend || hasBridge) hadTr = 1;
+
+  // Fail-closed persistence: always enforce write confirmation unless caller explicitly opts out ({ persist: false }).
+  const shouldPersist = opts.persist !== false;
+  const reqEp = shouldPersist ? nEp() : 0;
+  if (shouldPersist) {
+    for (const k of keys) {
+      kEp.set(k, reqEp);
+      kPd.set(k, reqEp);
+    }
+  }
+
+  aCfg(normalizedPatch, false);
+  if (!shouldPersist) {
+    for (const k of keys) {
+      if (!kPd.has(k)) lCfg[k] = normalizedPatch[k];
+    }
+  }
+  if (opts.syncHost !== false) sH(normalizedPatch);
+  chr();
+  if (S.open && opts.silent !== true && opts.rerender !== false) draw(P1);
+  if (!shouldPersist) return;
+
+  const ent = { ep: reqEp, keys, prev, ap: normalizedPatch, o: opts, t: 0 };
+  if (canSend) {
+    const id = sReq++;
+    if (pSet.size > 32) finId(pSet.keys().next().value, { ok: false, silent: true });
+    ent.t = sT(() => finId(id, { ok: false, timeout: true, error: 'rpc_timeout' }), 15000);
+    pSet.set(id, ent);
+    const payload = JSON.stringify({
+      id,
+      clientEpoch: reqEp,
+      ...(rawKeys.length === 1 ? { key: rawKeys[0], value: patch[rawKeys[0]] } : { action: 'patch-batch', entries: patch }),
+    });
+    try {
+      const res = settingSender(payload);
+      if (iF(res?.then)) res.then((r) => iO(r) && finId(id, r), (e) => finId(id, errO(e)));
+    } catch (e) {
+      finId(id, errO(e));
+    }
+  } else if (hasBridge) {
+    void cD('config-patch', { entries: patch, clientEpoch: reqEp }).then((r) => stlP(ent, r), (e) => stlP(ent, errO(e)));
+  } else {
+    stlP(ent, { ok: false, offline: true, error: 'bridge_offline' });
+  }
  }
  const rSc=(tg)=>{const v=mem.sTop[tg];if(!main||!(v>0))return;main.scrollTop=v;if(main.scrollTop<v){const fn=()=>{if(!dead&&S.open&&S[AT]===tg&&main&&main.scrollTop===0)main.scrollTop=v;};qA(fn);const id=sT(()=>{tT.delete(id);fn();},180);tT.add(id);}};
  function swT(id,sub='',o={}){

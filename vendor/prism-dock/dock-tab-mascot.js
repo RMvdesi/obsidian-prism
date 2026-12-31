@@ -65,8 +65,9 @@ function renderMascot(ct,x){
   const ps='crab|masCrab|masCrabSub;minis|masMinis|masMinisSub;quad|masQuad|masQuadSub;quad-minis|masQuadMinis|masQuadMinisSub;off|masOff|masOffSub'.split(';').map((s)=>s.split('|'));
   const rc=M(x,'div',{class:'prism-roster-chips'}),rh=M(x,'div',{class:'prism-row-desc',text:tr(x,'masRosterHint')});
   const rb=M(x,'div',{class:'prism-roster-badge','data-testid':'prism-mascot-lineup'},[M(x,'span',{class:'prism-row-label',text:tr(x,'masTavernLineup')}),rc,rh]);
+  const defMascot=Number(gC(x)?.configVersion)>=2?'off':'crab';
   let curRaw=cur(),curLbl='',curAct=false,bSnap=readBond(x),cs=[],cdxCardApi=null,mSt=null;
-  const rst=kit.resetButton?kit.resetButton(x,{key:'mascot',defaultValue:'off',value:curRaw}):/* CH20_ELIDE_START */x?.renderResetDot?.('mascot','off')/* CH20_ELIDE_END */;
+  const rst=kit.resetButton?kit.resetButton(x,{key:'mascot',defaultValue:defMascot,value:curRaw}):/* CH20_ELIDE_START */x?.renderResetDot?.('mascot',defMascot)/* CH20_ELIDE_END */;
   const statusData=()=>({text:`${tr(x,'swStatMascotReady','Mascot Stage')} \u00b7 ${curLbl}`,meta:`Lv.${bSnap.lv} \u00b7 ${bSnap.done}/${bSnap.total}`,active:curAct});
   const openCdx=(e,selectedPet)=>{
     e?.stopPropagation?.();if(!masSup)return;
@@ -83,7 +84,7 @@ function renderMascot(ct,x){
     const hit=ps.find((p)=>p[0]===v);
     curLbl=hit?tr(x,hit[1]):(ns.length?ns.join(' + '):tr(x,'masOff'));
     curAct=v!=='off'&&ns.length>0;
-    rh.hidden=std;if(rst){const md=v!=='off';rst.hidden=!md;rst.classList?.toggle?.('is-modified',md);}
+    rh.hidden=std;if(rst){const md=v!==defMascot;rst.hidden=!md;rst.classList?.toggle?.('is-modified',md);}
     cdxCardApi?.syncRoster?.(v);
     mSt?.updateStatus?.(statusData());
   };
