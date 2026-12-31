@@ -104,9 +104,11 @@ const DEFAULT_OBSOLETE_PATHS = Object.freeze([
   'vendor/wallpaper/studio-ui/studio-pad.js',
   'vendor/wallpaper/studio-ui/studio-state.js',
   'vendor/wallpaper/studio-ui/studio-tokens.css',
-  // 已彻底退役的旧版 app.asar 补丁与旧多通道注入文件
+  // 已彻底退役的旧版 app.asar 补丁、旧多通道注入与旧版设置面板扩展文件
   'tools/patch-asar.cjs',
   'src/channels/inject-runtime-channels.cjs',
+  'src/runtime/i18n-ext-beta4.js',
+  'src/runtime/settings-ext-beta4.js',
   // 历史已迁移至 docs/CONTRIBUTORS.md 的根目录旧副本（安全清理老插件目录残留）
   'CONTRIBUTORS.md',
   // 已彻底退役的旧 Ch21 自研 Steam Scene WebGL2 引擎（由 DLC 烘焙视频架构替代）

@@ -7,6 +7,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { createSettingsMiniDom } from './helpers/mini-dom.mjs';
+import { CANONICAL_12_LOCALES, NON_CJK_12_LOCALES, loadDockI18nPacks } from './helpers/load-dock-i18n.mjs';
 import { readUiRuntimeSource } from './helpers/read-ui-runtime.mjs';
 
 const require = createRequire(import.meta.url);
@@ -16,14 +17,10 @@ const cdp = require(path.join(ROOT, 'cdp.js'));
 const cssFlatten = require(path.join(ROOT, 'src', 'compiler', 'css-flatten.cjs'));
 const cssPack = require(path.join(ROOT, 'src', 'compiler', 'css-pack.cjs'));
 const domBusMod = require(path.join(ROOT, 'src', 'runtime', 'dom-bus.js'));
-const i18nExt = require(path.join(ROOT, 'src', 'runtime', 'i18n-ext-beta4.js'));
-const settingsExt = require(path.join(ROOT, 'src', 'runtime', 'settings-ext-beta4.js'));
 const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
 const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
 const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
 
-const CANONICAL_8_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 const FORBIDDEN_TERM_RE = /八方旅人|octopath/i;
 
@@ -476,21 +473,17 @@ test('Lossless performanceMode: schema aliases, __agPrismPerfCaps() caps, zero m
     'Switching performanceMode must never mutate user visual preferences'
   );
 
-  // 3) 8-locale i18n-ext-beta4 completeness & 0 CJK leak in non-CJK locales
-  const perfI18nKeys = [
-    'setPerformanceModeTitle',
-    'setPerformanceModeDesc',
-    'optPerfPerformance',
-    'optPerfBalanced',
-    'optPerfQuality',
-  ];
-  for (const loc of CANONICAL_8_LOCALES) {
-    const dict = i18nExt.getStrings(loc);
+  // 3) 12-locale Prism Dock i18n completeness & 0 CJK leak in non-CJK locales
+  const dockPacks = loadDockI18nPacks(ROOT);
+  const perfI18nKeys = ['appPerfMode', 'ao.perf', 'ao.bal', 'ao.qual', 'ovPerf', 'ovPerfFps'];
+  for (const loc of CANONICAL_12_LOCALES) {
+    const dict = dockPacks[loc];
+    assert.ok(dict, `Dock i18n pack missing for ${loc}`);
     for (const k of perfI18nKeys) {
-      assert.ok(typeof dict[k] === 'string' && dict[k].trim().length > 0, `${loc}.${k} missing`);
-      assert.equal(FORBIDDEN_TERM_RE.test(dict[k]), false, `Forbidden term in ${loc}.${k}`);
-      if (NON_CJK_LOCALES.includes(loc)) {
-        assert.equal(CJK_RE.test(dict[k]), false, `CJK leak in ${loc}.${k}: "${dict[k]}"`);
+      assert.ok(typeof dict[k] === 'string' && dict[k].trim().length > 0, `Dock[${loc}].${k} missing`);
+      assert.equal(FORBIDDEN_TERM_RE.test(dict[k]), false, `Forbidden term in Dock[${loc}].${k}`);
+      if (NON_CJK_12_LOCALES.has(loc)) {
+        assert.equal(CJK_RE.test(dict[k]), false, `CJK leak in Dock[${loc}].${k}: "${dict[k]}"`);
       }
     }
   }
@@ -510,15 +503,11 @@ test('Lossless performanceMode: schema aliases, __agPrismPerfCaps() caps, zero m
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
   const prevBus = globalThis.__agPrismDomBus;
-  const prevI18n = globalThis.__agPrismI18nExtBeta4;
-  const prevSet = globalThis.__agPrismSettingsExtBeta4;
   const sWin = { document: sDoc, __agPrismDomBus: domBusMod.createInstance(sDoc, null) };
   sDoc.defaultView = sWin;
   globalThis.document = sDoc;
   globalThis.window = sWin;
   globalThis.__agPrismDomBus = sWin.__agPrismDomBus;
-  globalThis.__agPrismI18nExtBeta4 = i18nExt;
-  globalThis.__agPrismSettingsExtBeta4 = settingsExt;
   try {
     settingsPanel.mountOrSyncSettingsSection({
       version: cdp.PLUGIN_VERSION,
@@ -540,8 +529,6 @@ test('Lossless performanceMode: schema aliases, __agPrismPerfCaps() caps, zero m
     globalThis.document = prevDoc;
     globalThis.window = prevWin;
     if (prevBus === undefined) delete globalThis.__agPrismDomBus; else globalThis.__agPrismDomBus = prevBus;
-    if (prevI18n === undefined) delete globalThis.__agPrismI18nExtBeta4; else globalThis.__agPrismI18nExtBeta4 = prevI18n;
-    if (prevSet === undefined) delete globalThis.__agPrismSettingsExtBeta4; else globalThis.__agPrismSettingsExtBeta4 = prevSet;
   }
 
   // 4b) applyPerformanceMode is idempotent and skips redundant attribute/dataset writes when unchanged

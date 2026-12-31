@@ -6,6 +6,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { CANONICAL_12_LOCALES, NON_CJK_12_LOCALES, loadDockI18nPacks } from './helpers/load-dock-i18n.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,11 +16,10 @@ const require = createRequire(import.meta.url);
 const cdp = require(path.join(ROOT, 'cdp.js'));
 const partitionsFactory = require(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-client.js'));
 const partitionsHost = require(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-host.js'));
-const i18nExtBeta4 = require(path.join(ROOT, 'src', 'runtime', 'i18n-ext-beta4.js'));
-const settingsExtBeta4 = require(path.join(ROOT, 'src', 'runtime', 'settings-ext-beta4.js'));
+const dockWorkspace = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-workspace.js'));
 
-const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR', 'ru'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR', 'ru'];
+const CANONICAL_9_LOCALES = [...CANONICAL_12_LOCALES];
+const NON_CJK_LOCALES = [...NON_CJK_12_LOCALES];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
 function createPartitionsMiniDom({ projects = [], summaries = {}, multiConvoLayout = null } = {}) {
@@ -414,60 +414,72 @@ test('hygiene & 9 locales: pure ASCII CSS, 0 :has(, 0 backdrop-filter, 9 locales
     }
   }
 
-  for (const key of ['setProjectPartitionsLabel', 'setProjectPartitionsDesc']) {
-    const row = i18nExtBeta4.TABLE[key];
-    assert.ok(Array.isArray(row) && row.length === CANONICAL_9_LOCALES.length, `i18n-ext-beta4.${key} must have 11 locales`);
-    CANONICAL_9_LOCALES.forEach((loc, i) => {
-      assert.ok(typeof row[i] === 'string' && row[i].length > 0);
-      if (NON_CJK_LOCALES.includes(loc)) {
-        assert.equal(CJK_RE.test(row[i]), false, `i18n-ext-beta4.${key}[${loc}] leaked CJK: "${row[i]}"`);
+  const dockPacks = loadDockI18nPacks(ROOT);
+  for (const key of ['wsProjectPartitions', 'modDescProjectPartitions']) {
+    for (const loc of CANONICAL_12_LOCALES) {
+      const val = dockPacks[loc]?.[key];
+      assert.ok(typeof val === 'string' && val.trim().length > 0, `Dock[${loc}].${key} must be non-empty`);
+      if (NON_CJK_12_LOCALES.has(loc)) {
+        assert.equal(CJK_RE.test(val), false, `Dock[${loc}].${key} leaked CJK: "${val}"`);
       }
-    });
+    }
   }
 });
 
-test('settings-ext-beta4: mounts projectPartitions toggle after sidebarNavFold and persists on/off', () => {
+test('dock-tab-workspace: mounts projectPartitions toggle after sidebarNavFold and persists on/off', () => {
+  const dockPacks = loadDockI18nPacks(ROOT);
+  const trPack = dockPacks.tr;
+  const patches = [];
+  const renderedToggles = [];
   const dom = createPartitionsMiniDom();
-  const sec = dom.doc.createElement('div');
-  sec.setAttribute('data-body-built', '1');
-  const grpWrap = dom.doc.createElement('div');
-  const navFoldRow = dom.doc.createElement('div');
-  navFoldRow.setAttribute('data-ag-cs-row', 'sidebarNavFold');
-  grpWrap.appendChild(navFoldRow);
-  sec.appendChild(grpWrap);
-  dom.doc.body.appendChild(sec);
+  const makeStubEl = (tag, opts, children) => {
+    const el = dom.doc.createElement(tag || 'div');
+    if (opts && typeof opts === 'object') {
+      for (const [k, v] of Object.entries(opts)) {
+        if (k === 'text') el.textContent = String(v ?? '');
+        else if (k === 'class') el.className = String(v ?? '');
+        else if (k === 'on' && v && typeof v === 'object') {
+          for (const [ev, fn] of Object.entries(v)) el.addEventListener(ev, fn);
+        } else if (v != null && k !== 'disabled') {
+          el.setAttribute(k, String(v));
+        }
+      }
+    }
+    if (Array.isArray(children)) {
+      for (const ch of children) {
+        if (ch && typeof ch === 'object') el.appendChild(ch);
+      }
+    }
+    return el;
+  };
+  const uiKit = {
+    clr(el) { el.children.length = 0; },
+    mk(_c, tag, opts, children) { return makeStubEl(tag, opts, children); },
+    toggleRow(_c, spec) {
+      renderedToggles.push(spec);
+      return makeStubEl('div', { 'data-prism-key': spec.key });
+    },
+    segmentRow(_c, spec) { return makeStubEl('div', { 'data-prism-key': spec.key }); },
+    selectRow(_c, spec) { return makeStubEl('div', { 'data-prism-key': spec.key }); },
+    resetButton() { return makeStubEl('button'); },
+  };
+  const ct = dom.doc.createElement('div');
+  dockWorkspace.render(ct, {
+    state: { config: { sidebarRestyle: true, sidebarNavFold: 'off', projectPartitions: 'off' }, activeSubtab: 'sidebar' },
+    uiKit,
+    t: (k) => trPack[k] || k,
+    patchConfig: (p) => patches.push(p),
+  });
 
-  const saved = [];
-  const cfgState = { sidebarNavFold: 'off', projectPartitions: 'off', language: 'tr' };
-  const origI18nExt = globalThis.__agPrismI18nExtBeta4;
-  globalThis.__agPrismI18nExtBeta4 = i18nExtBeta4;
-  try {
-    settingsExtBeta4.sync(sec, {
-      doc: dom.doc,
-      win: dom.win,
-      lang: cfgState.language,
-      ui: { onLabel: 'Açık', offLabel: 'Kapalı' },
-      effVal: (k) => cfgState[k],
-      saveSetting: (k, v) => { cfgState[k] = v; saved.push([k, v]); },
-      runGuardedMut: (fn) => fn(),
-    });
-
-    const row = sec.querySelector('[data-ag-cs-row="projectPartitions"]');
-    assert.ok(row, 'settings-ext-beta4 must mount projectPartitions row after sidebarNavFold');
-    assert.equal(row.querySelector('[data-k="t"]').textContent, 'Proje Bölümleri');
-    const onBtn = row.querySelector('button[data-ag-cs-ext-key="projectPartitions"][data-ag-cs-ext-role="on"]');
-    const offBtn = row.querySelector('button[data-ag-cs-ext-key="projectPartitions"][data-ag-cs-ext-role="off"]');
-    assert.ok(onBtn && offBtn, 'projectPartitions switch must render On and Off buttons');
-    assert.equal(offBtn.getAttribute('aria-pressed'), 'true');
-    assert.equal(onBtn.getAttribute('aria-pressed'), 'false');
-
-    onBtn.click();
-    assert.deepEqual(saved, [['projectPartitions', 'on']]);
-    assert.equal(onBtn.getAttribute('aria-pressed'), 'true');
-  } finally {
-    if (origI18nExt === undefined) delete globalThis.__agPrismI18nExtBeta4;
-    else globalThis.__agPrismI18nExtBeta4 = origI18nExt;
-  }
+  const navIdx = renderedToggles.findIndex((x) => x.key === 'sidebarNavFold');
+  const partIdx = renderedToggles.findIndex((x) => x.key === 'projectPartitions');
+  assert.ok(navIdx >= 0 && partIdx > navIdx, 'dock-tab-workspace must mount projectPartitions toggle after sidebarNavFold');
+  const partSpec = renderedToggles[partIdx];
+  assert.equal(partSpec.title, trPack.wsProjectPartitions);
+  assert.equal(partSpec.checked, false);
+  partSpec.onChange(true);
+  partSpec.onChange(false);
+  assert.deepEqual(patches, [{ projectPartitions: 'on' }, { projectPartitions: 'off' }]);
 });
 
 test('controller: 3-level hierarchy, CRUD, P1-1 partial catalog preservation, and Wave P3 renderSig/domBus/read-then-write', () => {

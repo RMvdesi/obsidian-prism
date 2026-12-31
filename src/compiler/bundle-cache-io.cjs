@@ -130,13 +130,7 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
     ];
     for (const partName of RUNTIME_PARTS) {
       files.push({ rel: partName, fullPath: path.join(rootDir, partName), optional: false });
-      if (partName === 'vendor/effort-slider/slider-coexist.js') {
-        files.push({
-          rel: 'vendor/effort-slider/upstream-client.js',
-          fullPath: path.join(rootDir, 'vendor', 'effort-slider', 'upstream-client.js'),
-          optional: true,
-        });
-      } else if (partName === 'ui-runtime.js') {
+      if (partName === 'ui-runtime.js') {
         for (const coreRel of UI_CORE_PARTS) {
           files.push({
             rel: coreRel,

@@ -8623,17 +8623,17 @@ test('Phase 2 tri-state config compatibility, Ch8 conditional 2D/3D bundling, ho
     fs.rmSync(dlcTmp, { recursive: true, force: true });
   }
 
-  // 5) 9-locale i18n completeness (0 CJK in non-CJK locales) & 3-segment settings UI control
-  const i18nExt = require(path.join(ROOT_DIR, 'src', 'runtime', 'i18n-ext-beta4.js'));
-  const CANONICAL_9 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-  const NON_CJK = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr']);
+  // 5) 12-locale Prism Dock i18n completeness (0 CJK in non-CJK locales) & Ch9 Dock bridge control
+  const { CANONICAL_12_LOCALES, NON_CJK_12_LOCALES, loadDockI18nPacks } = await import('./helpers/load-dock-i18n.mjs');
+  const dockPacks = loadDockI18nPacks(ROOT_DIR);
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  for (const loc of CANONICAL_9) {
-    const s = i18nExt.getStrings(loc);
-    for (const key of ['setPeriodicPickerDesc', 'optPeriodicOff', 'optPeriodicStandard', 'optPeriodic3d']) {
-      assert.ok(typeof s[key] === 'string' && s[key].trim().length > 0, `i18n-ext-beta4[${loc}].${key} must be non-empty`);
-      if (NON_CJK.has(loc)) {
-        assert.equal(CJK_RE.test(s[key]), false, `i18n-ext-beta4[${loc}].${key} must contain 0 CJK chars: ${s[key]}`);
+  for (const loc of CANONICAL_12_LOCALES) {
+    const s = dockPacks[loc];
+    assert.ok(s, `Missing Dock i18n pack for ${loc}`);
+    for (const key of ['wsPickerMode', 'wsPicker2d', 'wsPicker3d', 'wsOff', 'modDescPeriodic', 'dlcPeriodic3dName']) {
+      assert.ok(typeof s[key] === 'string' && s[key].trim().length > 0, `Dock[${loc}].${key} must be non-empty`);
+      if (NON_CJK_12_LOCALES.has(loc)) {
+        assert.equal(CJK_RE.test(s[key]), false, `Dock[${loc}].${key} must contain 0 CJK chars: ${s[key]}`);
       }
     }
   }

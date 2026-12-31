@@ -25,7 +25,6 @@ const {
 const {
   RUNTIME_PARTS,
   getCh1CssFiles,
-  stripUnusedUpstreamMenuObserver,
   preprocessPartToUnits,
   desugarInterpolatedTemplateTokens,
   foldStaticCssConstTokens,
@@ -117,10 +116,7 @@ function createCh1Compiler({
     for (const partName of partNames) {
       const fullPath = path.join(rootDir, partName);
       let sig = getFileSig(fullPath);
-      if (partName === 'vendor/effort-slider/slider-coexist.js') {
-        const upPath = path.join(rootDir, 'vendor', 'effort-slider', 'upstream-client.js');
-        if (fs.existsSync(upPath)) sig += '|' + getFileSig(upPath);
-      } else if (partName === 'src/runtime/third-party-guard.js') {
+      if (partName === 'src/runtime/third-party-guard.js') {
         const compatPath = path.join(rootDir, 'src', 'compat', 'third-party-compat.cjs');
         if (fs.existsSync(compatPath)) sig += '|' + getFileSig(compatPath);
       } else if (partName === 'ui-runtime.js') {
@@ -230,14 +226,6 @@ function createCh1Compiler({
       prepped = minifyEmbeddedCssTemplate(prepped);
     } else if (normName === 'i18n-locales.js') {
       prepped = compactStaticStringArrayMap(prepped, 'UI_TABLE');
-    } else if (normName === 'vendor/effort-slider/slider-coexist.js') {
-      const upstreamPath = path.join(rootDir, 'vendor', 'effort-slider', 'upstream-client.js');
-      if (fs.existsSync(upstreamPath) && !rawSource.includes('AntigravityCodexEffortSlider = exportsObj')) {
-        const upstreamRaw = stripUnusedUpstreamMenuObserver(fs.readFileSync(upstreamPath, 'utf8'));
-        const upstreamMin = minifySingleSource(upstreamRaw);
-        const wrapperMin = minifySingleSource(rawSource);
-        return `globalThis.__agCodexEffortSliderDisableAutoBoot=!0;if(typeof window!=="undefined")window.__agCodexEffortSliderDisableAutoBoot=!0;\n${upstreamMin}\n${wrapperMin}`;
-      }
     } else if (normName === 'src/runtime/third-party-guard.js' || normName === 'ui-runtime.js' || normName === 'ripple-core.js') {
       prepped = preprocessPartToUnits(normName, prepped, rootDir)[0].src;
     }

@@ -400,22 +400,6 @@ function preprocessPartToUnits(partName, rawSource, rootDir = path.resolve(__dir
   if (partName === 'i18n-locales.js') {
     return [{ key: partName, src: compactStaticStringArrayMap(glslCleaned, 'UI_TABLE'), prefix: '' }];
   }
-  if (partName === 'vendor/effort-slider/slider-coexist.js') {
-    const upstreamPath = path.join(rootDir, 'vendor', 'effort-slider', 'upstream-client.js');
-    if (fs.existsSync(upstreamPath) && !glslCleaned.includes('AntigravityCodexEffortSlider = exportsObj')) {
-      let upstreamRaw = stripUnusedUpstreamMenuObserver(fs.readFileSync(upstreamPath, 'utf8'));
-      if (opts?.stripBrowserCjs) upstreamRaw = stripBrowserRuntimeCjsWrappers(upstreamRaw);
-      return [
-        {
-          key: 'vendor/effort-slider/upstream-client.js',
-          src: upstreamRaw,
-          prefix:
-            'globalThis.__agCodexEffortSliderDisableAutoBoot=!0;if(typeof window!=="undefined")window.__agCodexEffortSliderDisableAutoBoot=!0;\n',
-        },
-        { key: partName, src: glslCleaned, prefix: '' },
-      ];
-    }
-  }
   if (partName === 'src/runtime/third-party-guard.js') {
     const toJs = (v) =>
       Array.isArray(v)
