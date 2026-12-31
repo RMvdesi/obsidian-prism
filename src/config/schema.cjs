@@ -406,7 +406,7 @@ function reconcileConfigAliases(raw) {
   }
 
   const isFalseLike = (v) =>
-    v === false || (typeof v === 'string' && /^(?:off|false)$/i.test(v.trim()));
+    v === false || (typeof v === 'string' && /^(?:|off|false|0)$/i.test(v.trim()));
   for (const [boolKey, onOffKey] of BOOL_ON_OFF_ALIAS_PAIRS) {
     if (has(boolKey)) {
       const on = !isFalseLike(out[boolKey]);
@@ -470,8 +470,8 @@ function reconcileConfigAliases(raw) {
       const normalized = out[key].trim().toLowerCase();
       out[key] =
         mode === 'strictOn'
-          ? normalized === 'on' || normalized === 'true'
-          : normalized !== 'off' && normalized !== 'false';
+          ? normalized === 'on' || normalized === 'true' || normalized === '1'
+          : normalized !== '' && normalized !== 'off' && normalized !== 'false' && normalized !== '0';
     }
   }
 

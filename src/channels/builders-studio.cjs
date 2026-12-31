@@ -539,7 +539,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
 
   function shouldEnableHomeStudio(config = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-    if (!isCapabilitySupported(cfg?.themeId, 'homeStudio')) return false;
+    if (!isCapabilitySupported(cfg?.themeId, 'homeStudio', cfg?.themeManifest || null)) return false;
     return (cfg.homeLayout || cfg.homeMode || 'studio') === 'studio';
   }
 

@@ -36,6 +36,11 @@ const CLASSIC_CAPABILITIES = Object.freeze({
   themePrefs: true,
 });
 
+// Capabilities whose runtime/channels currently support explicit manifest opt-in under external themes.
+// Classic-only visual chrome capabilities remain locked to false under external themes until their
+// corresponding channels & Ch1 CSS implement manifest-driven opt-in (eliminating UI/channel split-brain).
+const MANIFEST_OPT_IN_CAPABILITIES = Object.freeze(new Set(['supportsWallpaper', 'supportsMascot']));
+
 // External themes default to owning classic visual chrome unless explicitly opted in via manifest.capabilities.
 const EXTERNAL_DEFAULT_CAPABILITIES = Object.freeze({
   supportsWallpaper: false,
@@ -80,10 +85,15 @@ function resolveThemeCapabilities(themeId, manifest = null) {
   }
   const resolved = {};
   for (const cap of CAPABILITY_NAMES) {
+    const defVal = EXTERNAL_DEFAULT_CAPABILITIES[cap];
     if (typeof rawCaps[cap] === 'boolean') {
-      resolved[cap] = rawCaps[cap];
+      if (defVal === false) {
+        resolved[cap] = MANIFEST_OPT_IN_CAPABILITIES.has(cap) ? rawCaps[cap] : false;
+      } else {
+        resolved[cap] = rawCaps[cap];
+      }
     } else {
-      resolved[cap] = EXTERNAL_DEFAULT_CAPABILITIES[cap];
+      resolved[cap] = defVal;
     }
   }
   return Object.freeze(resolved);
@@ -111,6 +121,7 @@ function resolveThemeDisplayName(themeId, manifest = null) {
 module.exports = {
   CLASSIC_THEME_ID,
   CAPABILITY_NAMES,
+  MANIFEST_OPT_IN_CAPABILITIES,
   CLASSIC_CAPABILITIES,
   EXTERNAL_DEFAULT_CAPABILITIES,
   normalizeThemeIdValue,

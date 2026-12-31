@@ -249,8 +249,8 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       cdpShouldFn: 'shouldEnableMascot', cdpBuildFn: 'buildMascotChannelExpression',
       cdpRemoveConst: 'MASCOT_REMOVE_EXPRESSION',
     },
-    defaultShouldEnable: (cfg) => isCapabilitySupported(cfg?.themeId, 'supportsMascot') && cfg?.features?.mascot !== false && cfg?.mascot !== 'off' && cfg?.mascot !== false,
-    cfgSig: (cfg) => (!isCapabilitySupported(cfg?.themeId, 'supportsMascot') || cfg?.features?.mascot === false || cfg?.mascot === 'off' || cfg?.mascot === false ? 'off' : String(cfg?.mascot || 'crab')),
+    defaultShouldEnable: (cfg) => isCapabilitySupported(cfg?.themeId, 'supportsMascot', cfg?.themeManifest || null) && cfg?.features?.mascot !== false && cfg?.mascot !== 'off' && cfg?.mascot !== false,
+    cfgSig: (cfg) => (!isCapabilitySupported(cfg?.themeId, 'supportsMascot', cfg?.themeManifest || null) || cfg?.features?.mascot === false || cfg?.mascot === 'off' || cfg?.mascot === false ? 'off' : String(cfg?.mascot || 'crab')),
   }),
   defineSpec({
     id: 'mascotBond', channelNumber: 10.5, order: 105, tier: 'addon', topLevelPack: true,
@@ -259,8 +259,8 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     mountGlobal: '__agPrismMascotBond', budgetBytes: 76 * 1024,
     probeLines: stdProbe('hasMascotBond', 'mascotBondCodeHash', '__agPrismMascotBond'),
     fieldOverrides: { cdpShouldFn: 'shouldEnableMascotBond', cdpBuildFn: 'buildMascotBondChannelExpression', cdpRemoveConst: 'MASCOT_BOND_REMOVE_EXPRESSION' },
-    defaultShouldEnable: (cfg) => isCapabilitySupported(cfg?.themeId, 'supportsMascot') && cfg?.features?.mascot !== false && cfg?.mascot !== 'off' && cfg?.mascot !== false,
-    cfgSig: (cfg) => (!isCapabilitySupported(cfg?.themeId, 'supportsMascot') || cfg?.features?.mascot === false || cfg?.mascot === 'off' || cfg?.mascot === false ? 'off' : String(cfg?.mascot || 'crab')),
+    defaultShouldEnable: (cfg) => isCapabilitySupported(cfg?.themeId, 'supportsMascot', cfg?.themeManifest || null) && cfg?.features?.mascot !== false && cfg?.mascot !== 'off' && cfg?.mascot !== false,
+    cfgSig: (cfg) => (!isCapabilitySupported(cfg?.themeId, 'supportsMascot', cfg?.themeManifest || null) || cfg?.features?.mascot === false || cfg?.mascot === 'off' || cfg?.mascot === false ? 'off' : String(cfg?.mascot || 'crab')),
   }),
   defineSpec({
     id: 'suggester', channelNumber: 11, order: 110, tier: 'addon', topLevelPack: true,
@@ -293,9 +293,9 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       cdpShouldFn: 'shouldEnableHomeStudio', cdpBuildFn: 'buildHomeStudioChannelExpression',
       cdpRemoveConst: 'HOME_STUDIO_REMOVE_EXPRESSION',
     },
-    defaultShouldEnable: (cfg) => isCapabilitySupported(cfg?.themeId, 'homeStudio') && (cfg?.homeLayout || cfg?.homeMode || 'studio') === 'studio',
+    defaultShouldEnable: (cfg) => isCapabilitySupported(cfg?.themeId, 'homeStudio', cfg?.themeManifest || null) && (cfg?.homeLayout || cfg?.homeMode || 'studio') === 'studio',
     cfgSig: (cfg) => {
-      if (!isCapabilitySupported(cfg?.themeId, 'homeStudio')) return 'off';
+      if (!isCapabilitySupported(cfg?.themeId, 'homeStudio', cfg?.themeManifest || null)) return 'off';
       if ((cfg?.homeLayout || cfg?.homeMode || 'studio') !== 'studio') return 'off';
       const lang = resolveChannelLocaleSig({ language: cfg?.language || cfg?.lang });
       return `studio:${lang || 'auto'}`;
@@ -497,10 +497,10 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       cdpRemoveConst: 'VISUAL_ACCENTS_REMOVE_EXPRESSION',
     },
     defaultShouldEnable: (cfg) =>
-      isCapabilitySupported(cfg?.themeId, 'visualAccents') &&
+      isCapabilitySupported(cfg?.themeId, 'visualAccents', cfg?.themeManifest || null) &&
       (cfg?.userBubbleStyle === 'prism' || cfg?.userBubbleStyle === 'aura' || cfg?.permissionIconTone === 'duotone'),
     cfgSig: (cfg) => {
-      if (!isCapabilitySupported(cfg?.themeId, 'visualAccents')) return 'off';
+      if (!isCapabilitySupported(cfg?.themeId, 'visualAccents', cfg?.themeManifest || null)) return 'off';
       const b = cfg?.userBubbleStyle === 'prism' || cfg?.userBubbleStyle === 'aura' ? cfg.userBubbleStyle : 'classic';
       const p = cfg?.permissionIconTone === 'duotone' ? 'duotone' : 'off';
       return b === 'classic' && p === 'off' ? 'off' : `${b}:${p}`;

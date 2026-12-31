@@ -88,7 +88,7 @@ function createMascotBondBuilder({ rootDir = DEFAULT_ROOT_DIR, readConfig = null
     }
     if (!rawCfg || typeof rawCfg !== 'object') return true;
     const cfg = reconcileConfigAliases(rawCfg);
-    if (!isCapabilitySupported(cfg?.themeId, 'supportsMascot')) return false;
+    if (!isCapabilitySupported(cfg?.themeId, 'supportsMascot', cfg?.themeManifest || null)) return false;
     return !(cfg.mascot === 'off' || cfg.mascot === false || (cfg.features && cfg.features.mascot === false));
   }
 

@@ -152,23 +152,24 @@ function themeCaps(x){
   const tid=String(cfg.themeId||st.themeId||'classic').trim().toLowerCase()||'classic';
   const isExt=tid!=='classic';
   const stateMf=st.themeManifest;
+  const mfId=isO(stateMf)?String(stateMf.themeId||stateMf.id||'').trim().toLowerCase():'';
+  const matchedMf=isO(stateMf)&&(!mfId||mfId===tid)?stateMf:null;
   const mf=!isExt
     ? {id:tid,name:'Classic',capabilities:{supportsWallpaper:true,supportsMascot:true}}
-    : (tid==='borealis'
-      ? {id:tid,name:'Borealis',capabilities:{supportsWallpaper:false,supportsMascot:false}}
-      : (isO(stateMf)&&(!stateMf.id||String(stateMf.id).trim().toLowerCase()===tid)?stateMf:{id:tid,name:tid,capabilities:{}}));
+    : (matchedMf||{id:tid,name:tid==='borealis'?'Borealis':tid,capabilities:{}});
   const cp=isO(mf?.capabilities)?mf.capabilities:{};
-  const capOffDef=(name)=>!isExt||cp[name]===true;
+  const capOptIn=(name)=>!isExt||cp[name]===true;
   const capOnDef=(name)=>!isExt||cp[name]!==false;
-  const wp=capOffDef('supportsWallpaper');
-  const mas=capOffDef('supportsMascot');
-  const homeStudio=capOffDef('homeStudio');
-  const homeEffects=capOffDef('homeEffects');
-  const convEffects=capOffDef('convEffects');
-  const composerVisual=capOffDef('composerVisual');
-  const sidebarVisual=capOffDef('sidebarVisual');
-  const visualAccents=capOffDef('visualAccents');
-  const effortCrystal=capOffDef('effortCrystal');
+  const wp=capOptIn('supportsWallpaper');
+  const mas=capOptIn('supportsMascot');
+  // Classic-only visual chrome capabilities stay aligned with theme-capabilities.cjs & Ch12/Ch22 gating.
+  const homeStudio=!isExt;
+  const homeEffects=!isExt;
+  const convEffects=!isExt;
+  const composerVisual=!isExt;
+  const sidebarVisual=!isExt;
+  const visualAccents=!isExt;
+  const effortCrystal=!isExt;
   const motionAndPerf=capOnDef('motionAndPerf');
   const themeOverride=capOnDef('themeOverride');
   const themePrefs=capOnDef('themePrefs');

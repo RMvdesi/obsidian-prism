@@ -14,7 +14,7 @@ const { tagChannelExpressionHash } = require('./channel-spec.cjs');
 function createVisualAccentsBuilder({ rootDir, readConfig, bundleCache }) {
   function shouldEnableVisualAccents(config = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-    if (!isCapabilitySupported(cfg?.themeId, 'visualAccents')) return false;
+    if (!isCapabilitySupported(cfg?.themeId, 'visualAccents', cfg?.themeManifest || null)) return false;
     const b = cfg?.userBubbleStyle;
     const p = cfg?.permissionIconTone;
     return b === 'prism' || b === 'aura' || p === 'duotone';

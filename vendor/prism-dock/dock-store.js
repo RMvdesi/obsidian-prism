@@ -92,8 +92,8 @@
     if (typeof d === 'boolean') {
       if (typeof r === 'boolean') return r;
       if (sl === 'on' || sl === 'true' || sl === '1') return true;
-      if (sl === 'off' || sl === 'false' || sl === '0') return false;
-      return SB.has(k) ? false : Boolean(r);
+      if (sl === '' || sl === 'off' || sl === 'false' || sl === '0') return false;
+      return SB.has(k) ? false : Boolean(sl);
     }
     if (OB.has(k) && (typeof r === 'boolean' || sl === 'true' || sl === 'false')) return r === true || sl === 'true' ? 'on' : 'off';
     if (k === 'language' && typeof r === 'string' && /^(?:yue(?:-|$)|zh-yue$)|cantonese/.test(sl.replace(/_/g, '-'))) return 'zh-CN';

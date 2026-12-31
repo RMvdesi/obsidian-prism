@@ -512,12 +512,16 @@ enum CdpHelper {
     }
     private static func toBoolOnOff(_ val: JsonValue?) -> Bool {
         if let b = val?.boolValue { return b }
-        if let s = val?.stringValue?.lowercased() { return s != "off" && s != "false" }
+        if let s = val?.stringValue.map({ trim($0).lowercased() }) {
+            return !s.isEmpty && s != "off" && s != "false" && s != "0"
+        }
         return true
     }
     private static func toStrictOnBool(_ val: JsonValue?) -> Bool {
         if let b = val?.boolValue { return b }
-        if let s = val?.stringValue?.lowercased() { return s == "on" || s == "true" }
+        if let s = val?.stringValue.map({ trim($0).lowercased() }) {
+            return s == "on" || s == "true" || s == "1"
+        }
         return false
     }
     static func reconcileConfigAliases(_ raw: [String: JsonValue]) -> [String: JsonValue] {

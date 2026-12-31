@@ -207,7 +207,7 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
 
   function shouldEnableMascot(config = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-    if (!isCapabilitySupported(cfg?.themeId, 'supportsMascot')) return false;
+    if (!isCapabilitySupported(cfg?.themeId, 'supportsMascot', cfg?.themeManifest || null)) return false;
     if (cfg.features && cfg.features.mascot === false) return false;
     return cfg.mascot !== 'off' && cfg.mascot !== false;
   }

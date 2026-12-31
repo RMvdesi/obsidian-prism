@@ -143,9 +143,10 @@ export async function importPreferences(env, payload, hooks = {}) {
   if (!isObject(raw)) return { ok: false, code: 'invalid_config' };
   const entries = Object.entries(raw);
   const resetKeys = getResetPreferenceKeys();
+  const expectedResetValue = (key) => (Object.hasOwn(DEFAULT_CONFIG, key) ? DEFAULT_CONFIG[key] : SETTINGS_META[key]?.resetValue);
   if (
-    (entries.length === resetKeys.length && resetKeys.every((key) => raw[key] === DEFAULT_CONFIG[key]))
-    || (entries.length === 55 && entries.every(([k, v]) => resetKeys.includes(k) && v === DEFAULT_CONFIG[k]))
+    (entries.length === resetKeys.length && resetKeys.every((key) => raw[key] === expectedResetValue(key)))
+    || (entries.length === 55 && entries.every(([k, v]) => resetKeys.includes(k) && v === expectedResetValue(k)))
   ) {
     return resetPreferences(env, entries.length === 55 ? entries.map(([k]) => k) : resetKeys, false, hooks);
   }

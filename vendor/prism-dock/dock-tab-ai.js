@@ -93,7 +93,7 @@ function render(ct,x){
     return callD(x,act,patch).then((r)=>{
       if(stale()||pSeq[sk]!==my)return r;
       if(r&&r.ok!==false)onOk(r);
-      else if(r&&r.ok===false)rb(r);
+      else rb(r);
       return r;
     },(e)=>{rb(e);return{ok:false,error:S(e?.message||e||'bridge_offline')};});
   };
@@ -151,7 +151,7 @@ function render(ct,x){
   };
   const openBind=(fk)=>{
     const onS=(r)=>{
-      mutSeq++;if(r?.state)applySt(r.state);const sid=r?.profile?.id;
+      mutSeq++;for(const k of['thought','suggester','promptEnhancer'])bSeq[k]=(bSeq[k]||0)+1;if(r?.state)applySt(r.state);const sid=r?.profile?.id;
       if(!fk||!sid){rAll(true);return null;}
       const bp={},prevTh=st.bindings.thought.mode==='llm'?'ai':(st.bindings.thought.mode||'off'),prevPe=gCfg(x).promptEnhancer==='on'||gCfg(x).promptEnhancer===true?'on':'off';
       if(fk==='thought'){bp.thought={mode:'llm',profileId:sid};setCfg(x,'thoughtTranslate','ai');}else{bp[fk]={enabled:true,profileId:sid};if(fk==='promptEnhancer')setCfg(x,'promptEnhancer','on');}
@@ -163,19 +163,32 @@ function render(ct,x){
   };
   const focusPick=(fk)=>{if(!avail().length)return openBind(fk);try{pCard.scrollIntoView?.({behavior:'smooth',block:'nearest'});}catch{}pCard.classList?.add?.('prism-shuttle-pulse');setTimeout(()=>pCard.classList?.remove?.('prism-shuttle-pulse'),1800);};
   const onMut=(op,p,r)=>{
-    mutSeq++;applySt(r?.state||r);const fb=r?.fallbackSummary||{},rIds=Object.values(fb.rebound||{}).filter(Boolean),dg=fb.degraded||{},dKs=Object.keys(dg);
+    mutSeq++;for(const k of['thought','suggester','promptEnhancer'])bSeq[k]=(bSeq[k]||0)+1;applySt(r?.state||r);const fb=r?.fallbackSummary||{},rIds=Object.values(fb.rebound||{}).filter(Boolean),dg=fb.degraded||{},dKs=Object.keys(dg);
     if(dg.thought==='machine'){setCfg(x,'thoughtTranslate','machine');deg.thought=1;}if(dg.suggester)deg.suggester=1;if(dg.promptEnhancer)deg.promptEnhancer=1;
     rAll(true);if(op==='enable')return void x?.toast?.(t('statusSaved'),'ok');
     const nm=p?.name||p?.id||'',msg=rIds.length?t(op==='disable'?'aiDisabledRebound':'aiDeletedRebound',{name:nm,next:st.profiles.find((z)=>z.id===rIds[0])?.name||rIds[0]}):dKs.length?t(op==='disable'?'aiDisabledDegraded':'aiDeletedDegraded',{name:nm}):t('aiDeletedPlain',{name:nm});
     const acts=r?.undoToken?[{label:t('toastUndo'),primary:true,onClick:async()=>{mutSeq++;const u=await callD(x,'llm-undo-delete',{undoToken:r.undoToken});if(stale())return;if(u&&u.ok!==false){deg={thought:0,suggester:0,promptEnhancer:0};applySt(u.state||u);if(st.bindings.thought.mode==='llm')setCfg(x,'thoughtTranslate','ai');if(st.bindings.promptEnhancer?.enabled)setCfg(x,'promptEnhancer','on');rAll(true);x?.toast?.(t('aiRestoredProfile'),'ok');}else if(u?.code==='undo_expired')x?.toast?.(t('aiUndoExpired'),'warn');else sErr(x,u||{code:'unknown_error'});}}]:[];
     x?.toast?.(msg,{durationMs:6000,tone:dKs.length?'warn':'info',actions:acts});
   };
-  const svBind=(bp)=>{mutSeq++;return callD(x,'llm-save-bindings',{bindings:bp}).then((r)=>{if(stale())return r;if(r?.ok){for(const k of Object.keys(bp||{})){deg[k]=0;if(!r.state&&st.bindings[k])st.bindings[k]={...st.bindings[k],...bp[k]};}if(r.state)applySt(r.state);rFeat();}else if(r&&!r.ok)sErr(x,r);return r;},(e)=>{if(!stale())sErr(x,e||{code:'bridge_offline'});});};
+  const bSeq={};
+  const svBind=(bp)=>{
+    mutSeq++;
+    const ks=Object.keys(bp||{}),my={};
+    for(const k of ks)my[k]=bSeq[k]=(bSeq[k]||0)+1;
+    const cur=()=>ks.every((k)=>bSeq[k]===my[k]);
+    return callD(x,'llm-save-bindings',{bindings:bp}).then((r)=>{
+      if(stale()||!cur())return{...r,stale:true};
+      if(r?.ok){for(const k of ks){deg[k]=0;if(!r.state&&st.bindings[k])st.bindings[k]={...st.bindings[k],...bp[k]};}if(r.state)applySt(r.state);rFeat();}
+      else sErr(x,r||{code:'config_write_failed'});
+      return r;
+    },(e)=>{if(!stale()&&cur())sErr(x,e||{code:'bridge_offline'});return{ok:false,stale:!cur(),error:S(e?.message||e||'bridge_offline')};});
+  };
   const svBindCfg=(fk,ck,prevV,nextV,patch)=>{
     const prevBd={...st.bindings[fk]};
     if(nextV!==void 0)setCfg(x,ck,nextV);
     st.bindings[fk]={...st.bindings[fk],...patch};
-    return svBind({[fk]:patch}).then((r)=>{if(!stale()&&(!r||r.ok===false)){st.bindings[fk]=prevBd;if(nextV!==void 0)setCfg(x,ck,prevV);rFeat();}return r;});
+    const my=(bSeq[fk]||0)+1;
+    return svBind({[fk]:patch}).then((r)=>{if(!stale()&&bSeq[fk]===my&&(!r||r.ok===false)){st.bindings[fk]=prevBd;if(nextV!==void 0)setCfg(x,ck,prevV);rFeat();}return r;});
   };
   const opt=(v,l,s)=>K.mk(d,'option',{text:l,value:v,attrs:{value:v},...(s?{selected:true}:0)});
   const bBind=(fk,bd,onC)=>{

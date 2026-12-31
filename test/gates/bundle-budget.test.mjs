@@ -124,7 +124,7 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
   const classicReport = cdp.getChannelBudgetReport({ ...allEnabledCfg, themeId: 'classic' }, { noDiskCache: true });
   assert.equal(classicReport.ok, true, `Classic over-budget channels: ${classicReport.overBudgetChannels.join(', ')}`);
   const classicById = new Map(classicReport.channels.map((c) => [c.id, c]));
-  const extThemeUnsupported = new Set(['mascot', 'mascotBond', 'homeStudio', 'holidaySnow']);
+  const extThemeUnsupported = new Set(['mascot', 'mascotBond', 'homeStudio', 'holidaySnow', 'visualAccents']);
   const lines = [];
   for (const ch of report.channels) {
     if (extThemeUnsupported.has(ch.id) || (ch.id === 'visualAccents' && !ch.enabled)) {

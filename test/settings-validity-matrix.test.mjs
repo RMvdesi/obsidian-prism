@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createSettingsMiniDom } from './helpers/mini-dom.mjs';
 import { generateSettingsMatrix, renderMatrixMarkdown } from '../scripts/generate-settings-matrix.mjs';
-import { getResetPreferenceKeys } from '../src/daemon/prism-dock-reset.mjs';
+import { getResetPreferenceKeys, importPreferences } from '../src/daemon/prism-dock-reset.mjs';
 import { executePrismDockAction } from '../src/daemon/prism-dock-rpc.mjs';
 
 const require = createRequire(import.meta.url);
@@ -224,7 +224,7 @@ test('2. SET-01 & SET-02: Declarative theme capabilities, channel gating (Classi
   const synthCaps = themeCaps.resolveThemeCapabilities('aurora-ext');
   const optInCaps = themeCaps.resolveThemeCapabilities('aurora-ext', {
     id: 'aurora-ext',
-    capabilities: { supportsMascot: true, homeStudio: true, visualAccents: true },
+    capabilities: { supportsWallpaper: true, supportsMascot: true, homeStudio: true, visualAccents: true },
   });
   assert.equal(classicCaps.visualAccents, true);
   assert.equal(borealisCaps.visualAccents, false);
@@ -232,9 +232,10 @@ test('2. SET-01 & SET-02: Declarative theme capabilities, channel gating (Classi
   assert.equal(synthCaps.homeStudio, false);
   assert.equal(synthCaps.supportsMascot, false);
   assert.equal(synthCaps.motionAndPerf, true);
+  assert.equal(optInCaps.supportsWallpaper, true);
   assert.equal(optInCaps.supportsMascot, true);
-  assert.equal(optInCaps.homeStudio, true);
-  assert.equal(optInCaps.visualAccents, true);
+  assert.equal(optInCaps.homeStudio, false, 'Classic-only Ch12 homeStudio stays locked false under external themes');
+  assert.equal(optInCaps.visualAccents, false, 'Classic-only Ch22 visualAccents stays locked false under external themes');
 
   // Channel gating: Ch10 mascot, Ch10.5 mascotBond, Ch12 homeStudio, Ch22 visualAccents yield under borealis AND synthetic external theme
   const classicCfg = { ...schema.DEFAULT_CONFIG, themeId: 'classic', mascot: 'crab', homeLayout: 'studio', userBubbleStyle: 'prism' };
@@ -642,4 +643,178 @@ test('6. scripts/generate-settings-matrix.mjs CLI handles flag order (--out befo
     unknownFailed = err.status !== 0;
   }
   assert.equal(unknownFailed, true, 'Unknown CLI flag must exit non-zero');
+});
+
+test('7. Red-team regressions (P1-1..P2-3): svBind out-of-order guard, 4-end bool coercion, importPreferences fast-path, --root matrix isolation & manifest parity', async (t) => {
+  // P1-1: svBind / svBindCfg per-feature seq guard blocks stale out-of-order failure & runPref rolls back on null response
+  {
+    const pendingBind = [];
+    const pendingPref = [];
+    const { doc, sandbox, cleanup } = createDockVm();
+    try {
+      const aiMod = sandbox.__agPrismDockModules.ai;
+      const aiCt = doc.createElement('div');
+      const aiCfg = { ...schema.DEFAULT_CONFIG, thoughtTranslate: 'off', promptEnhancer: 'off' };
+      const aiCtx = {
+        doc,
+        win: sandbox,
+        lang: 'en',
+        state: { lang: 'en', config: aiCfg },
+        t: sandbox.__agPrismDockBridges.createTranslator({ lang: 'en' }),
+        bridges: sandbox.__agPrismDockBridges,
+        uiKit: sandbox.__agPrismDockUiKit,
+        patchConfig: (p) => { Object.assign(aiCfg, p); return Promise.resolve({ ok: true }); },
+        showHumanError: () => {},
+        callDock: (action, payload) => {
+          if (action === 'llm-state') {
+            return Promise.resolve({
+              ok: true,
+              profiles: [{ id: 'p1', name: 'Test LLM', enabled: true, defaultModel: 'gpt-x', hasApiKey: true }],
+              bindings: {
+                thought: { mode: 'off', profileId: 'p1', modelOverride: '' },
+                suggester: { enabled: false, profileId: 'p1', modelOverride: '' },
+                promptEnhancer: { enabled: false, profileId: 'p1', modelOverride: '' },
+              },
+            });
+          }
+          if (action === 'host-bridge-probe') return Promise.resolve({ ok: true, found: false });
+          if (action === 'thought-prefs-get') return Promise.resolve({ ok: true, translateToolSummaries: false, translateTitles: false, stylePreset: 'technical', customPrompt: '' });
+          if (action === 'thought-cache-stats') return Promise.resolve({ ok: true, entries: 0, diskBytes: 0 });
+          if (action === 'suggester-prefs-get') return Promise.resolve({ ok: true, ttlMinutes: 15, cacheCount: 0 });
+          if (action === 'prompt-enhancer-prefs-get') return Promise.resolve({ ok: true, defaultPreset: 'concise', includeRecentContext: true, recentContextCount: 3 });
+          if (action === 'llm-save-bindings') return new Promise((resolve, reject) => pendingBind.push({ payload, resolve, reject }));
+          if (action === 'suggester-prefs-save') return new Promise((resolve, reject) => pendingPref.push({ payload, resolve, reject }));
+          return Promise.resolve({ ok: true });
+        },
+      };
+      aiMod.render(aiCt, aiCtx);
+      await new Promise((r) => setTimeout(r, 25));
+
+      const getThoughtSeg = () => aiCt.querySelector('[data-dock-setting="thoughtTranslate"]');
+      getThoughtSeg().querySelector('[data-value="machine"]').click();
+      getThoughtSeg().querySelector('[data-value="ai"]').click();
+      assert.equal(pendingBind.length, 2);
+      pendingBind[1].resolve({
+        ok: true,
+        state: {
+          profiles: [{ id: 'p1', name: 'Test LLM', enabled: true, defaultModel: 'gpt-x', hasApiKey: true }],
+          bindings: {
+            thought: { mode: 'llm', profileId: 'p1', modelOverride: '' },
+            suggester: { enabled: false, profileId: 'p1', modelOverride: '' },
+            promptEnhancer: { enabled: false, profileId: 'p1', modelOverride: '' },
+          },
+        },
+      });
+      await new Promise((r) => setTimeout(r, 15));
+      pendingBind[0].resolve({ ok: false, error: 'stale_timeout' });
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(aiCfg.thoughtTranslate, 'ai', 'stale Call #1 failure must not clobber newer succeeded ai binding');
+
+      // runPref null response rolls back cleanly
+      aiCt.querySelector('[data-testid="prism-ai-suggester-ttl-30"]').click();
+      assert.equal(pendingPref.length, 1);
+      pendingPref[0].resolve(null);
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(
+        aiCt.querySelector('[data-testid="prism-ai-suggester-ttl-15"]')?.getAttribute('aria-pressed'),
+        'true',
+        'null RPC response must trigger runPref rollback to 15m'
+      );
+      assert.equal(
+        aiCt.querySelector('[data-testid="prism-ai-suggester-ttl-30"]')?.getAttribute('aria-pressed'),
+        'false',
+        'null RPC response must clear optimistic 30m state'
+      );
+    } finally {
+      cleanup();
+    }
+  }
+
+  // P1-2: 4-end boolean coercion parity across schema.cjs, dock-store.js, ConfigStore.cs, and CdpClient.swift
+  {
+    const dockStore = require(path.join(DOCK_DIR, 'dock-store.js'));
+    const strictOnKeys = Object.entries(schema.CONFIG_SCHEMA).filter(([, s]) => s.stringBoolMode === 'strictOn').map(([k]) => k);
+    const notOffKeys = Object.entries(schema.CONFIG_SCHEMA).filter(([, s]) => s.type === 'boolean' && !s.strictBoolean && s.stringBoolMode !== 'strictOn').map(([k]) => k);
+    const probes = ['FALSE', 'OFF', ' false ', ' off ', 'ON', 'TRUE', ' on ', '0', '1', '', '   '];
+    for (const k of [...strictOnKeys, ...notOffKeys]) {
+      for (const raw of probes) {
+        const sv = schema.reconcileConfigAliases({ [k]: raw })[k];
+        const dv = dockStore.normCfgVal(k, raw);
+        assert.equal(sv, dv, `Boolean coercion mismatch on ${k}(${JSON.stringify(raw)}): schema=${sv} vs dock-store=${dv}`);
+      }
+    }
+    const csSrc = fs.readFileSync(path.join(ROOT, 'installer', 'common', 'ConfigStore.cs'), 'utf8');
+    const swiftSrc = fs.readFileSync(path.join(ROOT, 'installer', 'macos', 'Common', 'CdpClient.swift'), 'utf8');
+    assert.match(csSrc, /private static bool ToBoolOnOff[\s\S]*?\.Trim\(\)[\s\S]*?"0"/);
+    assert.match(csSrc, /private static bool ToStrictOnBool[\s\S]*?\.Trim\(\)[\s\S]*?"1"/);
+    assert.match(swiftSrc, /private static func toBoolOnOff[\s\S]*?trim\(\$0\)[\s\S]*?"0"/);
+    assert.match(swiftSrc, /private static func toStrictOnBool[\s\S]*?trim\(\$0\)[\s\S]*?"1"/);
+  }
+
+  // P2-1: importPreferences reset fast-path matches optional autoPromptCdpRelaunch resetValue & preserves v2 mascot='off'
+  {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-svm-imp-'));
+    t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+    let disk = { ...schema.createFreshInstallConfig(), language: 'de', mascot: 'crab' };
+    const env = {
+      baseDir: tmpDir,
+      ctx: {},
+      readConfig: () => ({ ...disk }),
+      markConfig: (c) => { disk = { ...c }; },
+      refresh: async () => true,
+    };
+    const keys = getResetPreferenceKeys();
+    const payload = Object.fromEntries(
+      keys.map((k) => [k, Object.hasOwn(schema.DEFAULT_CONFIG, k) ? schema.DEFAULT_CONFIG[k] : settingsMeta.SETTINGS_META[k]?.resetValue])
+    );
+    const res = await importPreferences(env, { config: payload }, { writeConfig: (_e, next) => { disk = { ...next }; } });
+    assert.equal(res.ok, true);
+    assert.ok(res.snapshotId, 'Full default import must take resetPreferences fast-path and create snapshot');
+    assert.equal(disk.mascot, 'off', 'Reset fast-path must preserve v2 fresh-install mascot=off');
+  }
+
+  // P2-2: generate-settings-matrix.mjs --root loads target repo's prism-dock-reset.mjs
+  {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-svm-root-'));
+    t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+    for (const rel of ['package.json', 'config.example.json', 'src/config', 'src/channels', 'src/utils', 'src/compiler', 'src/daemon', 'vendor/prism-dock', 'installer/common/GeneratedSsot.g.cs', 'installer/macos/Common/GeneratedSsot.g.swift', 'installer/macos/Common/CdpClient.swift']) {
+      const dst = path.join(tmpDir, ...rel.split('/'));
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.cpSync(path.join(ROOT, ...rel.split('/')), dst, { recursive: true });
+    }
+    const mutReset = path.join(tmpDir, 'src', 'daemon', 'prism-dock-reset.mjs');
+    fs.writeFileSync(
+      mutReset,
+      fs.readFileSync(mutReset, 'utf8').replace('export function getResetPreferenceKeys() {', 'export function getResetPreferenceKeys() { return [];'),
+      'utf8'
+    );
+    const mutReport = await generateSettingsMatrix(tmpDir);
+    assert.equal(mutReport.summary.status, 'fail', 'Sabotaging target --root prism-dock-reset.mjs must fail matrix');
+    assert.ok(mutReport.summary.resetMismatchCount > 0);
+  }
+
+  // P2-3: Borealis honors matching state.themeManifest & external opt-in stays 100% aligned between UI, capabilities & channels
+  {
+    const { sandbox, cleanup } = createDockVm();
+    try {
+      const uiKit = sandbox.__agPrismDockUiKit;
+      const brOptIn = { id: 'borealis', name: 'Borealis Custom', capabilities: { supportsWallpaper: true, supportsMascot: true, visualAccents: true } };
+      const capRes = themeCaps.resolveThemeCapabilities('borealis', brOptIn);
+      const uiRes = uiKit.themeCaps({ state: { config: { themeId: 'borealis' }, themeManifest: brOptIn } });
+      assert.equal(uiRes.wp, capRes.supportsWallpaper);
+      assert.equal(uiRes.mas, capRes.supportsMascot);
+      assert.equal(uiRes.visualAccents, capRes.visualAccents);
+      assert.equal(uiRes.wp, true);
+      assert.equal(uiRes.visualAccents, false);
+
+      const nebMf = { id: 'nebula', name: 'Nebula', capabilities: { visualAccents: true, supportsMascot: true, homeStudio: true } };
+      const nebUi = uiKit.themeCaps({ state: { config: { themeId: 'nebula' }, themeManifest: nebMf } });
+      const nebCh22 = cdp.shouldEnableVisualAccents({ ...schema.DEFAULT_CONFIG, themeId: 'nebula', userBubbleStyle: 'prism' });
+      const nebCh10 = cdp.shouldEnableMascot({ ...schema.DEFAULT_CONFIG, themeId: 'nebula', mascot: 'crab', themeManifest: nebMf });
+      assert.equal(nebUi.visualAccents, nebCh22);
+      assert.equal(nebUi.mas, nebCh10);
+    } finally {
+      cleanup();
+    }
+  }
 });

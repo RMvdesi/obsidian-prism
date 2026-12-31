@@ -379,14 +379,23 @@ namespace AgyClaudeStyle
         {
             if (v is bool) return (bool)v;
             string s = v as string;
-            return s != null && !string.Equals(s, "off", StringComparison.OrdinalIgnoreCase) && !string.Equals(s, "false", StringComparison.OrdinalIgnoreCase);
+            if (s == null) return false;
+            string t = s.Trim();
+            return t.Length > 0
+                && !string.Equals(t, "off", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(t, "false", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(t, "0", StringComparison.Ordinal);
         }
 
         private static bool ToStrictOnBool(object v)
         {
             if (v is bool) return (bool)v;
             string s = v as string;
-            return s != null && (string.Equals(s, "on", StringComparison.OrdinalIgnoreCase) || string.Equals(s, "true", StringComparison.OrdinalIgnoreCase));
+            if (s == null) return false;
+            string t = s.Trim();
+            return string.Equals(t, "on", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(t, "true", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(t, "1", StringComparison.Ordinal);
         }
 
         private static void ReconcileFeaturesField(Dictionary<string, object> res)
