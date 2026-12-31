@@ -213,17 +213,26 @@ export async function runReleaseCheck({
   }
 
   if (policy.requireBiomeZeroErrors) {
+    const biomeJs = path.join(resolvedRoot, 'node_modules', '@biomejs', 'biome', 'bin', 'biome');
     const biomeBin = path.join(
       resolvedRoot,
       'node_modules',
       '.bin',
       process.platform === 'win32' ? 'biome.cmd' : 'biome'
     );
-    if (fs.existsSync(biomeBin)) {
-      const lintRes =
-        process.platform === 'win32'
-          ? runSubprocessCheck('cmd.exe', ['/d', '/s', '/c', `"${biomeBin}" lint --diagnostic-level=error --reporter=concise .`], resolvedRoot)
-          : runSubprocessCheck(biomeBin, ['lint', '--diagnostic-level=error', '--reporter=concise', '.'], resolvedRoot);
+    if (fs.existsSync(biomeJs)) {
+      const lintRes = runSubprocessCheck(
+        process.execPath,
+        [biomeJs, 'lint', '--diagnostic-level=error', '--reporter=concise', '.'],
+        resolvedRoot
+      );
+      record('biome-zero-errors', true, lintRes.ok, lintRes.ok ? '0 Biome errors' : `exit=${lintRes.exitCode}`);
+    } else if (fs.existsSync(biomeBin)) {
+      const lintRes = runSubprocessCheck(
+        biomeBin,
+        ['lint', '--diagnostic-level=error', '--reporter=concise', '.'],
+        resolvedRoot
+      );
       record('biome-zero-errors', true, lintRes.ok, lintRes.ok ? '0 Biome errors' : `exit=${lintRes.exitCode}`);
     } else {
       record('biome-zero-errors', true, false, 'Biome devDependency not installed (run npm ci)');

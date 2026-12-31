@@ -124,6 +124,11 @@ test('release-check: classifies versions, enforces Dev/Beta/RC/Stable policies s
   assert.ok(betaRes.checks.some((c) => c.id === 'dual-track-channel-budgets' && c.ok));
   assert.ok(betaRes.checks.some((c) => c.id === 'version-ssot-sync' && c.ok));
 
+  const rcRes = await runReleaseCheck({ channel: 'rc', rootDir: ROOT, skipGates: true, skipChannels: true, allowDirty: true });
+  assert.equal(rcRes.automatedPassed, true, `RC blockers: ${JSON.stringify(rcRes.blockers)}`);
+  assert.ok(rcRes.checks.some((c) => c.id === 'biome-zero-errors' && c.ok));
+  assert.ok(rcRes.checks.some((c) => c.id === 'signing-policy-and-preflight' && c.ok));
+
   // Current prerelease version (1.1.7-beta.5) MUST be blocked from stable promotion without modifying package.json
   const stableRes = await runReleaseCheck({ channel: 'stable', rootDir: ROOT, skipGates: true, skipChannels: true, allowDirty: true });
   assert.equal(stableRes.automatedPassed, false);
