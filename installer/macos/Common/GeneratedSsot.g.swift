@@ -89,6 +89,7 @@ enum GeneratedSsot {
 
     static let strictOnBoolKeys: [String] = [
         "ignoreReducedMotion",
+        "telemetryPassiveQuotaOnly",
         "sidebarCompact",
         "codeLigatures",
         "autoArchiveOnExit",
@@ -97,7 +98,6 @@ enum GeneratedSsot {
     ]
 
     static let notOffBoolKeys: [String] = [
-        "telemetryPassiveQuotaOnly",
         "homeGlow",
         "titlebarIconBlend",
         "smoothCaret",

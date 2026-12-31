@@ -779,18 +779,20 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
   });
 
   const cdpSwift = fs.readFileSync(path.join(ROOT, 'installer', 'macos', 'Common', 'CdpClient.swift'), 'utf8');
-  verifyNativeSchema('CdpClient.swift', cdpSwift, {
+  const genSwift = fs.readFileSync(path.join(ROOT, 'installer', 'macos', 'Common', 'GeneratedSsot.g.swift'), 'utf8');
+  const allSwift = `${genSwift}\n${cdpSwift}`;
+  verifyNativeSchema('installer/macos/Common/{GeneratedSsot.g,CdpClient}.swift', allSwift, {
     enumBlock: /enumSchemaSpecs:\s*\[\(String,\s*String,\s*String\)\]\s*=\s*\[([\s\S]*?)\n\s*\]/,
     enumRow: /\(\s*"([^"]+)",\s*"([^"]*)",\s*"([^"]+)"\s*\)/g,
-    boolTrue: /boolSchemaDefaultTrueKeys\s*=\s*\[([^\]]+)\]/,
-    boolFalse: /boolSchemaDefaultFalseKeys\s*=\s*\[([^\]]+)\]/,
-    strKeys: /stringSchemaKeys\s*=\s*\[([^\]]+)\]/,
+    boolTrue: /boolSchemaDefaultTrueKeys(?:\s*:\s*\[String\])?\s*=\s*\[([^\]]+)\]/,
+    boolFalse: /boolSchemaDefaultFalseKeys(?:\s*:\s*\[String\])?\s*=\s*\[([^\]]+)\]/,
+    strKeys: /stringSchemaKeys(?:\s*:\s*\[String\])?\s*=\s*\[([^\]]+)\]/,
     themeIdDefault: /d\["themeId"\]\s*=\s*\.string\("classic"\)/,
-    pollDefault: /d\["pollIntervalMs"\]\s*=\s*\.int\(2500\)/,
-    configVersionDefault: /d\["configVersion"\]\s*=\s*\.int\(1\)/,
-    strictOn: /strictOnBoolKeys\s*=\s*\[([^\]]+)\]/,
-    notOff: /notOffBoolKeys\s*=\s*\[([^\]]+)\]/,
-    boolToOnOff: /for k in \[([^\]]+)\] \{\s*\n\s*if let v = out\[k\], case \.bool/,
+    pollDefault: /(?:d\["pollIntervalMs"\]\s*=\s*\.int\((?:2500|GeneratedSsot\.defaultPollIntervalMs)\))/,
+    configVersionDefault: /(?:d\["configVersion"\]\s*=\s*\.int\((?:1|GeneratedSsot\.defaultConfigVersion)\))/,
+    strictOn: /strictOnBoolKeys(?:\s*:\s*\[String\])?\s*=\s*\[([^\]]+)\]/,
+    notOff: /notOffBoolKeys(?:\s*:\s*\[String\])?\s*=\s*\[([^\]]+)\]/,
+    boolToOnOff: /boolToOnOffKeys(?:\s*:\s*\[String\])?\s*=\s*\[([^\]]+)\]/,
     controlledTokens: [
       'iv >= 500 && iv <= 60000',
       'key == "autoPromptCdpRelaunch" || key == "autoRelaunchOnBareLaunch"',

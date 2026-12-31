@@ -13,6 +13,7 @@ const {
   serializeJsonForEval,
 } = require('../utils/fs-safe.cjs');
 const { reconcileConfigAliases } = require('../config/schema.cjs');
+const { isCapabilitySupported } = require('../config/theme-capabilities.cjs');
 const { resolveBundleCachePathOption } = require('../compiler/cache-validate.cjs');
 const { minifyCss } = require('../compiler/css-pack.cjs');
 const { tokenizeJs } = require('../compiler/js-tokenizer.cjs');
@@ -538,7 +539,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
 
   function shouldEnableHomeStudio(config = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-    if (cfg?.themeId && cfg.themeId !== 'classic') return false;
+    if (!isCapabilitySupported(cfg?.themeId, 'homeStudio')) return false;
     return (cfg.homeLayout || cfg.homeMode || 'studio') === 'studio';
   }
 

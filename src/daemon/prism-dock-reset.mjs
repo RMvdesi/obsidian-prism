@@ -14,6 +14,7 @@ const {
   reconcileConfigAliases,
   validateConfigEntry,
 } = require('../config/schema.cjs');
+const { SETTINGS_META, getResettableKeys } = require('../config/settings-meta.cjs');
 const { isTrustedWindowsGeminiRootJunction } = require('../utils/fs-safe.cjs');
 
 const RESET_SNAPSHOTS = new Map();
@@ -69,9 +70,11 @@ export function filterValidPreferencePatch(entries) {
 }
 
 export function getResetPreferenceKeys() {
-  return Object.keys(CONFIG_SCHEMA).filter(
-    (key) => Object.hasOwn(DEFAULT_CONFIG, key) && validPreference(key, DEFAULT_CONFIG[key])
-  );
+  return getResettableKeys().filter((key) => {
+    const meta = SETTINGS_META[key];
+    const targetVal = Object.hasOwn(DEFAULT_CONFIG, key) ? DEFAULT_CONFIG[key] : meta?.resetValue;
+    return targetVal !== undefined && validPreference(key, targetVal);
+  });
 }
 
 export function safeConfig(cfg) {
@@ -98,7 +101,13 @@ export async function resetPreferences(env, keys, resetWidth = false, hooks = {}
   const snapshot = beforeResetSnapshot(env, current);
   const isFreshV2 = Number(current?.configVersion) >= 2;
   const baseDefaults = isFreshV2 ? createFreshInstallConfig() : DEFAULT_CONFIG;
-  const patch = Object.fromEntries(keys.map((key) => [key, baseDefaults[key]]));
+  const patch = Object.fromEntries(
+    keys.map((key) => {
+      const meta = SETTINGS_META[key];
+      const resetVal = Object.hasOwn(baseDefaults, key) ? baseDefaults[key] : meta?.resetValue;
+      return [key, resetVal];
+    })
+  );
   if (isFreshV2) patch.configVersion = Math.max(2, Number(current.configVersion) || 2);
   const nextCfg = { ...current, ...reconcileConfigAliases(patch) };
   const baseFeatures = isObject(current.features) ? { ...current.features } : {};

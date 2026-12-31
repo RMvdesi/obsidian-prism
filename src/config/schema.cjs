@@ -204,7 +204,7 @@ const CONFIG_SCHEMA = {
   targetFps: Object.freeze({ type: 'enum', values: Object.freeze(['60', '120', '180', 'native']), default: '180' }),
   telemetryModule: Object.freeze({ type: 'enum', values: AUTO_ON_OFF_VALUES, default: 'auto', coerceBoolToOnOff: true }),
   telemetryQuotaMode: Object.freeze({ type: 'enum', values: Object.freeze(['compact', 'both']), default: 'compact' }),
-  telemetryPassiveQuotaOnly: Object.freeze({ type: 'boolean', default: false, stringBoolMode: 'notOff', dockOnly: true }),
+  telemetryPassiveQuotaOnly: Object.freeze({ type: 'boolean', default: false, stringBoolMode: 'strictOn', dockOnly: true }),
   effortSliderModule: Object.freeze({ type: 'enum', values: AUTO_ON_OFF_VALUES, default: 'auto', coerceBoolToOnOff: true }),
   effortMemory: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', coerceBoolToOnOff: true }),
   periodicModelPicker: Object.freeze({ type: 'enum', values: Object.freeze(['standard', 'keyboard3d', 'off']), default: 'standard', legacyMap: Object.freeze({ on: 'standard', '2d': 'standard', '3d': 'keyboard3d', lowpower: 'standard' }) }),
@@ -467,10 +467,11 @@ function reconcileConfigAliases(raw) {
 
   for (const [key, mode] of STRING_BOOL_COERCIONS) {
     if (has(key) && typeof out[key] === 'string') {
+      const normalized = out[key].trim().toLowerCase();
       out[key] =
         mode === 'strictOn'
-          ? out[key] === 'on' || out[key] === 'true'
-          : out[key] !== 'off' && out[key] !== 'false';
+          ? normalized === 'on' || normalized === 'true'
+          : normalized !== 'off' && normalized !== 'false';
     }
   }
 

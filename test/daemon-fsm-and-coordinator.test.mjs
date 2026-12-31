@@ -841,7 +841,7 @@ test('Phase 4D: all 16 channel builders wrap execution in structured try/catch e
   };
 
   for (const ch of cdp.CHANNEL_REGISTRY) {
-    const cfgForCh = ch.id === 'mascot' || ch.id === 'mascotBond' || ch.id === 'homeStudio' || ch.id === 'holidaySnow' ? { ...allEnabledCfg, themeId: 'classic' } : allEnabledCfg;
+    const cfgForCh = ch.id === 'mascot' || ch.id === 'mascotBond' || ch.id === 'homeStudio' || ch.id === 'holidaySnow' || ch.id === 'visualAccents' ? { ...allEnabledCfg, themeId: 'classic' } : allEnabledCfg;
     let expr = ch._buildForReport(cfgForCh, { noDiskCache: true });
     if (ch.id === 'themePack' && !expr) {
       const cssText = ':root{--ag-sample-theme:1;}';

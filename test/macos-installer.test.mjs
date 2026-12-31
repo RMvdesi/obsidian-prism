@@ -420,10 +420,13 @@ test('macOS Swift installer & LaunchAgent contracts enforce KeepAlive <true/>, n
   const reconcileMatch = cdpSwift.match(/static func reconcileConfigAliases\([\s\S]*?\n    \}/);
   assert.ok(reconcileMatch, 'macOS CdpClient must define reconcileConfigAliases');
   const reconcileBlock = reconcileMatch[0];
+  const genSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'GeneratedSsot.g.swift'), 'utf8');
+  assert.ok(reconcileBlock.includes('GeneratedSsot.boolToOnOffKeys'), 'Swift reconcileConfigAliases must consume GeneratedSsot.boolToOnOffKeys');
   for (const key of ['telemetryModule', 'effortSliderModule', 'omniModule', 'sidebarStudio', 'autoUpdate']) {
-    assert.ok(reconcileBlock.includes(`"${key}"`), `Swift reconcileConfigAliases must normalize boolean ${key} -> on/off`);
+    assert.ok(genSwift.includes(`"${key}"`), `GeneratedSsot.g.swift boolToOnOffKeys must include ${key}`);
   }
-  assert.ok(reconcileBlock.includes('out["palette"]?.stringValue == "claude"') && reconcileBlock.includes('.string("warm")'));
+  assert.ok(reconcileBlock.includes('GeneratedSsot.legacyValueMaps'), 'Swift reconcileConfigAliases must consume GeneratedSsot.legacyValueMaps');
+  assert.ok(genSwift.includes('("palette", "claude", "warm")'), 'GeneratedSsot.g.swift legacyValueMaps must map palette claude -> warm');
   assert.ok(reconcileBlock.includes('out["mascot"]?.stringValue == "dual"') && reconcileBlock.includes('.string("crab")'));
 
   const refreshFnMatch = cdpSwift.match(/static func buildConfigRefreshExpression\([\s\S]*?\n    \}/);

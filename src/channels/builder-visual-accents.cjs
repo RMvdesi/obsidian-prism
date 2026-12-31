@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { getFileSig, computeHash, serializeJsonForEval } = require('../utils/fs-safe.cjs');
 const { reconcileConfigAliases } = require('../config/schema.cjs');
+const { isCapabilitySupported } = require('../config/theme-capabilities.cjs');
 const { resolveBundleCachePathOption } = require('../compiler/cache-validate.cjs');
 const { minifySingleSource } = require('../compiler/js-string-pool.cjs');
 const { CHANNEL_MAIN_FRAME_HOST_GUARD } = require('./host-guard.cjs');
@@ -13,6 +14,7 @@ const { tagChannelExpressionHash } = require('./channel-spec.cjs');
 function createVisualAccentsBuilder({ rootDir, readConfig, bundleCache }) {
   function shouldEnableVisualAccents(config = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
+    if (!isCapabilitySupported(cfg?.themeId, 'visualAccents')) return false;
     const b = cfg?.userBubbleStyle;
     const p = cfg?.permissionIconTone;
     return b === 'prism' || b === 'aura' || p === 'duotone';

@@ -391,7 +391,7 @@ const curPm = () => normPerfMode(cfg[K_PM]);
 const effPm = () => (isBatterySavingActive() ? 'performance' : curPm());
 const syncEffBlurCss = (h) =>
   h && tA(h, 'data-ag-cs-blur-p', effPm() === 'performance' && (ha(h, BLUR_ATTR) || ha(h, 'data-ag-pp-open')));
-const getTargetFps = () => cfg.targetFps || (curPm() === 'performance' ? '180' : 'native');
+const getTargetFps = () => cfg.targetFps || '180';
 const getMinFrameGapMs = () => {
   const userGap = { native: 0, 60: 15.2, 120: 7.5 }[getTargetFps()] ?? 4.8;
   const capGap = Number(gMod('__agPrismPerfCaps')?.()?.minFrameGapMs || 0);

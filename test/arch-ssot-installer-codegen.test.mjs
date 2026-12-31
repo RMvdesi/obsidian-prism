@@ -227,9 +227,26 @@ test('GeneratedSsot CONFIG_SCHEMA tables stay 100% aligned with schema.cjs, inst
     assert.ok(cdpCs.includes(sym), `Non-generated installer/common/*.cs must consume ${sym}`);
   }
 
-  const swClientSpecs = extractSwiftEnumSpecs(cdpSwift);
-  const sortSpecs = (arr) => [...arr].sort((a, b) => a[0].localeCompare(b[0]));
-  assert.deepEqual(sortSpecs(swClientSpecs), sortSpecs(expectedEnums), 'CdpClient.swift enumSchemaSpecs drifted from schema.cjs');
+  // Non-generated installer/macos/Common/CdpClient.swift must consume GeneratedSsot directly without duplicating enumSchemaSpecs
+  assert.equal(
+    /private\s+static\s+let\s+enumSchemaSpecs\s*:/.test(cdpSwift),
+    false,
+    'CdpClient.swift must not duplicate enumSchemaSpecs literal'
+  );
+  for (const sym of [
+    'GeneratedSsot.enumSchemaSpecs',
+    'GeneratedSsot.boolSchemaDefaultTrueKeys',
+    'GeneratedSsot.boolSchemaDefaultFalseKeys',
+    'GeneratedSsot.stringSchemaKeys',
+    'GeneratedSsot.strictOnBoolKeys',
+    'GeneratedSsot.notOffBoolKeys',
+    'GeneratedSsot.boolToOnOffKeys',
+    'GeneratedSsot.stringAliasPairs',
+    'GeneratedSsot.boolOnOffAliasPairs',
+    'GeneratedSsot.legacyValueMaps',
+  ]) {
+    assert.ok(cdpSwift.includes(sym), `CdpClient.swift must consume ${sym}`);
+  }
 
   for (const [csName, swName, pred] of [
     ['BoolSchemaDefaultTrueKeys', 'boolSchemaDefaultTrueKeys', (s) => !s.optional && s.type === 'boolean' && s.default === true],

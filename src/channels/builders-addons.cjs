@@ -11,6 +11,7 @@ const {
   serializeJsonForEval,
 } = require('../utils/fs-safe.cjs');
 const { VALIDATORS, PARTITIONS_BINDING, reconcileConfigAliases } = require('../config/schema.cjs');
+const { isCapabilitySupported } = require('../config/theme-capabilities.cjs');
 const { resolveBundleCachePathOption } = require('../compiler/cache-validate.cjs');
 const { minifyCss } = require('../compiler/css-pack.cjs');
 const { tokenizeJs } = require('../compiler/js-tokenizer.cjs');
@@ -206,7 +207,7 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
 
   function shouldEnableMascot(config = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-    if (cfg.themeId === 'borealis') return false;
+    if (!isCapabilitySupported(cfg?.themeId, 'supportsMascot')) return false;
     if (cfg.features && cfg.features.mascot === false) return false;
     return cfg.mascot !== 'off' && cfg.mascot !== false;
   }

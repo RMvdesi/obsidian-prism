@@ -97,6 +97,7 @@ namespace AgyClaudeStyle.Installer
         public static readonly string[] StrictOnBoolKeys = new string[]
         {
             "ignoreReducedMotion",
+            "telemetryPassiveQuotaOnly",
             "sidebarCompact",
             "codeLigatures",
             "autoArchiveOnExit",
@@ -106,7 +107,6 @@ namespace AgyClaudeStyle.Installer
 
         public static readonly string[] NotOffBoolKeys = new string[]
         {
-            "telemetryPassiveQuotaOnly",
             "homeGlow",
             "titlebarIconBlend",
             "smoothCaret",
