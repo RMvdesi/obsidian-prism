@@ -570,7 +570,7 @@ test('2.38.0 cascading model selector: domBus auto-mounts slider on <div data-ba
 
   // 6) Verify SLIDER_CSS typography/layout protection for Extra High, 2.38.0 checkmark hover retention, 0 :has(), pure ASCII, smooth GPU animations
   const upSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
-  const css = (upSrc.match(/var SLIDER_CSS = "([^\n]*)";/) || [])[1] || '';
+  const css = (upSrc.match(/var SLIDER_CSS =\s*([\s\S]*?");\r?\n/) || [])[1] || '';
   assert.ok(css.includes('.ces-ag-effort-head{display:flex;align-items:center;justify-content:space-between;gap:8px;'), 'Header must enforce gap:8px spacing');
   assert.ok(css.includes('.ces-ag-effort-value{position:relative;z-index:1;display:inline-block;flex-shrink:0;white-space:nowrap;text-align:right;'), 'Right effort value label must never shrink or wrap');
   assert.ok(css.includes('.can-hover\\\\:group-hover\\\\:hidden{display:flex!important}'), '2.38.0 selected row checkmark must remain visible on hover');
@@ -1030,7 +1030,8 @@ test('Model flicker Fix 2: _commitAgOpt & commitPeerOpt suppress ed.focus() and 
 test('Model flicker Fix 3: ui-runtime syncModelState() updates modelInfo, pane camp, Orchestrator crystal bar & PeriodicPicker with 0 markRim / 0 runSync / 0 iconFullRuns / 0 Dock.sync, and SLIDER_CSS drops filter:blur(8px)', () => {
   // 1) SLIDER_CSS .ces-ag-effort-value::after must use pure radial-gradient without filter:blur(...)
   const upSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
-  const sliderCss = JSON.parse((upSrc.match(/var SLIDER_CSS = ("(?:\\.|[^"\\])*");/) || [])[1] || '""');
+  const sliderRaw = (upSrc.match(/var SLIDER_CSS =\s*([\s\S]*?");\r?\n/) || [])[1] || '""';
+  const sliderCss = (sliderRaw.match(/"(?:\\.|[^"\\])*"/g) || []).map((s) => JSON.parse(s)).join('');
   const afterRule = (sliderCss.match(/\}\.ces-ag-effort-value::after\{([^}]*)\}/) || [])[1] || '';
   assert.ok(afterRule.includes('radial-gradient('), '.ces-ag-effort-value::after must preserve soft radial-gradient glow');
   assert.equal(/filter\s*:/.test(afterRule), false, '.ces-ag-effort-value::after must not use filter:blur() over backdrop-filter overlay');

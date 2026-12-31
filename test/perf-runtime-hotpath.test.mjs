@@ -735,11 +735,12 @@ test('5. PR #180/#188/#192 dom-bus 惰性 pruneOffUnsubs / 单定时器节流 & 
     globalThis.clearTimeout = origCT;
   }
 
-  // 3) upstream-client.js 内嵌 CSS 0 条 * 通配选择器（保留全部 5 条 SLIDER_CSS 规则）
+  // 3) upstream-client.js 内嵌 CSS 0 条 * 通配选择器（保留全部 SLIDER_CSS 规则）
   const upSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
-  const cssMatch = upSrc.match(/var SLIDER_CSS = "([\s\S]*?)";/);
+  const cssMatch = upSrc.match(/var SLIDER_CSS =\s*([\s\S]*?");\r?\n/);
   assert.ok(cssMatch, 'upstream-client.js 应保留 SLIDER_CSS 规则串');
-  assert.equal(/,\s*\*|\s\*\s*\{|\*\s*,/.test(cssMatch[1]), false, 'upstream-client.js SLIDER_CSS 必须 0 条 * 通配选择器');
+  const sliderCss = vm.runInNewContext(`(${cssMatch[1]})`);
+  assert.equal(/,\s*\*|\s\*\s*\{|\*\s*,/.test(sliderCss), false, 'upstream-client.js SLIDER_CSS 必须 0 条 * 通配选择器');
 
   // 4) slider-coexist.js 保留 domBus 复用与 isIgnTarget 批缓存
   const scSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'slider-coexist.js'), 'utf8');

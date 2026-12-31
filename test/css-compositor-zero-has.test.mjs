@@ -251,7 +251,9 @@ test('2. All target animations use pure GPU compositor transform/opacity while p
   assert.equal(scrollLine.includes('margin-left'), false, '.agy-scroll-bottom transition must not animate non-composited margin-left');
 
   // 2c) upstream-client.js: GPU ces-glow-flash / ces-text-bloom, 0 redundant @property, drag-only will-change, explicit .ces-set-opt transition
-  const sliderCss = JSON.parse((upstreamSrc.match(/var SLIDER_CSS = ("(?:\\.|[^"\\])*");/) || [])[1] || '""');
+  const sliderCssExpr = (upstreamSrc.match(/var SLIDER_CSS =\s*([\s\S]*?");\r?\n/) || [])[1] || '""';
+  const settingsCssExpr = (upstreamSrc.match(/var SETTINGS_PANEL_CSS =\s*([\s\S]*?");\r?\n/) || [])[1] || '""';
+  const sliderCss = vm.runInNewContext(`(${sliderCssExpr})`) + vm.runInNewContext(`(${settingsCssExpr})`);
   for (const name of ['ces-glow-flash', 'ces-text-bloom']) {
     const body = extractKeyframesBody(sliderCss, name);
     assert.ok(body, `SLIDER_CSS must define @keyframes ${name}`);

@@ -786,7 +786,9 @@ test('w6-5: omni, sidebar-studio, and effort-slider keep smooth default animatio
   assert.equal(/[^\x00-\x7F]/.test(sbCss.replace(/content:"[^"]*"/g, '')), false, 'sidebar-client CLIENT_CSS selectors/props must remain pure ASCII');
 
   const efSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
-  const efCss = (efSrc.match(/var SLIDER_CSS = "([^\n]*)";/) || [])[1] || '';
+  const efSliderExpr = (efSrc.match(/var SLIDER_CSS =\s*([\s\S]*?");\r?\n/) || [])[1] || '""';
+  const efSetExpr = (efSrc.match(/var SETTINGS_PANEL_CSS =\s*([\s\S]*?");\r?\n/) || [])[1] || '""';
+  const efCss = vm.runInNewContext(`(${efSliderExpr})`) + vm.runInNewContext(`(${efSetExpr})`);
   for (const needle of [
     'animation:ces-sweep 2.4s linear infinite',
     'animation:ces-star-sweep linear infinite',

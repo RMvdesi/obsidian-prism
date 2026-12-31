@@ -78,26 +78,193 @@
     var PURE_BRAND_RE=/^(?:(?:google|gemini|v?\d+(?:\.\d+)*)(?:[\s-]+|$))+$/i;
     function stripEffortBaseName(rawLabel,rt){var clean=String(rawLabel||'').replace(/^.*?(?:\bcurrent:|当前[:：]|目前[:：])\s*/i,'').replace(/\s*[.。·•]\s*(?:applies\s+to|适用于|適用於).*$/i,'').trim(),cat=resolveModelCatalogModule(rt);if(cat&&typeof cat.stripEffortSuffixFromLabel==='function'){var r=cat.stripEffortSuffixFromLabel(clean);if(r&&typeof r.baseName==='string'&&r.baseName.trim())return r.baseName.trim();}var zm=ZH_EFFORT_PAREN_RE.exec(clean);if(zm)clean=clean.slice(0,zm.index).trim();else{var em=EN_EFFORT_PAREN_RE.exec(clean);if(em)clean=clean.slice(0,em.index).trim();else{var b=/\s+(extra\s+high|xhigh|extra|ultra|max|high|medium|med|low|minimal|off|超高思考|极高思考|極高思考|极致思考|極致思考|特高|超高|极高|極高|很高|超深|极致|極致|最高|最大|极限|極限|高思考|高|中等思考|中思考|中等|中|低思考|低|极低|極低|最小|最低|极简|極簡|关闭|關閉|不推理|无|無)\s*$/i.exec(clean);if(b){var cb=clean.slice(0,b.index).trim();if(!(/^ultra$/i.test(b[1])&&(!cb||PURE_BRAND_RE.test(cb))))clean=cb;}}}return clean||String(rawLabel||'').trim();}
 
-    /* ── Shared Effort Memory (localStorage + effortMemoryMap) ── */
-    var CFG_EFF_RE=/^(?:low|medium|high|xhigh|ultra|max)$/,BAD_K=/^(?:__proto__|constructor|prototype)$/,CTRL_K=/[\x00-\x1f\x7f]/,lastCfgWm=typeof WeakMap==='function'?new WeakMap():null,lastCfgFb='';
-    var pendCfgWm=typeof WeakMap==='function'?new WeakMap():null,pendDocWm=typeof WeakMap==='function'?new WeakMap():null,pendCfgFb=null;
-    function gLC(rt){return lastCfgWm&&rt&&typeof rt==='object'?lastCfgWm.get(rt)||'':lastCfgFb;}
-    function sLC(rt,s){if(lastCfgWm&&rt&&typeof rt==='object')lastCfgWm.set(rt,s);else lastCfgFb=s;}
-    function okK(k){return Boolean(k&&k.length<=120&&!BAD_K.test(k)&&!CTRL_K.test(k));}
-    function rdCM(rt,o){if(o&&o.effortMemoryMap&&typeof o.effortMemoryMap==='object'&&!Array.isArray(o.effortMemoryMap))return o.effortMemoryMap;try{var a=rt&&(rt.__agPrism||rt.__agClaudeStyle),s=a&&typeof a.getState==='function'?a.getState():null,c=s&&s.cfg?s.cfg.effortMemoryMap:null;return c&&typeof c==='object'&&!Array.isArray(c)?c:null;}catch(e){return null;}}
-    function sameFlatMap(a,b){if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)||Array.isArray(b))return false;var ak=Object.keys(a),bk=Object.keys(b);if(ak.length!==bk.length)return false;for(var i=0;i<ak.length;i++)if(a[ak[i]]!==b[ak[i]])return false;return true;}
-    function isEffortOverlayOpen(doc){if(!doc)return false;try{var de=doc.documentElement;if(de&&typeof de.getAttribute==='function'&&de.getAttribute('data-ag-pp-open')==='1')return true;if(typeof doc.querySelector==='function'&&doc.querySelector('[data-testid="model-selector-panel"]'))return true;}catch(e){}return false;}
-    function detachPendingEffortEntry(entry){if(!entry)return;if(pendCfgWm&&entry.rt&&typeof entry.rt==='object'&&pendCfgWm.get(entry.rt)===entry)pendCfgWm.delete(entry.rt);if(pendDocWm&&entry.doc&&typeof entry.doc==='object'&&pendDocWm.get(entry.doc)===entry)pendDocWm.delete(entry.doc);if(pendCfgFb===entry)pendCfgFb=null;try{if(entry.onHide&&entry.rt&&typeof entry.rt.removeEventListener==='function')entry.rt.removeEventListener('pagehide',entry.onHide);}catch(e){}}
-    function commitEffortCfg(rt,f,j){try{if(j===gLC(rt))return;if(sameFlatMap(f,rdCM(rt))){sLC(rt,j);return;}var a=rt&&(rt.__agPrism||rt.__agClaudeStyle);if(a&&typeof a.saveSettingsBatch==='function'){a.saveSettingsBatch({effortMemoryMap:f});sLC(rt,j);return;}var sn=rt&&rt.__agPrismSetting;if(typeof sn==='function'){sn(JSON.stringify({id:'em-'+Date.now(),key:'effortMemoryMap',value:f}));sLC(rt,j);}}catch(e){}}
-    function flushPendingEffortMemory(rt,doc){var entry=(rt&&typeof rt==='object'&&pendCfgWm&&pendCfgWm.get(rt))||(doc&&typeof doc==='object'&&pendDocWm&&pendDocWm.get(doc))||(!pendCfgWm?pendCfgFb:null);if(!entry)return false;detachPendingEffortEntry(entry);var cur=resolveStorage(entry.rt)?readSharedEffortMemory(entry.rt,entry.doc):null,hasCur=cur&&(Object.keys(cur.models).length||Object.keys(cur.orch).length),flat=hasCur?toFlat(cur.models,cur.orch):entry.flat;commitEffortCfg(entry.rt,flat,hasCur?JSON.stringify(flat):entry.json);return true;}
-    function toFlat(m1,m2){var e=[],out={};function p(src,pf){if(!src||typeof src!=='object')return;for(var i=0,ks=Object.keys(src);i<ks.length;i++){var k=String(ks[i]||'').trim().replace(/^orch:/i,''),fk=pf?'orch:'+k:k,v=normalizeEffortToken(src[ks[i]]);if(okK(k)&&okK(fk)&&CFG_EFF_RE.test(v))e.push([fk,v]);}}p(m1,0);p(m2,1);for(var j=Math.max(0,e.length-32);j<e.length;j++)out[e[j][0]]=e[j][1];return out;}
-    function wrCM(rt,m1,m2,doc){try{var f=toFlat(m1,m2),j=JSON.stringify(f),dKey=doc||(rt&&rt.document)||null,existing=(rt&&typeof rt==='object'&&pendCfgWm&&pendCfgWm.get(rt))||(dKey&&typeof dKey==='object'&&pendDocWm&&pendDocWm.get(dKey))||(!pendCfgWm?pendCfgFb:null);if(isEffortOverlayOpen(dKey)){if(j===gLC(rt)){if(existing)detachPendingEffortEntry(existing);return;}if(existing&&existing.rt===rt){existing.flat=f;existing.json=j;if(dKey&&dKey!==existing.doc){if(pendDocWm&&existing.doc&&pendDocWm.get(existing.doc)===existing)pendDocWm.delete(existing.doc);existing.doc=dKey;if(pendDocWm&&typeof dKey==='object')pendDocWm.set(dKey,existing);}return;}if(existing)detachPendingEffortEntry(existing);var entry={rt:rt,doc:dKey,flat:f,json:j,onHide:null};entry.onHide=function(){flushPendingEffortMemory(rt,entry.doc);};if(pendCfgWm&&rt&&typeof rt==='object')pendCfgWm.set(rt,entry);else pendCfgFb=entry;if(pendDocWm&&dKey&&typeof dKey==='object')pendDocWm.set(dKey,entry);try{if(rt&&typeof rt.addEventListener==='function')rt.addEventListener('pagehide',entry.onHide);}catch(e2){}return;}if(existing)detachPendingEffortEntry(existing);commitEffortCfg(rt,f,j);}catch(e){}}
-    function resolveStorage(rt){try{if(rt&&rt.localStorage&&typeof rt.localStorage.getItem==='function')return rt.localStorage;}catch(e){}try{if(typeof globalThis==='object'&&globalThis&&globalThis.localStorage)return globalThis.localStorage;}catch(e2){}try{if(typeof localStorage!=='undefined'&&localStorage)return localStorage;}catch(e3){}return null;}
-    function isEffortMemoryEnabled(doc,opts){if(opts&&(opts.effortMemory==='off'||opts.effortMemory===false||opts.rememberEffort===false))return false;try{var de=doc&&doc.documentElement;if(de&&typeof de.getAttribute==='function'&&de.getAttribute('data-ag-cs-effort-memory')==='off')return false;}catch(e){}return true;}
-    function mgB(src,dst,cap,flat,oDst){if(!src||typeof src!=='object')return;for(var i=0,ks=Object.keys(src),n=0;i<ks.length&&n<cap;i++){var k=String(ks[i]||'').trim(),v=normalizeEffortToken(src[ks[i]]);if(!okK(k)||!v)continue;if(flat&&k.indexOf('orch:')===0){var ok=k.slice(5).trim();if(okK(ok))oDst[ok]=v;}else{dst[k]=v;n++;}}}
-    function trimEffortBucket(obj){var out=Object.create(null),ks=Object.keys(obj||{});for(var i=Math.max(0,ks.length-EFFORT_MEMORY_CAP);i<ks.length;i++){var k=String(ks[i]||'').trim(),v=normalizeEffortToken(obj[ks[i]]);if(okK(k)&&v)out[k]=v;}return out;}
-    function readSharedEffortMemory(rt,doc,opts){var en=isEffortMemoryEnabled(doc,opts),em={v:1,enabled:en,models:Object.create(null),orch:Object.create(null)};if(!en)return em;var cm=rdCM(rt,opts);if(cm){mgB(cm,em.models,64,1,em.orch);if(!gLC(rt))sLC(rt,JSON.stringify(toFlat(em.models,em.orch)));}var st=resolveStorage(rt);if(!st)return em;try{var p=JSON.parse(st.getItem(EFFORT_MEMORY_KEY)||'null');if(p&&typeof p==='object'){mgB(p.models,em.models,EFFORT_MEMORY_CAP,0,null);mgB(p.orch,em.orch,EFFORT_MEMORY_CAP,0,null);}}catch(e){}return em;}
-    function writeSharedEffortMemory(rt,doc,kP,ef,isO,opts){var eo=kP&&typeof kP==='object'&&typeof ef==='object'&&ef!==null?ef:opts;if(!isEffortMemoryEnabled(doc,eo))return false;var st=resolveStorage(rt);if(!st||typeof st.setItem!=='function')return false;var cur=readSharedEffortMemory(rt,doc,eo);if(kP&&typeof kP==='object'){['models','orch'].forEach(function(b){var s=kP[b];if(s&&typeof s==='object')Object.keys(s).forEach(function(k){var kk=String(k||'').trim(),v=normalizeEffortToken(s[k]);if(okK(kk)&&v){delete cur[b][kk];cur[b][kk]=v;}});});}else{var bk=stripEffortBaseName(kP,rt),ne=normalizeEffortToken(ef);if(!okK(bk)||!ne)return false;var bu=isO?cur.orch:cur.models;if(bu[bk]===ne)return true;delete bu[bk];bu[bk]=ne;}var nm=trimEffortBucket(cur.models),no=trimEffortBucket(cur.orch);try{st.setItem(EFFORT_MEMORY_KEY,JSON.stringify({v:1,models:nm,orch:no}));wrCM(rt,nm,no,doc);return true;}catch(e){return false;}}
+    /* ── Shared Effort Memory Coordinator (window.__agPrismEffortMemory) ── */
+    var CFG_EFF_RE = /^(?:low|medium|high|xhigh|ultra|max)$/;
+    var BAD_K = /^(?:__proto__|constructor|prototype)$/;
+    var CTRL_K = /[\x00-\x1f\x7f]/;
+    var coordByDoc = typeof WeakMap === 'function' ? new WeakMap() : null;
+    var fallbackCoord = null;
+    function okK(k) { return Boolean(k && k.length <= 120 && !BAD_K.test(k) && !CTRL_K.test(k)); }
+    function rdLiveCM(rt) {
+      try {
+        var a = rt && (rt.__agPrism || rt.__agClaudeStyle);
+        var c = a && typeof a.getState === 'function' ? a.getState()?.cfg?.effortMemoryMap : null;
+        return c && typeof c === 'object' && !Array.isArray(c) ? c : null;
+      } catch (e) { return null; }
+    }
+    function sameFlatMap(a, b) {
+      if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) || Array.isArray(b)) return false;
+      var ak = Object.keys(a), bk = Object.keys(b);
+      if (ak.length !== bk.length) return false;
+      for (var i = 0; i < ak.length; i += 1) if (a[ak[i]] !== b[ak[i]]) return false;
+      return true;
+    }
+    function isEffortOverlayOpen(doc) {
+      if (!doc) return false;
+      try {
+        var de = doc.documentElement;
+        if (de && typeof de.getAttribute === 'function' && de.getAttribute('data-ag-pp-open') === '1') return true;
+        if (typeof doc.querySelector === 'function' && doc.querySelector('[data-testid="model-selector-panel"]')) return true;
+      } catch (e) {}
+      return false;
+    }
+    function resolveStorage(rt) {
+      try { if (rt && rt.localStorage && typeof rt.localStorage.getItem === 'function') return rt.localStorage; } catch (e) {}
+      try { if (typeof globalThis === 'object' && globalThis && globalThis.localStorage) return globalThis.localStorage; } catch (e2) {}
+      try { if (typeof localStorage !== 'undefined' && localStorage) return localStorage; } catch (e3) {}
+      return null;
+    }
+    function isEffortMemoryEnabled(doc, opts) {
+      if (opts && (opts.effortMemory === 'off' || opts.effortMemory === false || opts.rememberEffort === false)) return false;
+      try {
+        var de = doc && doc.documentElement;
+        if (de && typeof de.getAttribute === 'function' && de.getAttribute('data-ag-cs-effort-memory') === 'off') return false;
+      } catch (e) {}
+      return true;
+    }
+    function toFlatFromMaps(m1, m2) {
+      var ent = [], out = {};
+      function pushMap(m, pf) {
+        if (!m) return;
+        m.forEach(function (val, rawK) {
+          var k = String(rawK || '').trim().replace(/^orch:/i, ''), fk = pf ? 'orch:' + k : k, v = normalizeEffortToken(val);
+          if (okK(k) && okK(fk) && CFG_EFF_RE.test(v)) ent.push([fk, v]);
+        });
+      }
+      pushMap(m1, 0); pushMap(m2, 1);
+      for (var j = Math.max(0, ent.length - 32); j < ent.length; j += 1) out[ent[j][0]] = ent[j][1];
+      return out;
+    }
+    function ensureEffortMemoryCoordinator(rt, doc) {
+      var hostWin = rt || (doc && doc.defaultView) || null;
+      if (hostWin && typeof hostWin === 'object' && hostWin.__agPrismEffortMemory && hostWin.__agPrismEffortMemory.v === 1) {
+        if (doc && coordByDoc && typeof doc === 'object') coordByDoc.set(doc, hostWin.__agPrismEffortMemory);
+        return hostWin.__agPrismEffortMemory;
+      }
+      var models = new Map(), orch = new Map(), dirtyKeys = new Set();
+      var pending = false, hydratedCfg = false, lastCommittedJson = '', lastLsRaw = null, pagehideBound = false;
+      var lastPrismRef = hostWin ? (hostWin.__agPrism || hostWin.__agClaudeStyle || null) : null;
+      function mapToObj(m) {
+        var o = Object.create(null), entries = Array.from(m.entries());
+        for (var i = Math.max(0, entries.length - EFFORT_MEMORY_CAP); i < entries.length; i += 1) o[entries[i][0]] = entries[i][1];
+        return o;
+      }
+      function applyBucket(src, dst, flat, overwrite) {
+        if (!src || typeof src !== 'object' || Array.isArray(src)) return;
+        for (var ks = Object.keys(src), i = 0; i < ks.length; i += 1) {
+          var kk = String(ks[i] || '').trim(), v = normalizeEffortToken(src[ks[i]]);
+          if (!okK(kk) || !v) continue;
+          var isO = flat && kk.indexOf('orch:') === 0, target = isO ? orch : dst, key = isO ? kk.slice(5).trim() : kk;
+          var pfx = target === orch ? 'orch:' : '';
+          if (!okK(key) || dirtyKeys.has(pfx + key) || (!overwrite && target.has(key))) continue;
+          if (!target.has(key) && target.size >= EFFORT_MEMORY_CAP) continue;
+          target.delete(key); target.set(key, v);
+        }
+      }
+      function onPageHide() { coord.flush(hostWin && hostWin.document ? hostWin.document : doc || null); }
+      function bindPageHide(on) {
+        if (!hostWin) return;
+        if (on && !pagehideBound && typeof hostWin.addEventListener === 'function') {
+          pagehideBound = true; try { hostWin.addEventListener('pagehide', onPageHide); } catch (e) {}
+        } else if (!on && pagehideBound && typeof hostWin.removeEventListener === 'function') {
+          pagehideBound = false; try { hostWin.removeEventListener('pagehide', onPageHide); } catch (e2) {}
+        }
+      }
+      function hydrate(explicitCfgMap) {
+        var curPrism = hostWin ? (hostWin.__agPrism || hostWin.__agClaudeStyle || null) : null, st = resolveStorage(hostWin), curRaw = null;
+        if (st) { try { curRaw = st.getItem(EFFORT_MEMORY_KEY); } catch (e) {} }
+        if (!pending && ((lastLsRaw !== null && !curRaw) || (lastPrismRef !== null && curPrism !== lastPrismRef))) {
+          hydratedCfg = false; lastCommittedJson = '';
+          if (!curRaw) { models.clear(); orch.clear(); dirtyKeys.clear(); lastLsRaw = null; }
+        }
+        lastPrismRef = curPrism;
+        var liveCfg = rdLiveCM(hostWin);
+        if (liveCfg && !hydratedCfg) {
+          applyBucket(liveCfg, models, true, false); hydratedCfg = true;
+          if (!pending) lastCommittedJson = JSON.stringify(toFlatFromMaps(models, orch));
+        } else if (!liveCfg && !hydratedCfg && explicitCfgMap) applyBucket(explicitCfgMap, models, true, false);
+        if (curRaw && curRaw !== lastLsRaw) {
+          try { var p = JSON.parse(curRaw); if (p && typeof p === 'object') { applyBucket(p.models, models, false, true); applyBucket(p.orch, orch, false, true); } } catch (e2) {}
+          lastLsRaw = curRaw;
+        }
+      }
+      var coord = {
+        v: 1, models: models, orch: orch, isEnabled: isEffortMemoryEnabled, hydrate: hydrate,
+        record: function (keyOrPatch, effort, isOrch, d, opts) {
+          if (!isEffortMemoryEnabled(d, opts)) return false;
+          hydrate(opts && opts.effortMemoryMap);
+          var changed = false;
+          var put = function (dst, pfx, rawK, rawV) {
+            var kk = String(rawK || '').trim(), v = normalizeEffortToken(rawV);
+            if (!okK(kk) || !v) return false;
+            if (dst.get(kk) === v) return true;
+            dst.delete(kk); dst.set(kk, v);
+            while (dst.size > EFFORT_MEMORY_CAP) dst.delete(dst.keys().next().value);
+            dirtyKeys.add(pfx + kk); changed = true; return true;
+          };
+          if (keyOrPatch && typeof keyOrPatch === 'object') {
+            ['models', 'orch'].forEach(function (b) {
+              var src = keyOrPatch[b];
+              if (src && typeof src === 'object') Object.keys(src).forEach(function (k) { put(b === 'orch' ? orch : models, b === 'orch' ? 'orch:' : '', k, src[k]); });
+            });
+          } else if (!put(isOrch ? orch : models, isOrch ? 'orch:' : '', keyOrPatch, effort)) return false;
+          var st = resolveStorage(hostWin);
+          if (changed && st && typeof st.setItem === 'function') {
+            try { var serialized = JSON.stringify({ v: 1, models: mapToObj(models), orch: mapToObj(orch) }); st.setItem(EFFORT_MEMORY_KEY, serialized); lastLsRaw = serialized; } catch (e) {}
+          }
+          if (!changed) return true;
+          pending = true;
+          var dKey = d || (hostWin && hostWin.document) || null;
+          if (dKey && coordByDoc && typeof dKey === 'object') coordByDoc.set(dKey, coord);
+          if (isEffortOverlayOpen(dKey)) { bindPageHide(true); return true; }
+          coord.flush(dKey);
+          return true;
+        },
+        flush: function () {
+          hydrate();
+          if (!pending) return false;
+          pending = false; dirtyKeys.clear(); bindPageHide(false);
+          try {
+            var flat = toFlatFromMaps(models, orch), json = JSON.stringify(flat);
+            if (json === lastCommittedJson || sameFlatMap(flat, rdLiveCM(hostWin))) { lastCommittedJson = json; return false; }
+            var a = hostWin && (hostWin.__agPrism || hostWin.__agClaudeStyle);
+            if (a && typeof a.saveSettingsBatch === 'function') { a.saveSettingsBatch({ effortMemoryMap: flat }); lastCommittedJson = json; return true; }
+            var sn = hostWin && hostWin.__agPrismSetting;
+            if (typeof sn === 'function') { sn(JSON.stringify({ id: 'em-' + Date.now(), key: 'effortMemoryMap', value: flat })); lastCommittedJson = json; return true; }
+          } catch (e) {}
+          return false;
+        },
+        snapshot: function (d, opts) {
+          var en = isEffortMemoryEnabled(d, opts);
+          if (!en) return { v: 1, enabled: false, models: Object.create(null), orch: Object.create(null) };
+          hydrate(opts && opts.effortMemoryMap);
+          return { v: 1, enabled: true, models: mapToObj(models), orch: mapToObj(orch) };
+        },
+      };
+      if (hostWin && typeof hostWin === 'object') hostWin.__agPrismEffortMemory = coord;
+      else fallbackCoord = coord;
+      if (doc && coordByDoc && typeof doc === 'object') coordByDoc.set(doc, coord);
+      return coord;
+    }
+    function flushPendingEffortMemory(rt, doc) {
+      var coord = (rt && typeof rt === 'object' && rt.__agPrismEffortMemory && rt.__agPrismEffortMemory.v === 1 && rt.__agPrismEffortMemory) ||
+        (doc && typeof doc === 'object' && coordByDoc && coordByDoc.get(doc)) ||
+        (doc && doc.defaultView && doc.defaultView.__agPrismEffortMemory && doc.defaultView.__agPrismEffortMemory.v === 1 && doc.defaultView.__agPrismEffortMemory) ||
+        fallbackCoord;
+      return coord ? coord.flush(doc || null) : false;
+    }
+    function readSharedEffortMemory(rt, doc, opts) {
+      return ensureEffortMemoryCoordinator(rt, doc).snapshot(doc, opts);
+    }
+    function writeSharedEffortMemory(rt, doc, kP, ef, isO, opts) {
+      var eo = kP && typeof kP === 'object' && typeof ef === 'object' && ef !== null ? ef : opts;
+      if (!isEffortMemoryEnabled(doc, eo)) return false;
+      var coord = ensureEffortMemoryCoordinator(rt, doc);
+      if (kP && typeof kP === 'object') return coord.record(kP, null, false, doc, eo);
+      var bk = stripEffortBaseName(kP, rt);
+      if (!okK(bk)) return false;
+      return coord.record(bk, ef, Boolean(isO), doc, eo);
+    }
 
     function getRememberedEffort(rt, doc, modelKey, isOrch, opts) {
       var mem = readSharedEffortMemory(rt, doc, opts);
