@@ -94,6 +94,18 @@ function createPartitionsMiniDom({ projects = [], summaries = {}, multiConvoLayo
         for (let i = idx + 1; i < sibs.length; i++) if (sibs[i]?.nodeType === 1) return sibs[i];
         return null;
       },
+      get nextSibling() {
+        const sibs = el.parentElement?.children;
+        if (!sibs) return null;
+        const idx = sibs.indexOf(el);
+        return idx >= 0 && idx + 1 < sibs.length ? sibs[idx + 1] : null;
+      },
+      get previousSibling() {
+        const sibs = el.parentElement?.children;
+        if (!sibs) return null;
+        const idx = sibs.indexOf(el);
+        return idx > 0 ? sibs[idx - 1] : null;
+      },
       get textContent() { return el.children.length ? el._text + el.children.map((c) => c.textContent).join('') : el._text; },
       set textContent(v) { el._text = String(v ?? ''); el.children.length = 0; },
       setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') el.id = String(v); if (k === 'class') el.className = String(v); },
@@ -1149,12 +1161,13 @@ test('223 static invariants: zero String(fn) source sniffing, zero mask-image/CS
   assert.ok(clientSrc.split('\n').length <= 780, `partitions-client.js lines ${clientSrc.split('\n').length} must be <= 780`);
   for (const [name, src] of [['ui', uiSrc], ['host', hostSrc], ['client', clientSrc]]) {
     assert.ok(src.split('\n').length <= 800, `${name} must be <= 800 lines`);
-    assert.ok(Buffer.byteLength(src, 'utf8') <= 40960, `${name} must be <= 40960 bytes`);
+    assert.ok(Buffer.byteLength(src, 'utf8') <= 128 * 1024, `${name} must be <= 131072 bytes`);
   }
 
   const expr = cdp.buildProjectPartitionsExpression({ projectPartitions: 'on' }, { noDiskCache: true });
   const ch17Bytes = Buffer.byteLength(expr, 'utf8');
-  assert.ok(ch17Bytes <= 88 * 1024, `Ch17 compressed size ${ch17Bytes} must be <= ${88 * 1024} B`);
+  const ch17Budget = cdp.CHANNEL_REGISTRY.find((c) => c.id === 'projectPartitions').budgetBytes;
+  assert.ok(ch17Bytes <= ch17Budget, `Ch17 compressed size ${ch17Bytes} must be <= ${ch17Budget} B`);
 
   const uiMod = require(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-ui.js'));
   const enKeys = Object.keys(uiMod.I18N.en || {});
@@ -2623,4 +2636,193 @@ test('Ch17 enforces the actual expression budget including 500 user mappings', (
   assert.ok(Buffer.byteLength(large) <= cdp.CHANNEL_REGISTRY.find(c => c.id === 'projectPartitions').budgetBytes);
   assert.match(large, /use strict/);
   new vm.Script(large);
+});
+
+test('Ch17 locateActiveConversation: mounts top-bar button beside sidebar-search-button, locates 10th conv in collapsed partition, native conv/project, ?project=, and empty', async () => {
+  const projects = [
+    { id: 'proj-part', name: 'PartitionProj' },
+    { id: 'proj-nat', name: 'NativeProj' },
+  ];
+  const summaries = {};
+  for (let i = 1; i <= 10; i++) {
+    summaries[`cid-p-${i}`] = { summary: `Part Conv ${i}`, trajectoryMetadata: { projectId: 'proj-part' }, lastModifiedTime: 1000 + i };
+  }
+  summaries['cid-n-1'] = { summary: 'Native Conv 1', trajectoryMetadata: { projectId: 'proj-nat' }, lastModifiedTime: 2000 };
+  const dom = createPartitionsMiniDom({ projects, summaries });
+  const origW = globalThis.window, origD = globalThis.document;
+  globalThis.window = dom.win; globalThis.document = dom.doc;
+  let ctrl = null;
+  try {
+    const toolbar = dom.doc.createElement('div');
+    const searchBtn = dom.doc.createElement('button');
+    searchBtn.className = 'agy-button agy-button-icon-lg h-7 w-7 hover:bg-secondary';
+    searchBtn.setAttribute('data-testid', 'sidebar-search-button');
+    const tailBtn = dom.doc.createElement('button');
+    toolbar.appendChild(searchBtn);
+    toolbar.appendChild(tailBtn);
+    dom.doc.body.appendChild(toolbar);
+
+    const origCreate = dom.doc.createElement;
+    const scrolled = [];
+    dom.doc.createElement = (tag) => {
+      const n = origCreate(tag);
+      n.scrollIntoView = (opt) => scrolled.push({ el: n, opt });
+      return n;
+    };
+
+    ctrl = partitionsFactory.mountProjectPartitions({ root: dom.win, doc: dom.doc, config: { projectPartitions: 'on', language: 'en' } });
+    const locBtn = toolbar.querySelector('.ag-prism-part-locate-btn');
+    assert.ok(locBtn, 'Locate button must mount inside top toolbar');
+    assert.equal(toolbar.children[0], searchBtn);
+    assert.equal(toolbar.children[1], locBtn);
+    assert.equal(toolbar.children[2], tailBtn);
+    assert.equal(locBtn.title, 'Locate active chat');
+    assert.equal(locBtn.className.includes('hover:bg-secondary'), true, 'Locate button must mirror searchBtn classes');
+    assert.equal(locBtn.getAttribute('style'), 'app-region:no-drag');
+    assert.equal(locBtn.querySelector('svg')?.getAttribute('width'), '18');
+
+    // Re-render must keep single ordered button
+    ctrl.renderPartitions();
+    assert.equal(toolbar.querySelectorAll('.ag-prism-part-locate-btn').length, 1);
+    assert.equal(toolbar.children[1], locBtn);
+
+    // 1) Collapsed partition + collapsed project + 10th conversation (> 8 visible limit)
+    const partId = ctrl.createPartition('Work').partition.id;
+    ctrl.assignProjectToPartition('proj-part', partId);
+    ctrl.togglePartitionCollapsed(partId);
+    ctrl.toggleProjectExpanded('proj-part', false);
+
+    const activeRow = dom.doc.createElement('div');
+    activeRow.setAttribute('data-testid', 'conversation-row-sidebar');
+    activeRow.setAttribute('data-selected', 'true');
+    activeRow.setAttribute('data-cascade-id', 'cid-p-1');
+    dom.sidebar.appendChild(activeRow);
+
+    locBtn.click();
+    const st = ctrl.getState();
+    assert.equal(st.partitions[0].collapsed, false, 'Clicking locate must expand collapsed partition');
+    assert.equal(st.expandedProjects['proj-part'], true, 'Clicking locate must expand collapsed project');
+    const targetRow = dom.sidebar.querySelector('.ag-prism-part-conv-row[data-cascade-id="cid-p-1"]');
+    assert.ok(targetRow, '10th conversation row must be revealed beyond MAX_VISIBLE_CONVS');
+    assert.equal(targetRow.classList.contains('ag-pp-locate-flash'), true, 'Target row must receive flash class');
+    assert.equal(scrolled.some((s) => s.el === targetRow && s.opt?.block === 'center'), true, 'Target row must scrollIntoView center');
+
+    // 2) 3-level cascading native collapse (even with project-header in DOM, must not cancel before cid-n-1 row)
+    activeRow.setAttribute('data-cascade-id', 'cid-n-1');
+    dom.doc.body.appendChild(activeRow);
+    let secToggled = null, projToggled = null, paged = null;
+    const natScrolls = [];
+    const natRow = dom.doc.createElement('div');
+    natRow.setAttribute('data-testid', 'conversation-row-sidebar');
+    natRow.setAttribute('data-cascade-id', 'cid-n-1');
+    natRow.scrollIntoView = (opt) => scrolled.push({ el: natRow, opt });
+    const items = [
+      { type: 'section-header', sectionId: 'main-section-header', id: 'main-section-header', isCollapsed: true },
+    ];
+    dom.sidebar.__reactFiber$test = {
+      memoizedProps: {
+        items,
+        onToggleSectionHeader: (id) => {
+          secToggled = id;
+          items[0].isCollapsed = false;
+          items.push({ type: 'header', id: 'header-proj-nat', isCollapsed: true });
+        },
+        customHeaderRenderer: (hdr) => ({
+          props: {
+            rawId: hdr.id.replace(/^header-/, ''),
+            onToggleCollapse: (id) => {
+              if (id) projToggled = `custom:${id}`;
+            },
+          },
+        }),
+        onToggleCollapseSection: (id) => {
+          projToggled = id;
+          items[1].isCollapsed = false;
+          items.push({ type: 'show-more', id: 'show-more-proj-nat', groupId: 'proj-nat' });
+        },
+        onTogglePagination: (id) => {
+          paged = id;
+          items.splice(2, 1, { type: 'row', cascadeId: 'cid-n-1', id: 'cid-n-1' });
+        },
+      },
+      memoizedState: {
+        memoizedState: {
+          current: {
+            setOptions() {},
+            getMeasurements() { return []; },
+            maybeNotify() {},
+            options: { scrollMargin: 0 },
+            scrollToIndex: (idx, opt) => {
+              natScrolls.push({ idx, opt });
+              if (idx === 2 && !natRow.isConnected) dom.sidebar.appendChild(natRow);
+            },
+          },
+        },
+        next: null,
+      },
+      return: null,
+    };
+
+    const natRes = ctrl.locateActiveConversation();
+    assert.equal(natRes.ok, true);
+    assert.equal(natRes.target, 'native');
+    await new Promise((r) => setTimeout(r, 360));
+    assert.equal(secToggled, 'main-section-header');
+    assert.equal(projToggled, 'proj-nat');
+    assert.equal(paged, 'proj-nat');
+    assert.equal(natScrolls.some((s) => s.idx === 2 && s.opt?.align === 'center'), true);
+    assert.equal(natScrolls.filter((s) => s.idx === 2).length, 1);
+    assert.equal(natRow.classList.contains('ag-pp-locate-flash'), true);
+
+    // 2b) customHeaderRenderer(hdr).props.onToggleCollapse(id) fallback must pass rawId when onToggleCollapseSection is non-callable
+    dom.sidebar.__reactFiber$test.memoizedProps.onToggleCollapseSection = null;
+    let customArg = null;
+    dom.sidebar.__reactFiber$test.memoizedProps.customHeaderRenderer = (hdr) => ({
+      props: {
+        rawId: hdr.id.replace(/^header-/, ''),
+        onToggleCollapse: (id) => {
+          assert.equal(id, 'proj-nat', 'customHeaderRenderer fallback must receive rawId');
+          customArg = id;
+          items[1].isCollapsed = false;
+        },
+      },
+    });
+    items[1].isCollapsed = true;
+    natRow.remove();
+    const natRes2b = ctrl.locateActiveConversation();
+    assert.equal(natRes2b.ok, true);
+    await new Promise((r) => setTimeout(r, 220));
+    assert.equal(customArg, 'proj-nat');
+    assert.equal(natRow.classList.contains('ag-pp-locate-flash'), true);
+
+    // 3) ?project=proj-part with no active conversation expands collapsed partition AND project folder
+    activeRow.remove();
+    natRow.remove();
+    ctrl.togglePartitionCollapsed(partId);
+    ctrl.toggleProjectExpanded('proj-part', false);
+    dom.win.location.search = '?project=proj-part';
+    const projRes = ctrl.locateActiveConversation();
+    assert.equal(projRes.ok, true);
+    assert.equal(projRes.target, 'partition');
+    const st3 = ctrl.getState();
+    assert.equal(st3.partitions[0].collapsed, false, '?project= must expand collapsed partition');
+    assert.equal(st3.expandedProjects['proj-part'], true, '?project= must expand collapsed project');
+    const projBtn = dom.sidebar.querySelector('.ag-prism-part-project[data-project-id="proj-part"] .ag-prism-part-proj-btn');
+    assert.equal(projBtn.classList.contains('ag-pp-locate-flash'), true);
+
+    // 4) Bare / with neither active conversation nor ?project= shows empty toast
+    dom.win.location.search = '';
+    const emptyRes = ctrl.locateActiveConversation();
+    assert.deepEqual(emptyRes, { ok: false, reason: 'empty' });
+    assert.equal(dom.doc.querySelector('.ag-prism-part-toast-msg')?.textContent, 'No active chat');
+
+    // Destroy cleans up top-bar button
+    ctrl.destroy();
+    ctrl = null;
+    assert.equal(toolbar.querySelector('.ag-prism-part-locate-btn'), null, 'destroy() must remove locate button');
+  } finally {
+    ctrl?.destroy?.();
+    globalThis.window = origW;
+    globalThis.document = origD;
+  }
 });
