@@ -7,9 +7,11 @@ import path from 'node:path';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import * as arch from '../sidecars/daemon/conversation-archive.mjs';
+import { scanBrainStorageAsync } from '../sidecars/daemon/brain-archive.mjs';
+import { attachWatcherFastFailMonitor } from '../src/daemon/online-archive-fallback.mjs';
 import { handleStorageAction, checkActiveHostIdleState } from '../src/daemon/storage-guard-actions.mjs';
 import { evalRendererRpcOnEntry } from '../src/daemon/telemetry-scope.mjs';
-import { handleRestoreArchiveAction } from '../src/daemon/storage-guard-coordinator.mjs';
+import { handleRestoreArchiveAction, checkStorageGuardAndNotify } from '../src/daemon/storage-guard-coordinator.mjs';
 import { buildStorageGuardBannerExpression, STORAGE_GUARD_LOCALES, getStorageGuardLocaleStrings } from '../sidecars/daemon/storage-guard-ui.mjs';
 import { createRequire } from 'node:module';
 
@@ -782,6 +784,128 @@ test('P0-2 regression: evalRendererRpcOnEntry(useSend) throws on exceptionDetail
     const okIdle = await checkActiveHostIdleState(okUpd);
     assert.equal(okIdle.idle, true);
     assert.equal(okIdle.reason, 'idle');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('online-archive regression: clearBrainScanCache refreshes brainCount/brainMb immediately after online archive/restore and fast-fail monitor handles signal/pre-exited child', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-online-brain-cache-'));
+  try {
+    const convDir = path.join(tmp, 'conversations');
+    const brainDir = path.join(tmp, 'brain');
+    const archiveDir = path.join(tmp, 'conversations_archive');
+    fs.mkdirSync(convDir, { recursive: true });
+    fs.mkdirSync(brainDir, { recursive: true });
+    fs.mkdirSync(archiveDir, { recursive: true });
+
+    const now = Date.now();
+    const oldIso = new Date(now - 7 * 3600 * 1000).toISOString();
+    const subId = makeUuid(201);
+    const mainId = makeUuid(202);
+    for (const id of [subId, mainId]) {
+      fs.writeFileSync(path.join(convDir, `${id}.db`), 'd'.repeat(2048));
+      fs.mkdirSync(path.join(brainDir, id), { recursive: true });
+      fs.writeFileSync(path.join(brainDir, id, 'blob.bin'), 'b'.repeat(600 * 1024));
+    }
+    arch.saveCatalogIndex(archiveDir, {
+      [subId]: { subagent: true, parentConversationId: mainId, lastModifiedTime: oldIso, status: '1' },
+      [mainId]: { subagent: false, lastModifiedTime: oldIso, status: '1' },
+    }, { mergeExisting: false, extraSignals: { protectedMainIds: [mainId] } });
+
+    // Warm _brainScanCache right before online archive (simulating pre-archive storage-health scan)
+    const preScan = await scanBrainStorageAsync(brainDir, { force: true });
+    assert.equal(preScan.brainCount, 2);
+    assert.ok(preScan.brainMb >= 1.1, `expected preScan brainMb >= 1.1, got ${preScan.brainMb}`);
+
+    const upd = makeFakeUpd(tmp, { lang: 'zh-CN' });
+    const archRes = await handleStorageAction(
+      upd,
+      'archive-and-restart',
+      {
+        convDir,
+        archiveDir,
+        brainDir,
+        now,
+        skipUsageSnapshot: true,
+        platform: 'win32',
+        inHostJobObject: true,
+        watcherAlive: false,
+        checkIdle: async () => ({ idle: false, runningCount: 1, reason: 'running' }),
+      },
+      { confirm: true, lang: 'zh-CN', includeBrain: true }
+    );
+    assert.equal(archRes.ok, true);
+    assert.equal(archRes.onlineArchive, true);
+    assert.equal(archRes.brainMovedCount, 1);
+    assert.equal(archRes.brainCount, 1, 'rebuildFreshStorageHealth must clear _brainScanCache and reflect post-archive brainCount immediately');
+    assert.ok(archRes.brainMb < preScan.brainMb, `expected post-archive brainMb (${archRes.brainMb}) < preScan (${preScan.brainMb})`);
+
+    // Warm cache again at brainCount=1, then online restore must immediately reflect brainCount=2
+    const restRes = await handleRestoreArchiveAction(
+      upd,
+      { confirm: true, batchName: archRes.batchName, lang: 'zh-CN', includeBrain: true },
+      {
+        convDir,
+        archiveDir,
+        brainDir,
+        now,
+        platform: 'win32',
+        inHostJobObject: true,
+        watcherAlive: false,
+        checkIdle: async () => ({ idle: false, runningCount: 1, reason: 'running' }),
+      }
+    );
+    assert.equal(restRes.ok, true);
+    assert.equal(restRes.onlineRestore, true);
+    assert.equal(restRes.restoredBrainCount, 1);
+    assert.equal(restRes.brainCount, 2, 'rebuildFreshStorageHealth must clear _brainScanCache and reflect post-restore brainCount immediately');
+
+    // attachWatcherFastFailMonitor must abort immediately for pre-exited and signal-terminated children
+    const preExitedMon = attachWatcherFastFailMonitor({ exitCode: 2, signalCode: null, once() {}, removeListener() {} });
+    assert.equal(preExitedMon.shouldAbort(), true);
+    assert.equal(preExitedMon.getState().exitCode, 2);
+    preExitedMon.cleanup();
+
+    const sigChild = new EventEmitter();
+    const sigMon = attachWatcherFastFailMonitor(sigChild);
+    assert.equal(sigMon.shouldAbort(), false);
+    sigChild.emit('exit', null, 'SIGTERM');
+    assert.equal(sigMon.shouldAbort(), true);
+    sigMon.cleanup();
+
+    // checkStorageGuardAndNotify wires allowBusyOnlineFallback=true on Win32 sidecar without watcher and false otherwise
+    for (const [label, ov, expectedFlag] of [
+      ['win32-sidecar', { platform: 'win32', inHostJobObject: true, watcherAlive: false }, '"allowBusyOnlineFallback":true'],
+      ['win32-watcher-alive', { platform: 'win32', inHostJobObject: true, watcherAlive: true }, '"allowBusyOnlineFallback":false'],
+      ['darwin', { platform: 'darwin', inHostJobObject: false, watcherAlive: false }, '"allowBusyOnlineFallback":false'],
+    ]) {
+      let capturedExpr = '';
+      const notifyUpd = makeFakeUpd(tmp, { lang: 'zh-CN' });
+      notifyUpd.isRunning = () => true;
+      notifyUpd._storageGuardBannerShownAt = 0;
+      notifyUpd.getSessions().set('local-0', {
+        session: {
+          closed: false,
+          send: async (_m, params) => {
+            if (params?.expression?.includes('ag-prism-storage-guard')) capturedExpr = params.expression;
+            return { result: { value: { mounted: true } } };
+          },
+          evaluate: async () => '',
+        },
+      });
+      const shown = await checkStorageGuardAndNotify(notifyUpd, {
+        convDir,
+        archiveDir,
+        brainDir,
+        now,
+        lsMemoryMb: 5000,
+        checkIdle: async () => ({ idle: true, runningCount: 0 }),
+        ...ov,
+      });
+      assert.equal(shown.shown, true, `${label} banner should mount`);
+      assert.ok(capturedExpr.includes(expectedFlag), `${label} expected ${expectedFlag} in mounted banner expression`);
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
