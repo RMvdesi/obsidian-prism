@@ -2007,14 +2007,9 @@ test('inline-fallback renders 5h and weekly quota chips in composer bar, hides u
 test('Turkish / Vietnamese / Portuguese-BR / Russian (9th-12th locales) in pulse-vial-bridge: full 19-row coverage, auto navigator fallback, 0 CJK & 0 forbidden terms', async () => {
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   const FORBIDDEN_RE = /八方旅人|octopath/i;
-  const src = fs.readFileSync(BRIDGE_PATH, 'utf8');
-  const mL0 = src.match(/,L0=Z\('([^']+)'\.replace/);
-  assert.ok(mL0, 'L0 dictionary must exist in pulse-vial-bridge.js');
-  const rows = mL0[1].replace(/~/g, '/compact').replace(/\^/g, 'Swarm/').split('|').map((r) => {
-    let p = '';
-    return r.split(',').map((c) => (p = c || p));
-  });
-  assert.equal(rows.length, 19, 'L0 must contain all 19 localization rows');
+  const rows = bridgeMod.LOCALE_ROWS;
+  assert.ok(Array.isArray(rows), 'LOCALE_ROWS dictionary must be exposed by pulse-vial-bridge.js');
+  assert.equal(rows.length, 19, 'LOCALE_ROWS must contain all 19 localization rows');
   for (let i = 0; i < rows.length; i++) {
     assert.equal(rows[i].length, 12, `L0 row ${i} must have exactly 12 locale columns`);
     for (const [colIdx, code] of [[2, 'en'], [4, 'ko'], [5, 'es'], [6, 'fr'], [7, 'de'], [8, 'tr'], [9, 'vi'], [10, 'pt-BR'], [11, 'ru']]) {

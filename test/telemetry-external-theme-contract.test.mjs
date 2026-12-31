@@ -373,18 +373,16 @@ test('Contract 5: Home cold-start empty_quota_groups short-backoff self-heals to
 
 test('Contract 6 (PR #517 / #516): pulse-vial-bridge emits .pv-qmark[data-pace-trend="fast|on_track|slow"] with style.left="<pct>%"', () => {
   const pvbSrc = fs.readFileSync(path.join(ROOT, 'pulse-vial-bridge.js'), 'utf8');
-  assert.ok(pvbSrc.includes("qPc=(r,m0,w"), 'pulse-vial-bridge.js must include linear pace calculator qPc');
-  assert.ok(pvbSrc.includes("'fast':dl>=th?'slow':'on_track'"), 'pulse-vial-bridge.js must normalize neutral paceTrend to on_track (never steady)');
+  const pvbMod = require(path.join(ROOT, 'pulse-vial-bridge.js'));
+  assert.equal(typeof pvbMod.computeQuotaPace, 'function', 'pulse-vial-bridge.js must expose computeQuotaPace');
   assert.equal(pvbSrc.includes("'steady'"), false, 'pulse-vial-bridge.js must not emit legacy steady paceTrend');
-  assert.ok(pvbSrc.includes("c:j+'qmark',[D+'pace-trend']:pc.tr"), 'pulse-vial-bridge.js must render .pv-qmark[data-pace-trend]');
-  assert.ok(pvbSrc.includes("mk[ST].left=f0(pc.ex*100)+'%'"), 'pulse-vial-bridge.js must position .pv-qmark with style.left="<pct>%"');
+  assert.ok(pvbSrc.includes("'pv-qmark'") && pvbSrc.includes("'data-pace-trend'"), 'pulse-vial-bridge.js must render .pv-qmark[data-pace-trend]');
+  assert.ok(pvbSrc.includes('markEl.style.left ='), 'pulse-vial-bridge.js must position .pv-qmark with style.left="<pct>%"');
   assert.ok(pvbSrc.includes('#context-card .pv-qrow .pv-qbar{overflow:visible!important}'), '.pv-qbar must allow .pv-qmark overflow:visible');
   assert.ok(pvbSrc.includes(':host([data-pv-light="1"]) .pv-qmark'), '.pv-qmark must support light polarity');
 
-  // Execute qPc directly to verify all 3 trends + idle edge
-  const fnMatch = pvbSrc.match(/qPc=(.*?)(?=,ML=)/);
-  assert.ok(fnMatch, 'Extractable qPc function');
-  const qPc = vm.runInNewContext(`const N=null,WW='weekly';(${fnMatch[1]})`);
+  // Execute computeQuotaPace directly to verify all 3 trends + idle edge
+  const qPc = pvbMod.computeQuotaPace;
   const span5h = 18e6;
   assert.equal(qPc(0.20, span5h * 0.5, '5h')?.tr, 'fast');
   assert.equal(qPc(0.51, span5h * 0.5, '5h')?.tr, 'on_track');
@@ -394,11 +392,11 @@ test('Contract 6 (PR #517 / #516): pulse-vial-bridge emits .pv-qmark[data-pace-t
 
 test('Contract 9 (Q7): pulse-vial-bridge uses subgrid alignment, consumes backend pace/expPct/paceTrend, keeps .pv-qval clean and puts ~ETA in row title', () => {
   const pvbSrc = fs.readFileSync(path.join(ROOT, 'pulse-vial-bridge.js'), 'utf8');
-  assert.ok(pvbSrc.includes("pK.indexOf(o?.pace)"), 'rQ must consume backend pace field');
-  assert.ok(pvbSrc.includes("o?.expPct"), 'rQ must consume backend expPct field');
-  assert.ok(pvbSrc.includes("o?.etaMs"), 'rQ must consume backend etaMs field');
-  assert.ok(pvbSrc.includes("em<m0*.95?' ~'"), 'rQ must compute compact ~ETA when depleting before reset');
-  assert.ok(pvbSrc.includes('grid-template-columns:subgrid!important'), 'QP_CSS must align .pv-qbar tracks via subgrid');
+  assert.ok(pvbSrc.includes('PACE_LEVELS.indexOf(raw?.pace)'), 'renderQuotaSection must consume backend pace field');
+  assert.ok(pvbSrc.includes('raw?.expPct'), 'renderQuotaSection must consume backend expPct field');
+  assert.ok(pvbSrc.includes('raw?.etaMs'), 'renderQuotaSection must consume backend etaMs field');
+  assert.ok(pvbSrc.includes('etaMs < msLeft * 0.95'), 'renderQuotaSection must compute compact ~ETA when depleting before reset');
+  assert.ok(pvbSrc.includes('grid-template-columns:subgrid!important'), 'QUOTA_PACE_CSS must align .pv-qbar tracks via subgrid');
   const pvbMod = require(path.join(ROOT, 'pulse-vial-bridge.js'));
   const { doc, win, body, mkNode } = createMiniDom('/c/99999999-9999-4999-8999-999999999999');
   const origCE = doc.createElement;
