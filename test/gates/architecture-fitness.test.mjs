@@ -134,7 +134,7 @@ function isEmbeddedStringOrCssLine(line) {
   if (!isNamedConst && !startsWithQuote) return false;
   const skeleton = stripJsStringBodies(t).trim();
   if (startsWithQuote && !isNamedConst) {
-    return /[{:};]/.test(t) && /^(?:''|""|``)(?:\s*\+\s*(?:''|""|``))*\s*[,+]?$/.test(skeleton);
+    return /[{:};]/.test(t) && /^(?:''|""|``)(?:\s*\+\s*(?:''|""|``))*\s*[,+;]?$/.test(skeleton);
   }
   const withoutTrailingSemi = skeleton.replace(/;\s*$/, '');
   return (
@@ -183,7 +183,7 @@ const LEGACY_DENSE_LINE_RATCHET = Object.freeze({
   'vendor/omni-viewer/omni-client.js': 2,
   'vendor/omni-viewer/omni-server.mjs': 1,
   'vendor/omni-viewer/workbench-page.mjs': 1,
-  'vendor/periodic-picker/host-bridge.js': 6,
+  'vendor/periodic-picker/host-bridge.js': 2,
   'vendor/periodic-picker/periodic-2d-view.js': 2,
   'vendor/prism-dock/dock-bridges.js': 7,
   'vendor/prism-dock/dock-host-trigger.js': 10,

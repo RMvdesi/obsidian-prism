@@ -147,7 +147,7 @@ test('Classic keeps the registered Ch30 themePack at zero bytes', () => {
   const spec = cdp.findChannel('themePack');
   assert.equal(spec.channelNumber, 30);
   assert.equal(spec.order, 300);
-  assert.deepEqual(spec.configKeys, ['themeId', 'borealisHomePreset', 'themeOverride', 'themePrefs', 'language', 'motionLevel', 'performanceMode', 'targetFps', 'batterySaver']);
+  assert.deepEqual(spec.configKeys, ['themeId', 'borealisHomePreset', 'themeOverride', 'themePrefs', 'language', 'motionLevel', 'ignoreReducedMotion', 'performanceMode', 'targetFps', 'batterySaver']);
   assert.equal(ch30.shouldEnableThemePack({ themeId: 'classic' }), false);
   assert.equal(ch30.buildThemePackChannel({ themeId: 'classic' }), '');
   const report = cdp.getChannelBudgetReport({ ...cdp.DEFAULT_CONFIG, themeId: 'classic' }, { noDiskCache: true });
@@ -756,10 +756,18 @@ test('Borealis theme fuses Prism Ch1 effects, sidebar-motion, orch-crystal-panel
   assert.equal(opticsCss.WALLPAPER_CSS.includes('html[data-ag-prism-wallpaper="on"]:not([data-ag-theme-id="borealis"])'), true);
 
   const sidebarMotionSrc = fs.readFileSync(path.join(ROOT, 'src/runtime/sidebar-motion.js'), 'utf8');
-  assert.equal(sidebarMotionSrc.includes("getAttribute?.('data-ag-theme-id') === 'borealis'"), true);
+  assert.equal(
+    sidebarMotionSrc.includes('function isExternalThemeActive') && sidebarMotionSrc.includes("tid !== 'classic'"),
+    true,
+    'sidebar-motion must yield for Borealis and any non-Classic external theme via isExternalThemeActive'
+  );
 
   const orchPanelSrc = fs.readFileSync(path.join(ROOT, 'src/runtime/orch-crystal-panel.js'), 'utf8');
-  assert.equal(orchPanelSrc.includes("ga(getRootHtml(), 'data-ag-theme-id') === 'borealis'"), true);
+  assert.equal(
+    orchPanelSrc.includes('const isExternalThemeActive') && orchPanelSrc.includes("tid !== 'classic'"),
+    true,
+    'orch-crystal-panel must yield for Borealis and any non-Classic external theme via isExternalThemeActive'
+  );
 
   const { doc, makeEl } = createSettingsMiniDom();
   const html = doc.documentElement;
@@ -896,9 +904,9 @@ test('Borealis compatibility guards in main-tree Omni, mascot, sidebar, and visu
   const wbPageSrc = fs.readFileSync(path.join(ROOT, 'vendor/omni-viewer/workbench-page.mjs'), 'utf8');
   assert.ok(wbPageSrc.includes("htmlEl.setAttribute('data-ag-theme-id', state.themeId)"));
 
-  // 3. A-10 Codex Shadow DOM style injection
+  // 3. A-10 Codex Shadow DOM style injection (generalized to any non-Classic external theme incl. Borealis)
   const codexSrc = fs.readFileSync(path.join(ROOT, 'src/runtime/mascot-codex-ui.js'), 'utf8');
-  assert.ok(codexSrc.includes(':host-context(html[data-ag-theme-id="borealis"])'));
+  assert.ok(codexSrc.includes(':host-context(html[data-ag-theme-id]:not([data-ag-theme-id="classic"]))'));
   assert.ok(codexSrc.includes('syncShadowStyle'));
 
   // 4. A-12/A-13 visualAccents & A-06 Ch3 minimal CSS yield

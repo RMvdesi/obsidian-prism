@@ -119,7 +119,7 @@ export function isEmbeddedStringOrCssLine(line) {
   if (!isNamedConst && !startsWithQuote) return false;
   const skeleton = stripJsStringBodies(t).trim();
   if (startsWithQuote && !isNamedConst) {
-    return /[{:};]/.test(t) && /^(?:''|""|``)(?:\s*\+\s*(?:''|""|``))*\s*[,+]?$/.test(skeleton);
+    return /[{:};]/.test(t) && /^(?:''|""|``)(?:\s*\+\s*(?:''|""|``))*\s*[,+;]?$/.test(skeleton);
   }
   const withoutTrailingSemi = skeleton.replace(/;\s*$/, '');
   return (

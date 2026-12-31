@@ -171,6 +171,12 @@ test('Stage 6 red-team regression locks: ATK-R1/G1/9b/DOC1 fail-closed & alignme
     'Legitimate embedded CSS literal with short token-expander .replace() stays allowed'
   );
   assert.equal(isEmbeddedStringOrCssLine("  'body{color:red;margin:0;padding:0;}',"), true);
+  assert.equal(isEmbeddedStringOrCssLine('  ".ces-set-opts{display:flex;gap:4px;}";'), true);
+  assert.equal(
+    isEmbeddedStringOrCssLine("  'body{color:red;margin:0;padding:0;}';evil();"),
+    false,
+    'Trailing JS after standalone CSS literal line must never bypass anti-obfuscation gate'
+  );
   assert.equal(
     isEmbeddedStringOrCssLine("const X_CSS='';function evil(x){const a=1;const b=2;const c=3;const d=4;return a+b+c+d+x;}"),
     false,
