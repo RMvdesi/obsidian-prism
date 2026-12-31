@@ -25,18 +25,34 @@ const FORBIDDEN_TERM_RE = /八方旅人|octopath/i;
 
 function listRepoFiles() {
   try {
-    const out = execFileSync('git', ['ls-files'], {
+    const tracked = execFileSync('git', ['ls-files'], {
       cwd: ROOT,
       encoding: 'utf8',
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    return out
-      .split(/\r?\n/)
+    const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return [...new Set([...tracked.split(/\r?\n/), ...untracked.split(/\r?\n/)])]
       .map((s) => s.trim())
-      .filter((s) => s && fs.existsSync(path.join(ROOT, s)));
+      .filter((s) => s && fs.existsSync(path.join(ROOT, s)))
+      .sort();
   } catch {
-    return [];
+    const out = [];
+    const walk = (dir) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (ent.name === '.git' || ent.name === 'node_modules' || ent.name === 'dist' || ent.name === 'coverage') continue;
+        const abs = path.join(dir, ent.name);
+        if (ent.isDirectory()) walk(abs);
+        else if (ent.isFile()) out.push(path.relative(ROOT, abs).replace(/\\/g, '/'));
+      }
+    };
+    walk(ROOT);
+    return out.sort();
   }
 }
 

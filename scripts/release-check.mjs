@@ -131,6 +131,24 @@ function inspectBorealisInput(borealisDir) {
   }
 }
 
+export function evaluateDualTrackChannelBudgets(ch) {
+  if (!ch || ch.skipped) {
+    return { ok: false, detail: 'skipped' };
+  }
+  const nativeOver = ch.nativeTrack?.overBudgetCount ?? 1;
+  if (!ch.esbuildTrack) {
+    return {
+      ok: false,
+      detail: `native overBudget=${nativeOver}, esbuild=unavailable (fail-closed: dual-track requires esbuild)`,
+    };
+  }
+  const esbuildOver = ch.esbuildTrack.overBudgetCount;
+  return {
+    ok: nativeOver === 0 && esbuildOver === 0,
+    detail: `native overBudget=${nativeOver}, esbuild overBudget=${esbuildOver}`,
+  };
+}
+
 export async function runReleaseCheck({
   channel = 'dev',
   rootDir = DEFAULT_ROOT,
@@ -192,19 +210,8 @@ export async function runReleaseCheck({
   }
 
   if (policy.requireDualTrackChannels && !skipChannels) {
-    const ch = health.facts.channels;
-    const dualOk =
-      !ch.skipped &&
-      ch.nativeTrack.overBudgetCount === 0 &&
-      (!ch.esbuildTrack || ch.esbuildTrack.overBudgetCount === 0);
-    record(
-      'dual-track-channel-budgets',
-      true,
-      dualOk,
-      ch.skipped
-        ? 'skipped'
-        : `native overBudget=${ch.nativeTrack.overBudgetCount}, esbuild=${ch.esbuildTrack ? `overBudget=${ch.esbuildTrack.overBudgetCount}` : 'unavailable'}`
-    );
+    const dualEval = evaluateDualTrackChannelBudgets(health.facts.channels);
+    record('dual-track-channel-budgets', true, dualEval.ok, dualEval.detail);
   }
 
   if (policy.requireGates && !skipGates) {

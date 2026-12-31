@@ -71,13 +71,62 @@ function stripJsComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
 }
 
-function isEmbeddedStringOrCssLine(line) {
-  const t = line.trim();
-  if (/^(?:const|let|var)\s+[A-Z0-9_]*(?:CSS|STYLE|SVG|HTML|TPL|TEMPLATE|I18N|DICT|STRINGS)\s*=\s*['"`]/.test(t)) {
-    return true;
+const EMBEDDED_CONST_DECL_RE =
+  /^(?:export\s+)?(?:const|let|var)\s+[A-Z0-9_]*(?:CSS|STYLE|SVG|HTML|TPL|TEMPLATE|I18N|DICT|STRINGS)\s*=\s*['"`]/;
+
+function stripJsStringBodies(line) {
+  let out = '';
+  for (let i = 0; i < line.length; ) {
+    const ch = line[i];
+    if (ch !== "'" && ch !== '"' && ch !== '`') {
+      out += ch;
+      i += 1;
+      continue;
+    }
+    const q = ch;
+    out += q;
+    i += 1;
+    while (i < line.length) {
+      if (line[i] === '\\') {
+        i += 2;
+        continue;
+      }
+      if (q === '`' && line[i] === '$' && line[i + 1] === '{') {
+        out += '${';
+        i += 2;
+        for (let depth = 1; i < line.length && depth > 0; i += 1) {
+          if (line[i] === '{') depth += 1;
+          else if (line[i] === '}') depth -= 1;
+          out += line[i];
+        }
+        continue;
+      }
+      if (line[i] === q) {
+        i += 1;
+        break;
+      }
+      i += 1;
+    }
+    out += q;
   }
-  if (/^['"`][^'"`]*[{:};][^'"`]*['"`]\s*[,+]?$/.test(t)) return true;
-  return false;
+  return out;
+}
+
+export function isEmbeddedStringOrCssLine(line) {
+  const t = line.trim();
+  const isNamedConst = EMBEDDED_CONST_DECL_RE.test(t);
+  const startsWithQuote = /^['"`]/.test(t);
+  if (!isNamedConst && !startsWithQuote) return false;
+  const skeleton = stripJsStringBodies(t).trim();
+  if (startsWithQuote && !isNamedConst) {
+    return /[{:};]/.test(t) && /^(?:''|""|``)(?:\s*\+\s*(?:''|""|``))*\s*[,+]?$/.test(skeleton);
+  }
+  const withoutTrailingSemi = skeleton.replace(/;\s*$/, '');
+  return (
+    withoutTrailingSemi.length <= 240 &&
+    !withoutTrailingSemi.includes(';') &&
+    !/\b(?:function|class|eval|Function)\b/.test(withoutTrailingSemi)
+  );
 }
 
 export function classifySourceFile(rel) {
@@ -660,17 +709,19 @@ function parseArgs(argv) {
     skipChannels: false,
     quiet: false,
   };
+  let jsonOutExplicit = false;
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--json' && argv[i + 1]) {
       opts.jsonOut = path.resolve(argv[++i]);
+      jsonOutExplicit = true;
     } else if (a === '--markdown' && argv[i + 1]) {
       opts.markdownOut = path.resolve(argv[++i]);
     } else if (a === '--baseline' && argv[i + 1]) {
       opts.baselinePath = path.resolve(argv[++i]);
     } else if (a === '--root' && argv[i + 1]) {
       opts.rootDir = path.resolve(argv[++i]);
-      opts.jsonOut = path.join(opts.rootDir, DEFAULT_JSON_REL);
+      if (!jsonOutExplicit) opts.jsonOut = path.join(opts.rootDir, DEFAULT_JSON_REL);
     } else if (a === '--no-write') {
       opts.write = false;
     } else if (a === '--skip-channels') {
@@ -688,8 +739,22 @@ const isCli =
 if (isCli) {
   const opts = parseArgs(process.argv.slice(2));
   let baseline = null;
-  if (opts.baselinePath && fs.existsSync(opts.baselinePath)) {
-    baseline = JSON.parse(fs.readFileSync(opts.baselinePath, 'utf8'));
+  if (opts.baselinePath) {
+    const baseLabel = path.basename(opts.baselinePath);
+    if (!fs.existsSync(opts.baselinePath)) {
+      process.stderr.write(`[health] ERROR: Baseline file not found (${baseLabel}).\n`);
+      process.exit(1);
+    }
+    try {
+      const parsedBaseline = JSON.parse(fs.readFileSync(opts.baselinePath, 'utf8'));
+      if (!parsedBaseline || typeof parsedBaseline !== 'object' || Array.isArray(parsedBaseline)) {
+        throw new Error('Baseline JSON root must be an object');
+      }
+      baseline = parsedBaseline;
+    } catch (err) {
+      process.stderr.write(`[health] ERROR: Failed to parse baseline JSON (${baseLabel}): ${err?.message || err}\n`);
+      process.exit(1);
+    }
   }
   generateHealthReport({ rootDir: opts.rootDir, skipChannels: opts.skipChannels, baseline })
     .then((report) => {

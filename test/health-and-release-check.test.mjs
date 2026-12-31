@@ -9,10 +9,12 @@ import {
   computeBaselineDiff,
   formatHealthMarkdown,
   generateHealthReport,
+  isEmbeddedStringOrCssLine,
 } from '../scripts/health-report.mjs';
 import {
   CHANNEL_POLICIES,
   classifyVersion,
+  evaluateDualTrackChannelBudgets,
   runReleaseCheck,
   VALID_CHANNELS,
 } from '../scripts/release-check.mjs';
@@ -100,9 +102,100 @@ test('health-report CLI: supports --json, --markdown, and --baseline in isolated
     assert.equal(parsed.baselineDiff.blockerCountDelta, 0);
     assert.equal(PRIVATE_PATH_RE.test(fs.readFileSync(curJson, 'utf8')), false);
     assert.ok(fs.readFileSync(curMd, 'utf8').includes('相较基线变化'));
+
+    // ATK-H1 regression: --json before --root must NOT be overwritten or pollute target dist/
+    const explicitBeforeRoot = path.join(tmpDir, 'explicit-before-root.json');
+    const rOrder = spawnSync(
+      process.execPath,
+      ['scripts/health-report.mjs', '--skip-channels', '--json', explicitBeforeRoot, '--root', ROOT],
+      { cwd: ROOT, encoding: 'utf8', windowsHide: true }
+    );
+    assert.equal(rOrder.status, 0, `Arg-order health CLI run failed: ${rOrder.stderr}`);
+    assert.equal(fs.existsSync(explicitBeforeRoot), true, '--root must not overwrite earlier explicit --json output path');
+
+    // ATK-H2 regression: missing or corrupt --baseline must fail loudly with clean error (no silent exit 0 or raw stack)
+    const rMissing = spawnSync(
+      process.execPath,
+      ['scripts/health-report.mjs', '--skip-channels', '--no-write', '--baseline', path.join(tmpDir, 'does-not-exist.json')],
+      { cwd: ROOT, encoding: 'utf8', windowsHide: true }
+    );
+    assert.equal(rMissing.status, 1, 'Missing --baseline file must exit 1');
+    assert.match(rMissing.stderr, /\[health\] ERROR: Baseline file not found/);
+
+    const badJsonPath = path.join(tmpDir, 'corrupt-baseline.json');
+    fs.writeFileSync(badJsonPath, '{not valid json', 'utf8');
+    const rCorrupt = spawnSync(
+      process.execPath,
+      ['scripts/health-report.mjs', '--skip-channels', '--no-write', '--baseline', badJsonPath],
+      { cwd: ROOT, encoding: 'utf8', windowsHide: true }
+    );
+    assert.equal(rCorrupt.status, 1, 'Corrupt --baseline JSON must exit 1');
+    assert.match(rCorrupt.stderr, /\[health\] ERROR: Failed to parse baseline JSON/);
+    assert.equal(rCorrupt.stderr.includes('<anonymous_script>'), false, 'Corrupt --baseline must not dump raw stack trace');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('Stage 6 red-team regression locks: ATK-R1/G1/9b/DOC1 fail-closed & alignment guards', () => {
+  // ATK-R1: dual-track channel budgets MUST fail closed when esbuildTrack is unavailable
+  const noEsbuild = evaluateDualTrackChannelBudgets({
+    skipped: false,
+    nativeTrack: { overBudgetCount: 0 },
+    esbuildTrack: null,
+  });
+  assert.equal(noEsbuild.ok, false, 'Dual-track check must fail closed when esbuild is unavailable');
+  assert.match(noEsbuild.detail, /fail-closed/i);
+
+  const bothOk = evaluateDualTrackChannelBudgets({
+    skipped: false,
+    nativeTrack: { overBudgetCount: 0 },
+    esbuildTrack: { overBudgetCount: 0 },
+  });
+  assert.equal(bothOk.ok, true);
+
+  const esbuildOver = evaluateDualTrackChannelBudgets({
+    skipped: false,
+    nativeTrack: { overBudgetCount: 0 },
+    esbuildTrack: { overBudgetCount: 1 },
+  });
+  assert.equal(esbuildOver.ok, false);
+
+  // ATK-G1: pure CSS/SVG literal (and compact .replace token expander) allowed; trailing/interpolated JS blocked
+  assert.equal(isEmbeddedStringOrCssLine("const PANEL_CSS = 'body{color:red;background:black;}';"), true);
+  assert.equal(
+    isEmbeddedStringOrCssLine(
+      "const EAR_CSS = ':host{color:$Vtxt);background:$Vbg);}'.replace(/\\$([PV])/g, (_, k) => ({ P: '--x-', V: 'var(--x-' })[k]);"
+    ),
+    true,
+    'Legitimate embedded CSS literal with short token-expander .replace() stays allowed'
+  );
+  assert.equal(isEmbeddedStringOrCssLine("  'body{color:red;margin:0;padding:0;}',"), true);
+  assert.equal(
+    isEmbeddedStringOrCssLine("const X_CSS='';function evil(x){const a=1;const b=2;const c=3;const d=4;return a+b+c+d+x;}"),
+    false,
+    'Trailing JS after CSS constant assignment must never bypass anti-obfuscation gate'
+  );
+  assert.equal(
+    isEmbeddedStringOrCssLine("const X_CSS=`body{a:1;b:2;c:3;}${const a=1;const b=2;const c=3;const d=4;}`;"),
+    false,
+    'Interpolated JS inside template literal must never bypass anti-obfuscation gate'
+  );
+  assert.equal(
+    isEmbeddedStringOrCssLine("const X_CSS='a;b;c;d;' + eval('a=1;b=2;c=3;d=4;');"),
+    false,
+    'eval() payload after CSS constant must never bypass anti-obfuscation gate'
+  );
+
+  // ATK-9b: Law 9b file enumeration must scan untracked files and fall back cleanly when .git is absent
+  const i18nGateSrc = fs.readFileSync(path.join(ROOT, 'test', 'gates', 'i18n-and-version-sync.test.mjs'), 'utf8');
+  assert.ok(i18nGateSrc.includes('--others'), 'Law 9b must enumerate untracked files via git ls-files --others');
+  assert.ok(i18nGateSrc.includes('readdirSync'), 'Law 9b must fall back to fs.readdirSync when .git is absent');
+
+  // ATK-DOC1: docs/ROADMAP.md must align with canonical Ch1 ceiling (< 512,000 B)
+  const roadmap = fs.readFileSync(path.join(ROOT, 'docs', 'ROADMAP.md'), 'utf8');
+  assert.equal(roadmap.includes('< 450,000 B'), false, 'docs/ROADMAP.md must not retain stale < 450,000 B ceiling');
+  assert.ok(roadmap.includes('< 512,000 B'), 'docs/ROADMAP.md must declare canonical < 512,000 B ceiling');
 });
 
 test('release-check: classifies versions, enforces Dev/Beta/RC/Stable policies strictly read-only, and blocks invalid/prerelease stable promotion', async () => {

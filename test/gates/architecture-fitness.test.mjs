@@ -86,13 +86,62 @@ const ANTI_OBFUSCATION_MIN_SEMICOLONS = 4;
 const STATIC_ASSET_OR_GENERATED_RE =
   /(?:\.css$|\.g\.(?:cs|swift)$|^i18n-locales\.js$|^vendor\/host-i18n\/|^vendor\/prism-dock\/dock-i18n-|^vendor\/prism-dock\/dock-theme-covers\.js$|^vendor\/sidebar-studio\/modules\/01-assets-and-css\.js$|^vendor\/periodic-picker\/(?:model-catalog|bento-ui)\.js$|^vendor\/periodic-picker\/pbr-grain-assets|^src\/daemon\/dock-human-errors\.mjs$|^sidecars\/daemon\/storage-guard-i18n\.mjs$|^vendor\/thought-translator\/thought-settings-i18n-|^src\/utils\/service-messages-|^src\/runtime\/(?:i18n-ext-|mascot-bond-i18n)|-styles?\.js$|^vendor\/wallpaper\/optics-css|^vendor\/pulse-dashboard\/capsule-skin\.js$|^src\/runtime\/mascot-codex-theme\.js$)/;
 
+const EMBEDDED_CONST_DECL_RE =
+  /^(?:export\s+)?(?:const|let|var)\s+[A-Z0-9_]*(?:CSS|STYLE|SVG|HTML|TPL|TEMPLATE|I18N|DICT|STRINGS)\s*=\s*['"`]/;
+
+function stripJsStringBodies(line) {
+  let out = '';
+  for (let i = 0; i < line.length; ) {
+    const ch = line[i];
+    if (ch !== "'" && ch !== '"' && ch !== '`') {
+      out += ch;
+      i += 1;
+      continue;
+    }
+    const q = ch;
+    out += q;
+    i += 1;
+    while (i < line.length) {
+      if (line[i] === '\\') {
+        i += 2;
+        continue;
+      }
+      if (q === '`' && line[i] === '$' && line[i + 1] === '{') {
+        out += '${';
+        i += 2;
+        for (let depth = 1; i < line.length && depth > 0; i += 1) {
+          if (line[i] === '{') depth += 1;
+          else if (line[i] === '}') depth -= 1;
+          out += line[i];
+        }
+        continue;
+      }
+      if (line[i] === q) {
+        i += 1;
+        break;
+      }
+      i += 1;
+    }
+    out += q;
+  }
+  return out;
+}
+
 function isEmbeddedStringOrCssLine(line) {
   const t = line.trim();
-  if (/^(?:const|let|var)\s+[A-Z0-9_]*(?:CSS|STYLE|SVG|HTML|TPL|TEMPLATE|I18N|DICT|STRINGS)\s*=\s*['"`]/.test(t)) {
-    return true;
+  const isNamedConst = EMBEDDED_CONST_DECL_RE.test(t);
+  const startsWithQuote = /^['"`]/.test(t);
+  if (!isNamedConst && !startsWithQuote) return false;
+  const skeleton = stripJsStringBodies(t).trim();
+  if (startsWithQuote && !isNamedConst) {
+    return /[{:};]/.test(t) && /^(?:''|""|``)(?:\s*\+\s*(?:''|""|``))*\s*[,+]?$/.test(skeleton);
   }
-  if (/^['"`][^'"`]*[{:};][^'"`]*['"`]\s*[,+]?$/.test(t)) return true;
-  return false;
+  const withoutTrailingSemi = skeleton.replace(/;\s*$/, '');
+  return (
+    withoutTrailingSemi.length <= 240 &&
+    !withoutTrailingSemi.includes(';') &&
+    !/\b(?:function|class|eval|Function)\b/.test(withoutTrailingSemi)
+  );
 }
 
 // Pre-ADR-015 legacy business files containing dense single lines (>500 chars & >=4 semicolons).
