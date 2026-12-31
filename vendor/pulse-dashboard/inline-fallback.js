@@ -94,14 +94,20 @@
     const _iLE = (w, s) => speedCardOf(w)?.isLocalEst?.(s) ?? Boolean(s?.connection === LE || s?.source === LE);
     const _RSR = /^(?:ssh|remote|wsl|dev-container):/i;
     const _stripSp = (s) => (s?.speed ? { ...s, speed: null } : s);
-    const _rScope = (w, d, ls) => String(gA(d?.documentElement, 'data-ag-prism-scope') || w?.__agPrismRemoteAuthority || ls?.scopeKey || '').trim().toLowerCase();
-    const _compatSc = (a, b) => { const x = String(a || '').trim().toLowerCase(), y = String(b || '').trim().toLowerCase(); return !x || !y || (!_RSR.test(x) && !_RSR.test(y)) || x === y; };
+    const _rScope = (w, d, ls) => {
+      const a = String(gA(d?.documentElement, 'data-ag-prism-scope') || '').trim().toLowerCase(), au = String(w?.__agPrismRemoteAuthority || '').trim().toLowerCase();
+      if (a || au) return a || (_RSR.test(au) ? au : `remote:${au}`);
+      const ss = String(ls?.scopeKey || '').trim().toLowerCase();
+      return speedCardOf(w)?.isRemoteHost?.(w, d, null, null) ? (_RSR.test(ss) ? ss : 'remote:host') : ss;
+    };
+    const _compatSc = (a, b) => { const x = String(a || '').trim().toLowerCase(), y = String(b || '').trim().toLowerCase(); if (!x || !y) return true; if (x === 'remote:host') return _RSR.test(y); if (y === 'remote:host') return _RSR.test(x); return (!_RSR.test(x) && !_RSR.test(y)) || x === y; };
     const _iVS = (w, sc, s, p) => {
       if (!iO(s)) return false;
       const isObjSc = iO(sc), c = isObjSc ? (iS(sc.cid) ? sc.cid : null) : (iS(sc) ? sc : null);
       if (s.speed?.[CONV_ID_KEY] && s.speed[CONV_ID_KEY] !== c) return false;
       if (isObjSc && ((sc.isIsolated && !c && s.speed) || (s.speed && !_compatSc(sc.scopeKey, s.scopeKey)))) return false;
-      return speedCardOf(w)?.isValidSnap?.(c, s, p) ?? (!p || !_iLE(w, s) || _iLE(w, p));
+      const ep = isObjSc && sc.scopeKey && p?.scopeKey && !_compatSc(sc.scopeKey, p.scopeKey) ? null : p;
+      return speedCardOf(w)?.isValidSnap?.(c, s, ep) ?? (!ep || !_iLE(w, s) || _iLE(w, ep));
     };
     const _isRem = (w, d, lm, ls) => Boolean(speedCardOf(w)?.isRemoteHost?.(w, d, lm, ls) || _RSR.test(_rScope(w, d, ls)));
     const _clsSc = (n, w, d, sq, lm, ls) => {
@@ -434,31 +440,26 @@
       const prevCached = cacheMap.get(req.cid || '')?.snap;
       const mainRouteChanged = !req.cid && Boolean(lastMainSnapRoute && (lastMainSnapRoute !== getCurRoute() || lastMainSnapEp !== nav.nEp || (compatScope && !compatScope(resScopeKey?.(W, D, payload), lastMainSnapScope || lastMainSnap?.scopeKey))));
       const getPrevSnap = () => {
-        if (req.cid) return snapByCid.get(req.cid) || null;
-        if (req.side) return null;
+        if (req.cid || req.side) return req.cid ? snapByCid.get(req.cid) || null : null;
         const cur = getCurrentMainSnap();
         return cur?.speed?.[CONV_ID_KEY] ? stripSnapSpeed(cur) : cur;
       };
-
       const storeGlobal = (snap) => {
         let hasSide = false, hasMain = false;
         const active = getActiveInstance();
         if (req.cid) {
           putCachedSnap(req.cid, snap);
-          for (const inst of getLiveInstances()) {
-            if (inst.cid === req.cid) { if (isSideNode(inst.host)) hasSide = true; else hasMain = true; }
-          }
+          for (const inst of getLiveInstances()) if (inst.cid === req.cid) { if (isSideNode(inst.host)) hasSide = true; else hasMain = true; }
         }
         if (!req.side && !(hasSide && !hasMain)) {
           if (req.cid && (!bag.lastMainCid || bag.lastMainCid === req.cid || !hasSideMax())) bag.lastMainCid = req.cid;
           if (!lastMainSnap || ((!active || !isSideNode(active.host)) && (!req.cid || active?.cid === req.cid))) setLastMainSnap(snap);
         }
       };
-
-      if (!isValidForCid(req.cid, payload, prevCached?.[QUOTA_CTX_KEY] === quotaCtx ? prevCached : null)) {
-        finish(prevCached?.[QUOTA_CTX_KEY] === quotaCtx && isValidForCid(req.cid, prevCached, null) ? (mainRouteChanged ? stripSnapSpeed(prevCached) : prevCached) : null);
-        return;
-      }
+      const curWinScope = resScopeKey ? resScopeKey(W, D, null) : '', reqScopeObj = { cid: req.cid, isIsolated: Boolean(req.side), scopeKey: curWinScope };
+      const prevBase = prevCached?.[QUOTA_CTX_KEY] === quotaCtx && (!compatScope || !curWinScope || compatScope(curWinScope, prevCached?.scopeKey)) ? prevCached : null;
+      const chkReqSnap = (s, p) => (chkScopedSnap ? chkScopedSnap(W, reqScopeObj, s, p) : isValidForCid(req.cid, s, p));
+      if (!chkReqSnap(payload, prevBase)) { finish(prevBase && chkReqSnap(prevBase, null) ? (mainRouteChanged ? stripSnapSpeed(prevBase) : prevBase) : null); return; }
       if (quotaCtx && quotaCtx !== cacheMap[QUOTA_CTX_KEY]) {
         if (req.context !== cacheMap[QUOTA_CTX_KEY]) { finish(estimateFallbackSnap()); return; }
         cacheMap.clear(); cacheMap[QUOTA_CTX_KEY] = quotaCtx; qBox.q = null;
@@ -715,10 +716,11 @@
     const syncNav = (multi = false) => {
       const prevEp = nav.nEp, prevHr = nav.lHr;
       const res = getSpeedCard()?.syncNavPending?.(nav, W, getMainViews(), D, multi) || { uC: false, cU: '', uU: false };
-      if ((prevHr && res.uC) || nav.nEp !== prevEp) {
+      const scopeChanged = Boolean(lastMainSnapScope && compatScope && !compatScope(resScopeKey?.(W, D, null), lastMainSnapScope));
+      if ((prevHr && res.uC) || nav.nEp !== prevEp || scopeChanged) {
         if (lastMainSnap) setLastMainSnap(stripSnapSpeed(lastMainSnap));
         getLastMetrics().delete('');
-        for (const inst of getMainViews()) if (!inst.cid && inst.snap) { inst.snap = stripSnapSpeed(inst.snap); inst.pAt = 0; }
+        for (const inst of getMainViews()) if (inst.snap && (scopeChanged || !inst.cid)) { inst.snap = scopeChanged ? null : stripSnapSpeed(inst.snap); inst.pAt = 0; }
       }
       return res;
     };
@@ -740,7 +742,10 @@
     const resolveCurrentLang = () => { const attrLang = gA(getDocEl(), `${AG}lang`); return normLang(attrLang && attrLang !== 'auto' ? attrLang : explicitLang, W); };
     const getLabelsMap = () => { const dict = getSkin()?.FB_I18N; return dict?.[resolveCurrentLang()] || dict?.en || {}; };
     const syncBarLabels = (sr) => getSkin()?.applyFbLabels?.(sr, getLabelsMap());
-    const getOwnSnap = (inst) => (inst && inst.snapCid === inst.cid ? inst.snap : null);
+    const getOwnSnap = (inst) => {
+      if (!inst || inst.snapCid !== inst.cid || !inst.snap) return null;
+      return !inst.snap.scopeKey || !compatScope || compatScope(resScopeKey?.(W, D, null), inst.snap.scopeKey) ? inst.snap : null;
+    };
     const findSnapForInstance = (inst) => getOwnSnap(inst) || (inst?.cid ? snapByCid.get(inst.cid) || null : resScopedFb ? resScopedFb(getScope(inst?.host), null, { win: W, snapByCid, mainSnap: getCurrentMainSnap(), multiMain: isMultiMain() }) : (isSideNode(inst?.host) || isMultiMain() ? null : getCurrentMainSnap()));
 
     function applyMetricsVisibility(inst, mSetArg, show5h, showWeek) {

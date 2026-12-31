@@ -379,8 +379,50 @@ test('PD-1.2: cid=null never borrows parent/foreign speed and remote scopeKey re
     nextReply = { ...localMainSnap, scopeKey: 'local', speed: { tps: 999, context: { usedTokens: 9999 } } };
     await ctl.refresh({ immediate: true, force: true });
     assert.equal(ctl.getSnapshotForBar(unresBar)?.speed ?? null, null, 'Stray local speed reply must be rejected on ssh:box-a scope');
+
+    // P1-1 (D3) regression: valid live ssh:box-a snapshot MUST replace prior local snapshot after scope flip (no permanent stale lock)
+    nextReply = {
+      connection: 'live',
+      quotaContext: 'acct:1',
+      scopeKey: 'ssh:box-a',
+      groups: quotaGroups,
+      speed: { model: 'Gemini 4 Neon', tps: 250.5, context: { model: 'Gemini 4 Neon', usedTokens: 25000, maxTokens: 1000000, usedFraction: 0.025, sampledAt: new Date().toISOString() } },
+    };
+    await ctl.refresh({ immediate: true, force: true });
+    const sshSnap = ctl.getSnapshotForBar(unresBar);
+    assert.equal(sshSnap?.scopeKey, 'ssh:box-a', 'Valid ssh:box-a snapshot must apply after local -> ssh:box-a flip');
+    assert.equal(sshSnap?.speed?.tps, 250.5, 'Valid ssh:box-a speed must replace stale local state');
   } finally {
     ctl.destroy();
+  }
+
+  // P1-2 (D4) regression: remote SSH window detected via title/location (no data-ag-prism-scope attr) must NOT inherit stale lastSnap.scopeKey='local'
+  {
+    const sshEnv = createMiniDom({
+      title: 'MyRepo [SSH: prod-box] - Antigravity',
+      href: 'vscode-remote://ssh-remote+prod-box/workspace',
+      pathname: '/workspace',
+    });
+    const sshConv = sshEnv.mkEl('div');
+    sshConv.setAttribute('data-testid', 'conversation-view');
+    const { footer: sshFooter } = mountComposerFooter(sshEnv, sshConv, null);
+    sshEnv.body.appendChild(sshConv);
+
+    const staleLocal = { connection: 'live', scopeKey: 'local', groups: [], speed: { tps: 120, context: { usedTokens: 12000 } } };
+    const sc = stateMod.classifyTelemetryScope(sshFooter, sshEnv.win, sshEnv.doc, sqCidMod, null, staleLocal);
+    assert.equal(sc.kind, 'remote');
+    assert.equal(sc.isRemote, true);
+    assert.notEqual(sc.scopeKey, 'local', 'Live SSH title/URL signal must take precedence over stale local lastSnap.scopeKey');
+    assert.equal(
+      stateMod.isValidScopedSnap(sshEnv.win, { ...sc, cid: null }, staleLocal, null),
+      false,
+      'SSH remote window must reject stale local snapshot'
+    );
+    assert.equal(
+      stateMod.isValidScopedSnap(sshEnv.win, { ...sc, cid: null }, { connection: 'live', scopeKey: 'ssh:prod-box', groups: [], speed: { tps: 210 } }, null),
+      true,
+      'Generic remote:host scope must accept valid concrete ssh:* snapshot'
+    );
   }
 });
 

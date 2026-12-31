@@ -64,6 +64,8 @@
     const a = typeof scopeA === 'string' ? scopeA.trim().toLowerCase() : '';
     const b = typeof scopeB === 'string' ? scopeB.trim().toLowerCase() : '';
     if (!a || !b) return true;
+    if (a === 'remote:host') return REMOTE_SCOPE_RE.test(b);
+    if (b === 'remote:host') return REMOTE_SCOPE_RE.test(a);
     if (REMOTE_SCOPE_RE.test(a) || REMOTE_SCOPE_RE.test(b)) return a === b;
     return true;
   }

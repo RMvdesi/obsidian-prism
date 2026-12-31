@@ -75,12 +75,14 @@
     const auth = normScopeKey(win?.__agPrismRemoteAuthority);
     if (auth) return REMOTE_SCOPE_RE.test(auth) ? auth : `remote:${auth}`;
     const snapScope = normScopeKey(lastSnap?.scopeKey);
-    if (snapScope) return snapScope;
-    return isRemoteHost(win, doc, null, null) ? 'remote:host' : '';
+    if (isRemoteHost(win, doc, null, null)) return REMOTE_SCOPE_RE.test(snapScope) ? snapScope : 'remote:host';
+    return snapScope;
   };
   const isCompatibleScopeKey = (scopeA, scopeB) => {
     const a = normScopeKey(scopeA), b = normScopeKey(scopeB);
     if (!a || !b) return true;
+    if (a === 'remote:host') return REMOTE_SCOPE_RE.test(b);
+    if (b === 'remote:host') return REMOTE_SCOPE_RE.test(a);
     if (REMOTE_SCOPE_RE.test(a) || REMOTE_SCOPE_RE.test(b)) return a === b;
     return true;
   };
@@ -151,8 +153,10 @@
       if (scopeOrCid.isIsolated && !cid && s.speed) return false;
       if (s.speed && !isCompatibleScopeKey(scopeOrCid.scopeKey, s.scopeKey)) return false;
     }
-    if (p && s.speed && p.speed && !isCompatibleScopeKey(p.scopeKey, s.scopeKey)) return false;
-    return scOf(w)?.isValidSnap?.(cid, s, p) ?? (!p || !isLE(w, s) || isLE(w, p));
+    const prevStaleScope = Boolean(isScopeObj && scopeOrCid.scopeKey && p?.scopeKey && !isCompatibleScopeKey(scopeOrCid.scopeKey, p.scopeKey));
+    const effPrev = prevStaleScope ? null : p;
+    if (effPrev && s.speed && effPrev.speed && !isCompatibleScopeKey(effPrev.scopeKey, s.scopeKey)) return false;
+    return scOf(w)?.isValidSnap?.(cid, s, effPrev) ?? (!effPrev || !isLE(w, s) || isLE(w, effPrev));
   };
   const isValidSnap = (w, c, s, p) => isValidScopedSnap(w, c, s, p);
   const resolveScopedFallbackSnap = (scope, cid, opts) => {
