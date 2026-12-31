@@ -240,3 +240,71 @@ test('path-guard SSOT: all 4 consumers import from src/security/path-guard.mjs a
     false
   );
 });
+
+test('path-guard SSOT P1 regressions: 8.3 short names with extensions & strict wrapped/file:// UNC/device blocking', () => {
+  // P1-1 (S1-83-EXT): 8.3 short filenames WITH 1-3 char extensions (plus trailing dot/space bypass)
+  for (const seg of ['SETTIN~1.JSO', 'CONFIG~1.TOM', 'OBSIDI~1.JSO', 'SECRET~1.ENV', 'a~1.c', 'SETTIN~1.JSO.']) {
+    assert.equal(isWindowsShortNameSegment(seg), true, `isWindowsShortNameSegment must block ${seg}`);
+  }
+  for (const okSeg of ['normal~file', 'tilde~', '~1', 'backup~1.json', 'file~1.a.b', 'file~1a', 'readme.md']) {
+    assert.equal(isWindowsShortNameSegment(okSeg), false, `isWindowsShortNameSegment must allow ${okSeg}`);
+  }
+  for (const p of [
+    'C:\\Users\\me\\.gemini\\antigravity\\scratch\\myproj\\SETTIN~1.JSO',
+    'C:\\Users\\me\\.gemini\\antigravity\\scratch\\myproj\\CONFIG~1.TOM',
+    'C:\\Users\\me\\work\\OBSIDI~1.JSO',
+    'C:\\Users\\me\\work\\SECRET~1.ENV',
+  ]) {
+    assert.equal(hasWindowsShortNameSegment(p), true, `hasWindowsShortNameSegment must block ${p}`);
+    assert.equal(hasUserShortNameOutsideOsTmp(p), true, `hasUserShortNameOutsideOsTmp must block ${p}`);
+    assert.equal(resolveInlineDiffCandidatePath(p).ok, false, `inline-diff must block ${p}`);
+  }
+  assert.equal(
+    isSensitiveFilePath('C:\\Users\\me\\.gemini\\antigravity\\scratch\\myproj\\SETTIN~1.JSO'),
+    true,
+    'omni isSensitiveFilePath must block 8.3 short name inside scratch'
+  );
+  assert.equal(
+    isAuthorizedGeminiPathAllowed('C:\\Users\\me\\.gemini\\antigravity\\scratch\\myproj\\SETTIN~1.JSO', { kind: 'workspace' }),
+    false,
+    'codex isAuthorizedGeminiPathAllowed must block 8.3 short name inside scratch'
+  );
+
+  // P1-2 (S1-UNC-STRICT): strict mode blocks wrapped @/quoted/file:// loopback UNC & extended-drive forms
+  const strictBlocked = [
+    'file://localhost/c$/Windows/win.ini',
+    'file://wsl.localhost/Ubuntu/etc/passwd',
+    'file://127.0.0.1/c$/Windows/win.ini',
+    'file://[::1]/c$/Windows/win.ini',
+    'file:////?/C:/Windows/win.ini',
+    'file:///\\\\localhost\\c$\\Windows\\win.ini',
+    'file:///%5c%5clocalhost%5cc%24%5cWindows%5cwin.ini',
+    '@\\\\localhost\\c$\\demo.png',
+    '"\\\\localhost\\c$\\demo.png"',
+    "'\\\\localhost\\c$\\demo.png'",
+    '@"\\\\localhost\\c$\\demo.png"',
+    '"\\\\?\\C:\\demo.png"',
+  ];
+  for (const v of strictBlocked) {
+    assert.equal(isBlockedUncOrDevicePath(v), true, `strict isBlockedUncOrDevicePath must block ${v}`);
+    assert.equal(hasBlockedInlineDiffUnc(v), true, `hasBlockedInlineDiffUnc must block ${v}`);
+    assert.equal(isHardBlockedRawPath(v), true, `codex isHardBlockedRawPath must block ${v}`);
+  }
+
+  // Non-strict Omni isBlockedUncPath still permits loopback/WSL/extended local drives and standard local file:/// URIs
+  for (const allowed of [
+    'file:///C:/work/safe.ts',
+    'file://localhost/c$/temp/demo.md',
+    'file://wsl.localhost/Ubuntu/home/dev/notes.md',
+    'file:////?/C:/Users/dev/notes.md',
+    '@\\\\localhost\\c$\\temp\\demo.md',
+    '"\\\\?\\C:\\Users\\dev\\notes.md"',
+  ]) {
+    assert.equal(isBlockedUncPath(allowed), false, `Omni isBlockedUncPath must still allow ${allowed}`);
+  }
+  // Standard local file:/// URI remains allowed even in strict mode
+  assert.equal(isBlockedUncOrDevicePath('file:///C:/work/safe.ts'), false);
+  assert.equal(hasBlockedInlineDiffUnc('file:///C:/work/safe.ts'), false);
+  // Reserved DOS device name stays blocked even when allowExtendedLocalDrive: true
+  assert.equal(isBlockedUncOrDevicePath('\\\\?\\C:\\work\\CON', { allowExtendedLocalDrive: true }), true);
+});

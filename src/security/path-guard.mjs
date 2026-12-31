@@ -87,97 +87,132 @@ function hasSingleSlashNtDevicePrefix(s) {
   return SINGLE_SLASH_NT_PREFIX_RE.test(s) || SINGLE_SLASH_GLOBALROOT_RE.test(s) || SINGLE_SLASH_DEVICE_RE.test(s);
 }
 
+function unwrapRawPathCandidate(rawInput) {
+  let s = String(rawInput || '').trim();
+  for (let i = 0; i < 4 && s; i += 1) {
+    const prev = s;
+    if (s.startsWith('@') && s.length > 1 && !s.startsWith('@/')) {
+      s = s.slice(1).trim();
+    }
+    if (
+      s.length >= 2 &&
+      ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'")))
+    ) {
+      s = s.slice(1, -1).trim();
+    }
+    if (s === prev) break;
+  }
+  return s;
+}
+
+function evaluateUncOrDevicePath(
+  rawInput,
+  { allowLoopbackUnc = false, allowExtendedLocalDrive = false, blockReservedDeviceNames = true } = {}
+) {
+  if (typeof rawInput !== 'string' || !rawInput) return false;
+  const s = unwrapRawPathCandidate(rawInput);
+  if (!s) return false;
+
+  let candidate = s;
+  if (/^file:\/\//i.test(candidate)) {
+    const afterScheme = candidate.slice(7);
+    if (!afterScheme.startsWith('/')) {
+      const host = afterScheme.split(/[/?#\\]/)[0].toLowerCase();
+      if (host && !/^[a-z]:$/i.test(host)) {
+        if (!LOOPBACK_FILE_URI_HOSTS.has(host)) return true;
+        if (!allowLoopbackUnc) return true;
+      }
+    }
+    try {
+      candidate = decodeURIComponent(afterScheme);
+    } catch {
+      candidate = afterScheme;
+    }
+  }
+
+  if (/^[\\/]{2}/.test(candidate)) {
+    const rest = candidate.replace(/^[\\/]+/, '');
+    if (/^[?.][\\/]/.test(rest)) {
+      const inner = rest.slice(2).replace(/^[\\/]+/, '');
+      if (/^[A-Za-z]:(?:[\\/]|$)/.test(inner)) {
+        if (!allowExtendedLocalDrive) return true;
+      } else {
+        const uncMatch = inner.match(/^(?:global[\\/]+)*unc[\\/]+(.+)$/i);
+        if (uncMatch) {
+          if (!allowLoopbackUnc) return true;
+          const uncHost = uncMatch[1].split(/[\\/]/)[0].toLowerCase();
+          if (!LOOPBACK_UNC_HOSTS.has(uncHost)) return true;
+        } else {
+          // Block all other NT device paths (e.g. GLOBALROOT\Device\LanmanRedirector / WebDavRedirector / Mup)
+          return true;
+        }
+      }
+    } else {
+      if (!allowLoopbackUnc) return true;
+      const host = rest.split(/[\\/]/)[0].toLowerCase();
+      if (!LOOPBACK_UNC_HOSTS.has(host)) return true;
+    }
+  }
+
+  if (hasSingleSlashNtDevicePrefix(candidate)) return true;
+  if (blockReservedDeviceNames && hasWindowsReservedDeviceSegment(candidate)) return true;
+  return false;
+}
+
 /**
  * Block remote Windows UNC / SMB shares and NT object-manager/device prefixes (preventing NetNTLMv2 leaks).
  * Permits local drive paths and explicitly allowlisted loopback/WSL hosts (`localhost`, `127.0.0.1`, `wsl.localhost`, `wsl$`).
  */
 export function isBlockedUncPath(rawInput) {
-  if (!rawInput || typeof rawInput !== 'string') return false;
-  let s = rawInput.trim();
-  if (!s) return false;
-  if (s.startsWith('@') && s.length > 1 && !s.startsWith('@/')) s = s.slice(1).trim();
-  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
-    s = s.slice(1, -1).trim();
-  }
-  if (/^file:\/\//i.test(s)) {
-    const afterScheme = s.slice(7);
-    if (!afterScheme.startsWith('/')) {
-      const host = afterScheme.split(/[/?#\\]/)[0].toLowerCase();
-      if (host && !LOOPBACK_FILE_URI_HOSTS.has(host) && !/^[a-z]:$/i.test(host)) {
-        return true;
-      }
-    }
-    try {
-      s = decodeURIComponent(afterScheme);
-    } catch {
-      s = afterScheme;
-    }
-  }
-  if (/^[\\/]{2}/.test(s)) {
-    const rest = s.replace(/^[\\/]+/, '');
-    if (/^[?.][\\/]/.test(rest)) {
-      const inner = rest.slice(2).replace(/^[\\/]+/, '');
-      if (/^[A-Za-z]:(?:[\\/]|$)/.test(inner)) {
-        return false;
-      }
-      const uncMatch = inner.match(/^(?:global[\\/]+)*unc[\\/]+(.+)$/i);
-      if (uncMatch) {
-        const uncHost = uncMatch[1].split(/[\\/]/)[0].toLowerCase();
-        return !LOOPBACK_UNC_HOSTS.has(uncHost);
-      }
-      // Block all other NT device paths (e.g. GLOBALROOT\Device\LanmanRedirector / WebDavRedirector / Mup)
-      return true;
-    }
-    const host = rest.split(/[\\/]/)[0].toLowerCase();
-    return !LOOPBACK_UNC_HOSTS.has(host);
-  }
-  return hasSingleSlashNtDevicePrefix(s);
+  return evaluateUncOrDevicePath(rawInput, {
+    allowLoopbackUnc: true,
+    allowExtendedLocalDrive: true,
+    blockReservedDeviceNames: false,
+  });
 }
 
 /**
  * Strict UNC / NT device / optional DOS reserved device-name blocker.
  * Default mode rejects ALL double/mixed leading slashes (`\\`, `//`, `\/`, `/\`),
+ * wrapped `@`/quoted UNC & extended-drive paths, loopback/remote `file://host/...` URIs,
  * single-slash NT device prefixes (`/?/`, `\??\`, `/GLOBALROOT/`, `/Device/...`),
- * remote `file://host/...` URIs, and Windows reserved device names (`CON`, `NUL`, `COM1`, etc.).
+ * and Windows reserved device names (`CON`, `NUL`, `COM1`, etc.).
  */
 export function isBlockedUncOrDevicePath(
   rawInput,
   { allowLoopbackUnc = false, allowExtendedLocalDrive = false, blockReservedDeviceNames = true } = {}
 ) {
-  if (typeof rawInput !== 'string' || !rawInput) return false;
-  const s = rawInput.trim();
-  if (!s) return false;
-  if (isBlockedUncPath(s)) return true;
-  if (/^[\\/]{2}/.test(s)) {
-    const rest = s.replace(/^[\\/]+/, '');
-    if (/^[?.][\\/]/.test(rest)) {
-      const inner = rest.slice(2).replace(/^[\\/]+/, '');
-      if (allowExtendedLocalDrive && /^[A-Za-z]:(?:[\\/]|$)/.test(inner)) {
-        // explicitly allowed local drive extended path
-      } else {
-        return true;
-      }
-    } else if (!allowLoopbackUnc) {
-      return true;
-    }
-  }
-  if (hasSingleSlashNtDevicePrefix(s)) return true;
-  if (blockReservedDeviceNames && hasWindowsReservedDeviceSegment(s)) return true;
-  return false;
+  return evaluateUncOrDevicePath(rawInput, {
+    allowLoopbackUnc,
+    allowExtendedLocalDrive,
+    blockReservedDeviceNames,
+  });
 }
 
 /**
- * Check whether a single path segment looks like a Windows 8.3 short name (e.g. `PROGRA~1`, `ADMINI~1`).
+ * Check whether a single path segment looks like a Windows 8.3 short name,
+ * with or without a 1-3 char extension (e.g. `PROGRA~1`, `ADMINI~1`, `SETTIN~1.JSO`, `CONFIG~1.TOM`).
  */
 export function isWindowsShortNameSegment(seg) {
-  const s = String(seg || '');
+  const s = String(seg || '').replace(/[. ]+$/, '');
   const idx = s.lastIndexOf('~');
-  if (idx < 0 || idx === s.length - 1) return false;
-  for (let i = idx + 1; i < s.length; i += 1) {
+  if (idx < 1 || idx === s.length - 1) return false;
+  let i = idx + 1;
+  let digits = 0;
+  while (i < s.length) {
     const code = s.charCodeAt(i);
-    if (code < 48 || code > 57) return false;
+    if (code >= 48 && code <= 57) {
+      digits += 1;
+      i += 1;
+    } else {
+      break;
+    }
   }
-  return true;
+  if (digits < 1) return false;
+  if (i === s.length) return true;
+  if (s.charCodeAt(i) !== 46) return false;
+  const ext = s.slice(i + 1);
+  return ext.length >= 1 && ext.length <= 3 && !ext.includes('.') && !ext.includes('~');
 }
 
 /**
@@ -303,7 +338,8 @@ export function hasCleanNonHiddenTail(segs, segPairs, startIdx) {
       !segPairs[k].clean ||
       segPairs[k].raw !== segPairs[k].clean ||
       segs[k].startsWith('.') ||
-      segPairs[k].raw.includes(':')
+      segPairs[k].raw.includes(':') ||
+      isWindowsShortNameSegment(segs[k])
     ) {
       return false;
     }
