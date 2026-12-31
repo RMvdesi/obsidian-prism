@@ -107,8 +107,22 @@ const ATTR_OBSERVED_TIDS = new Set([
   'toggle-maximize-pane',
   ...OV_TIDS,
 ]);
-const ROOT_ATTR_FILTER = spB(
+const BASE_ROOT_ATTR_FILTER = spB(
   'class|style|dir|lang|hidden|aria-expanded|data-state|data-ag-queued-act|data-selected|data-cascade-id|data-ag-prism|data-ag-prism-lang-owned|data-ag-theme-id|data-ag-cs-theme|data-ag-cs-corners|data-ag-prism-host-i18n|data-ag-prism-mode|data-ag-pp-open|data-ag-prism-wallpaper|data-ag-wp-live|data-ag-prism-wallpaper-hole|data-ag-wp-tint|data-has-browser-hole|data-has-drawer-browser-hole'
+);
+const FOREIGN_OBS_ATTRS = getTpGuard()?.FOREIGN_OBSERVE_ATTRS;
+const ROOT_ATTR_FILTER = [
+  ...new Set([
+    ...BASE_ROOT_ATTR_FILTER,
+    ...(isA(FOREIGN_OBS_ATTRS) && FOREIGN_OBS_ATTRS.length
+      ? FOREIGN_OBS_ATTRS
+      : ['id', 'data-testid', 'data-ag-ext-plugin']),
+  ]),
+];
+const FOREIGN_ONLY_ATTR_SET = new Set(
+  (isA(FOREIGN_OBS_ATTRS) ? FOREIGN_OBS_ATTRS : ['data-ag-ext-plugin']).filter(
+    (a) => a !== 'class' && a !== 'id' && a !== 'data-testid'
+  )
 );
 const isHoleA = (an) => an?.charCodeAt(0) === 100 && /^data-has-(?:drawer-)?browser-hole$/.test(an);
 const isSkipNode = (n, pS) => isThoughtIsolatedNode(n) || isOwnPluginNode(n, pS) || isHoverCardNode(n);
@@ -364,6 +378,7 @@ const handleRootAttrMutation = (an, tgt, hit) => {
 };
 
 const handleAttrMutation = (an, tgt, hit, out) => {
+  if (an === 'id' || an === 'data-testid' || FOREIGN_ONLY_ATTR_SET.has(an)) return;
   if (an === 'data-ag-prism-host-i18n') return void hit('g');
   if (an === 'dir') {
     if (!alCssRtl && savedAlertCss && isRtlEl(tgt)) {
@@ -424,6 +439,11 @@ const onRootMutations = (mutations) =>
     if (D.hidden) {
       for (const m of mutations) {
         tpGuard?.stampForeignMutation?.(m);
+        if (
+          m.type === 'attributes' &&
+          (m.attributeName === 'id' || m.attributeName === 'data-testid' || FOREIGN_ONLY_ATTR_SET.has(m.attributeName))
+        )
+          continue;
         if (!isThoughtMutationRecord(m) && !isOwnPluginMutation(m) && !tpGuard?.isForeignMutation?.(m)) {
           pendHidS = true;
           break;

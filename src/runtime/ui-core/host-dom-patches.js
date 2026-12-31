@@ -111,17 +111,26 @@ const syncPopupOverlayMirrors = () => {
     }
     return;
   }
-  const isExt = getTpGuard()?.isForeignPluginNode;
+  const tpGuard = getTpGuard();
+  const isExt = tpGuard?.isForeignPluginNode;
+  const markExt = tpGuard?.markPrismForeignStamp;
+  const isOwnStamp = tpGuard?.isPrismForeignStamped;
   if (isExt)
     qaE(D, '[role="menu"],div[role="dialog"],.ces-ag-effort-row', (n) => {
-      if (ga(n, 'data-ag-ext-plugin') !== '1' && isExt(n)) sa(n, 'data-ag-ext-plugin', '1');
+      const hasStamp = ga(n, 'data-ag-ext-plugin') === '1';
+      if (hasStamp && !isOwnStamp?.(n)) return;
+      if (isExt(n)) {
+        if (markExt) markExt(n);
+        else if (!hasStamp) sa(n, 'data-ag-ext-plugin', '1');
+      }
     });
   const ovs = qaD(S_OVL);
   if (!ovs?.length) return;
   let touched = 0;
   for (const ov of ovs) {
     if (isExt?.(ov)) {
-      setAttrIfChanged(ov, 'data-ag-ext-plugin', '1');
+      if (markExt) markExt(ov);
+      else setAttrIfChanged(ov, 'data-ag-ext-plugin', '1');
       continue;
     }
     if (ha(ov, 'data-hover-card-popup') || tidOf(ov) === T_MS || (ga(ov, 'role') !== 'menu' && !clHas(ov, 'max-h-48')))
