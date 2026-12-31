@@ -1,0 +1,250 @@
+#!/usr/bin/env node
+// Cross-Theme Compatibility Matrix Runner (3 strictly separated targets:
+// 1. Built-in zero-external-repo synthetic fixture
+// 2. Public Borealis sibling repo (e.g. v0.2.2)
+// 3. Dev Borealis sibling repo (e.g. v0.2.5)
+// Never conflates synthetic pass with real external Borealis pass.)
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resolveBorealisSourceDir } from '../test/helpers/read-borealis-sources.mjs';
+
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(SCRIPT_DIR, '..');
+
+function parseArgs(argv) {
+  const opts = {
+    v022: null,
+    v025: null,
+    syntheticOnly: false,
+    strictExternal: false,
+    json: false,
+    out: null,
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--v022' && argv[i + 1]) {
+      opts.v022 = argv[++i];
+    } else if (arg === '--v025' && argv[i + 1]) {
+      opts.v025 = argv[++i];
+    } else if (arg === '--synthetic-only') {
+      opts.syntheticOnly = true;
+    } else if (arg === '--strict-external') {
+      opts.strictExternal = true;
+    } else if (arg === '--json') {
+      opts.json = true;
+    } else if (arg === '--out' && argv[i + 1]) {
+      opts.out = argv[++i];
+    } else if (arg === '--help' || arg === '-h') {
+      console.log(
+        [
+          'Usage: node scripts/test-theme-matrix.mjs [options]',
+          '  --v022 <path>       Path to public Borealis repo root or prism-dlc directory',
+          '  --v025 <path>       Path to dev Borealis repo root or prism-dlc directory',
+          '  --synthetic-only    Run only built-in zero-external-repo synthetic matrix',
+          '  --strict-external   Exit non-zero if any external Borealis target is missing or fails',
+          '  --json              Print machine-readable JSON report to stdout',
+          '  --out <file>        Write JSON report to <file>',
+        ].join('\n'),
+      );
+      process.exit(0);
+    }
+  }
+  return opts;
+}
+
+function discoverSibling(explicitPath, candidateNames) {
+  if (explicitPath) {
+    return resolveBorealisSourceDir(explicitPath, explicitPath);
+  }
+  const parents = [path.resolve(ROOT_DIR, '..'), path.resolve(ROOT_DIR, '../..')];
+  for (const parent of parents) {
+    for (const name of candidateNames) {
+      const candidate = path.join(parent, name);
+      const info = resolveBorealisSourceDir(candidate, candidate);
+      if (info.exists) return info;
+    }
+  }
+  return resolveBorealisSourceDir(path.resolve(ROOT_DIR, '../..', candidateNames[0]), path.resolve(ROOT_DIR, '../..', candidateNames[0]));
+}
+
+function parseSpecOutput(output) {
+  const counts = { tests: 0, pass: 0, fail: 0, skipped: 0, durationMs: 0 };
+  const extract = (label) => {
+    const m = new RegExp(`(?:^|\\n)[^\\n]*\\b${label}\\s+([\\d.]+)`, 'i').exec(output);
+    return m ? Number(m[1]) : 0;
+  };
+  counts.tests = extract('tests');
+  counts.pass = extract('pass');
+  counts.fail = extract('fail');
+  counts.skipped = extract('skipped');
+  counts.durationMs = Math.round(extract('duration_ms'));
+
+  const failures = [];
+  const failSectionIdx = output.indexOf('failing tests:');
+  if (failSectionIdx >= 0) {
+    const tail = output.slice(failSectionIdx);
+    const lines = tail.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const titleMatch = /^\s*(?:✖|not ok|\*)\s+(.+?)\s+\([\d.]+ms\)\s*$/.exec(line);
+      if (titleMatch) {
+        const reasonLine = (lines[i + 1] || '').trim();
+        failures.push({
+          test: titleMatch[1].trim(),
+          summary: reasonLine.slice(0, 240),
+        });
+      }
+    }
+  }
+  return { counts, failures };
+}
+
+function runTestSuites(suites, extraEnv = {}) {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-theme-matrix-'));
+  try {
+    const env = {
+      ...process.env,
+      HOME: tmpHome,
+      USERPROFILE: tmpHome,
+      APPDATA: tmpHome,
+      LOCALAPPDATA: tmpHome,
+      ...extraEnv,
+    };
+    if (!('PRISM_BOREALIS_SRC_DIR' in extraEnv)) {
+      delete env.PRISM_BOREALIS_SRC_DIR;
+    }
+    const started = Date.now();
+    const res = spawnSync(process.execPath, ['--test', '--test-reporter=spec', ...suites], {
+      cwd: ROOT_DIR,
+      env,
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    const combined = `${res.stdout || ''}\n${res.stderr || ''}`;
+    const parsed = parseSpecOutput(combined);
+    return {
+      exitCode: typeof res.status === 'number' ? res.status : 1,
+      wallMs: Date.now() - started,
+      ...parsed,
+    };
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+}
+
+function runTarget(name, sourceKind, suites, sourceInfo = null) {
+  if (sourceKind === 'external-repo' && !sourceInfo?.exists) {
+    return {
+      target: name,
+      sourceKind,
+      status: 'skipped-missing',
+      version: null,
+      manifestSha256: null,
+      fileCount: 0,
+      suites,
+      counts: { tests: 0, pass: 0, fail: 0, skipped: 0, durationMs: 0 },
+      failures: [],
+    };
+  }
+  const extraEnv = sourceKind === 'external-repo' ? { PRISM_BOREALIS_SRC_DIR: sourceInfo.dir } : {};
+  const result = runTestSuites(suites, extraEnv);
+  return {
+    target: name,
+    sourceKind,
+    status: result.exitCode === 0 && result.counts.fail === 0 ? 'pass' : 'fail',
+    version: sourceInfo?.version || (sourceKind === 'builtin-synthetic' ? 'synthetic-fixture' : 'unknown'),
+    manifestSha256: sourceInfo?.manifestSha256 || null,
+    fileCount: sourceInfo?.fileCount || 0,
+    resolvedFrom: sourceInfo?.resolvedFrom || 'builtin',
+    suites,
+    exitCode: result.exitCode,
+    wallMs: result.wallMs,
+    counts: result.counts,
+    failures: result.failures,
+  };
+}
+
+function printHumanSummary(report) {
+  console.log('=== Obsidian Prism Cross-Theme Compatibility Matrix ===');
+  console.log(`Generated: ${report.generatedAt}`);
+  for (const t of report.targets) {
+    const shaShort = t.manifestSha256 ? t.manifestSha256.slice(0, 12) : 'n/a';
+    console.log(
+      `\n[${t.target}] status=${t.status} kind=${t.sourceKind} version=${t.version || 'n/a'} manifest=${shaShort} files=${t.fileCount}`,
+    );
+    if (t.status === 'skipped-missing') {
+      console.log('  (external sibling repository not present on this machine)');
+      continue;
+    }
+    console.log(
+      `  tests=${t.counts.tests} pass=${t.counts.pass} fail=${t.counts.fail} skipped=${t.counts.skipped} duration=${t.wallMs}ms`,
+    );
+    for (const f of t.failures) {
+      console.log(`  FAIL: ${f.test}`);
+      if (f.summary) console.log(`        ${f.summary}`);
+    }
+  }
+  console.log(
+    `\nSummary: synthetic=${report.summary.syntheticStatus} externalChecked=${report.summary.externalChecked} externalPassing=${report.summary.externalPassing} externalDefects=${report.summary.externalDefectCount}`,
+  );
+}
+
+function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const targets = [];
+
+  const syntheticTarget = runTarget('synthetic-core', 'builtin-synthetic', [
+    'test/theme-compat-matrix.test.mjs',
+    'test/theme-decoupling-and-interop.test.mjs',
+  ]);
+  targets.push(syntheticTarget);
+
+  if (!opts.syntheticOnly) {
+    const v022Info = discoverSibling(opts.v022, ['prism-borealis-console']);
+    const v025Info = discoverSibling(opts.v025, ['prism-borealis-console-dev']);
+    const borealisSuites = ['test/theme-pack.test.mjs', 'test/borealis-transitions.test.mjs'];
+    targets.push(runTarget('borealis-public', 'external-repo', borealisSuites, v022Info));
+    targets.push(runTarget('borealis-dev', 'external-repo', borealisSuites, v025Info));
+  }
+
+  const externals = targets.filter((t) => t.sourceKind === 'external-repo');
+  const externalChecked = externals.filter((t) => t.status !== 'skipped-missing').length;
+  const externalPassing = externals.filter((t) => t.status === 'pass').length;
+  const externalDefectCount = externals.reduce((acc, t) => acc + (t.counts?.fail || 0), 0);
+
+  const report = {
+    schemaVersion: 1,
+    generatedAt: new Date().toISOString(),
+    note: 'Synthetic fixture pass never substitutes for external Borealis repository verification.',
+    targets,
+    summary: {
+      syntheticStatus: syntheticTarget.status,
+      externalChecked,
+      externalPassing,
+      externalDefectCount,
+    },
+  };
+
+  if (opts.out) {
+    const absOut = path.resolve(opts.out);
+    fs.mkdirSync(path.dirname(absOut), { recursive: true });
+    fs.writeFileSync(absOut, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+  }
+
+  if (opts.json) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    printHumanSummary(report);
+  }
+
+  const syntheticFailed = syntheticTarget.status !== 'pass';
+  const externalFailed =
+    opts.strictExternal && externals.some((t) => t.status !== 'pass');
+  process.exit(syntheticFailed || externalFailed ? 1 : 0);
+}
+
+main();
