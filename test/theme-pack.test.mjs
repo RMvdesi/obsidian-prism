@@ -385,7 +385,29 @@ test('Borealis is a builtin theme and all dock v3 locales expose its labels and 
   assert.match(themesTab, /id:'borealis',value:'borealis'/);
   assert.match(themesTab, /supportsMascot:(?:false|!1)/);
   assert.match(themesTab, /borealisHomePreset/);
-  assert.match(appearance, /palette:(?:false|!1),lightPreset:(?:false|!1),darkAura:(?:false|!1),accentTone:(?:false|!1),cornerStyle:(?:false|!1),supportsWallpaper:(?:false|!1),supportsMascot:(?:false|!1)/);
+  // The shared capability resolver owns defaults now. Render the actual tab
+  // and verify the Classic-only controls cannot leak through either path.
+  const { doc } = createSettingsMiniDom();
+  const page = { document: doc, navigator: { language: 'en' } };
+  page.window = page;
+  const context = vm.createContext(page);
+  for (const file of ['dock-bridges.js', 'dock-store.js', 'dock-ui-kit.js']) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'vendor/prism-dock', file), 'utf8'), context);
+  }
+  vm.runInContext(appearance, context);
+  for (const themeManifest of [undefined, getThemeManifest('borealis')]) {
+    const state = { config: { ...cdp.DEFAULT_CONFIG, themeId: 'borealis' }, themeManifest };
+    const ctx = { doc, win: page, state, t: k => k };
+    const mount = doc.createElement('div');
+    page.__agPrismDockModules.appearance.render(mount, ctx);
+    const caps = page.__agPrismDockUiKit.themeCaps(ctx);
+    assert.equal(caps.wp, false);
+    assert.equal(caps.mas, false);
+    assert.ok(mount.querySelector('[data-theme-yield-banner="1"]'));
+    for (const key of ['palette', 'lightPreset', 'darkAura', 'accentTone', 'cornerStyle']) {
+      assert.equal(mount.querySelector('[data-prism-control="' + key + '"]'), null, key);
+    }
+  }
   const required = [
     'appThemeBorealis',
     'appBorealisHomePreset',
