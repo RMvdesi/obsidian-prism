@@ -125,7 +125,9 @@ function inspectBorealisInput(borealisDir) {
   }
   try {
     const manifest = JSON.parse(fs.readFileSync(candManifest, 'utf8'));
-    return { declared: true, available: true, id: manifest.id || null, version: manifest.version || null };
+    const available = manifest?.id === 'theme-borealis' && manifest.themeId === 'borealis' &&
+      classifyVersion(manifest.version).valid && fs.existsSync(path.join(path.dirname(candManifest), 'borealis-client.js'));
+    return { declared: true, available, id: manifest?.id || null, version: manifest?.version || null };
   } catch {
     return { declared: true, available: false, version: null };
   }
@@ -154,7 +156,6 @@ export async function runReleaseCheck({
   rootDir = DEFAULT_ROOT,
   skipGates = false,
   skipChannels = false,
-  allowDirty = false,
   borealisDir = null,
 } = {}) {
   const normalizedChannel = String(channel || '').trim().toLowerCase();
@@ -209,14 +210,23 @@ export async function runReleaseCheck({
     record('version-ssot-sync', true, vs.ok, `${vs.checkedCount} anchors (errors=${vs.errorCount})`);
   }
 
-  if (policy.requireDualTrackChannels && !skipChannels) {
+  if (policy.requireDualTrackChannels) {
     const dualEval = evaluateDualTrackChannelBudgets(health.facts.channels);
     record('dual-track-channel-budgets', true, dualEval.ok, dualEval.detail);
   }
 
-  if (policy.requireGates && !skipGates) {
+  if (skipGates && policy.requireGates) {
+    record('constitutional-gates', true, false, 'skipped (diagnostic run only)');
+  } else if (policy.requireGates) {
     const gateRes = runSubprocessCheck(process.execPath, ['scripts/run-tests.mjs', '--gates'], resolvedRoot);
     record('constitutional-gates', true, gateRes.ok, gateRes.ok ? 'test:gates passed (exit 0)' : `exit=${gateRes.exitCode}`);
+  }
+
+  if (policy.requireVersionSync && !skipGates) {
+    const result = runSubprocessCheck(process.execPath, [
+      '--test', 'test/settings-validity-matrix.test.mjs', 'test/config-migration-resilience.test.mjs',
+    ], resolvedRoot);
+    record('settings-and-migration', true, result.ok, result.ok ? 'passed' : 'failed');
   }
 
   if (policy.requireBiomeZeroErrors) {
@@ -247,17 +257,9 @@ export async function runReleaseCheck({
   }
 
   if (policy.requireCleanTree) {
-    const isClean = allowDirty || health.meta.git.dirtyCount === 0;
-    record(
-      'clean-working-tree',
-      true,
-      isClean,
-      health.meta.git.dirtyCount === 0
-        ? 'DIRTY=0'
-        : allowDirty
-          ? `dirtyCount=${health.meta.git.dirtyCount} (overridden by --allow-dirty)`
-          : `Working tree has ${health.meta.git.dirtyCount} uncommitted change(s)`
-    );
+    const { available, dirtyCount } = health.meta.git;
+    record('clean-working-tree', true, available && dirtyCount === 0,
+      available ? 'dirtyCount=' + dirtyCount : 'Git status unavailable');
   }
 
   if (policy.requireSignPathPreflightDoc) {
@@ -272,7 +274,7 @@ export async function runReleaseCheck({
 
   const borealisInput = inspectBorealisInput(borealisDir);
   if (borealisInput.declared && !borealisInput.available) {
-    advisories.push({ code: 'borealis-input-unavailable', detail: 'Declared --borealis-dir did not contain dlc.manifest.json' });
+    record('borealis-input-unavailable', true, false, 'Invalid or missing Borealis input');
   }
 
   const automatedPassed = blockers.length === 0;
@@ -301,18 +303,19 @@ function parseCliArgs(argv) {
     jsonOut: null,
     skipGates: false,
     skipChannels: false,
-    allowDirty: false,
     borealisDir: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
+    if (['--channel', '--root', '--json', '--borealis-dir'].includes(a) &&
+        (!argv[i + 1]?.trim() || argv[i + 1].startsWith('--'))) throw new Error('Missing value for ' + a);
     if (a === '--channel' && argv[i + 1]) opts.channel = argv[++i];
     else if (a === '--root' && argv[i + 1]) opts.rootDir = path.resolve(argv[++i]);
     else if (a === '--json' && argv[i + 1]) opts.jsonOut = path.resolve(argv[++i]);
     else if (a === '--borealis-dir' && argv[i + 1]) opts.borealisDir = argv[++i];
     else if (a === '--skip-gates') opts.skipGates = true;
     else if (a === '--skip-channels') opts.skipChannels = true;
-    else if (a === '--allow-dirty') opts.allowDirty = true;
+    else throw new Error('Unknown option or missing value: ' + a);
   }
   return opts;
 }
@@ -321,7 +324,13 @@ const isCli =
   process.argv[1] && path.resolve(process.argv[1]).toLowerCase() === path.resolve(__filename).toLowerCase();
 
 if (isCli) {
-  const opts = parseCliArgs(process.argv.slice(2));
+  let opts;
+  try {
+    opts = parseCliArgs(process.argv.slice(2));
+  } catch (error) {
+    console.error('[release:check] ' + error.message);
+    process.exit(1);
+  }
   runReleaseCheck(opts)
     .then((result) => {
       const jsonText = `${JSON.stringify(result, null, 2)}\n`;

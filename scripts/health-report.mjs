@@ -195,7 +195,7 @@ function readGitMetadata(rootDir) {
         stdio: ['ignore', 'pipe', 'ignore'],
       }).trim();
     } catch {
-      return '';
+      return null;
     }
   };
   const head = safeGit(['rev-parse', 'HEAD']);
@@ -204,7 +204,7 @@ function readGitMetadata(rootDir) {
   const statusLines = statusRaw ? statusRaw.split(/\r?\n/).filter(Boolean) : [];
   const untrackedCount = statusLines.filter((l) => l.startsWith('?? ')).length;
   return {
-    available: Boolean(head),
+    available: Boolean(head) && statusRaw !== null,
     branch,
     headShort: head ? head.slice(0, 8) : 'unknown',
     dirtyCount: statusLines.length,

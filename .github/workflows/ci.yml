@@ -49,7 +49,7 @@ jobs:
         run: |
           node scripts/build-channels.mjs --no-write --compare
           node scripts/build-channels.mjs --no-esbuild --no-write --compare
-          node --test test/build-channels-esbuild.test.mjs
+          node --test test/build-channels-esbuild.test.mjs test/health-and-release-check.test.mjs
 
       - name: Run engineering health report (0 Tier-A blockers)
         run: npm run health -- --no-write

@@ -27,6 +27,17 @@ jobs:
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: node --max-old-space-size=1536 scripts/bump-version.mjs --check --tag "$TAG_NAME"
+      - name: Validate automated release requirements
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          case "$TAG_NAME" in
+            *-rc*) tier=rc ;;
+            *-*) tier=beta ;;
+            *) tier=stable ;;
+          esac
+          node scripts/release-check.mjs --channel "$tier"
       - name: Verify public Stable DLC downloads
         if: ${{ !contains(github.ref_name, '-') }}
         env:

@@ -215,27 +215,39 @@ test('release-check: classifies versions, enforces Dev/Beta/RC/Stable policies s
   const devRes = await runReleaseCheck({ channel: 'dev', rootDir: ROOT, skipGates: true });
   assert.equal(devRes.readOnly, true);
   assert.equal(devRes.humanSignOffRequired, true);
-  assert.equal(devRes.automatedPassed, true, `Dev blockers: ${JSON.stringify(devRes.blockers)}`);
-  assert.equal(devRes.releaseDecision, 'automated-ready-pending-human-signoff');
+  assert.equal(devRes.automatedPassed, false);
+  assert.deepEqual(devRes.blockers.map(b => b.code), ['constitutional-gates']);
+  assert.equal(devRes.releaseDecision, 'blocked');
 
   const betaRes = await runReleaseCheck({ channel: 'beta', rootDir: ROOT, skipGates: true, skipChannels: false });
-  assert.equal(betaRes.automatedPassed, true, `Beta blockers: ${JSON.stringify(betaRes.blockers)}`);
-  assert.ok(betaRes.checks.some((c) => c.id === 'dual-track-channel-budgets' && c.ok));
+  const hasEsbuild = fs.existsSync(path.join(ROOT, 'node_modules/esbuild/package.json'));
+  assert.equal(betaRes.automatedPassed, false);
+  assert.equal(betaRes.checks.find(c => c.id === 'dual-track-channel-budgets').ok, hasEsbuild);
+  assert.deepEqual(betaRes.blockers.map(b => b.code),
+    hasEsbuild ? ['constitutional-gates'] : ['dual-track-channel-budgets', 'constitutional-gates']);
   assert.ok(betaRes.checks.some((c) => c.id === 'version-ssot-sync' && c.ok));
 
-  const rcRes = await runReleaseCheck({ channel: 'rc', rootDir: ROOT, skipGates: true, skipChannels: true, allowDirty: true });
-  assert.equal(rcRes.automatedPassed, true, `RC blockers: ${JSON.stringify(rcRes.blockers)}`);
-  assert.ok(rcRes.checks.some((c) => c.id === 'biome-zero-errors' && c.ok));
+  const rcRes = await runReleaseCheck({ channel: 'rc', rootDir: ROOT, skipGates: true, skipChannels: true });
+  assert.equal(rcRes.automatedPassed, false);
+  for (const code of ['constitutional-gates', 'dual-track-channel-budgets']) {
+    assert.ok(rcRes.blockers.some(b => b.code === code));
+  }
+  assert.equal(rcRes.checks.find(c => c.id === 'clean-working-tree').ok, rcRes.git.available && !rcRes.git.dirtyCount);
+  assert.equal(rcRes.checks.find(c => c.id === 'biome-zero-errors').ok,
+    fs.existsSync(path.join(ROOT, 'node_modules/@biomejs/biome/bin/biome')));
   assert.ok(rcRes.checks.some((c) => c.id === 'signing-policy-and-preflight' && c.ok));
 
-  // Current prerelease version (1.1.7-beta.5) MUST be blocked from stable promotion without modifying package.json
-  const stableRes = await runReleaseCheck({ channel: 'stable', rootDir: ROOT, skipGates: true, skipChannels: true, allowDirty: true });
+  // A prerelease cannot be promoted even with diagnostic flags.
+  const stableRes = await runReleaseCheck({ channel: 'stable', rootDir: ROOT, skipGates: true, skipChannels: true });
   assert.equal(stableRes.automatedPassed, false);
   assert.equal(stableRes.releaseDecision, 'blocked');
-  assert.ok(
-    stableRes.blockers.some((b) => b.code === 'stable-non-prerelease-version'),
-    'Prerelease version must be blocked by stable-non-prerelease-version'
-  );
+  assert.equal(stableRes.blockers.some(b => b.code === 'stable-non-prerelease-version'),
+    stableRes.version.prerelease);
+  for (const args of [['--chanel', 'stable'], ['--channel'], ['--json', '--skip-gates'], ['--allow-dirty']]) {
+    const result = spawnSync(process.execPath, ['scripts/release-check.mjs', ...args], { cwd: ROOT, encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Unknown option|Missing value/);
+  }
   assert.ok(
     CHANNEL_POLICIES.stable.manualPending.includes('explicit-human-maintainer-stable-signoff'),
     'Stable policy must explicitly require human maintainer sign-off'
@@ -251,6 +263,9 @@ test('CI & Release workflows enforce symmetric esbuild verification and 40-char 
   assert.ok(ciYml.includes('build-channels.mjs --no-esbuild --no-write --compare'), 'ci.yml must verify native-fallback channel build');
   assert.ok(ciYml.includes('test/build-channels-esbuild.test.mjs'), 'ci.yml must run esbuild test suite with esbuild installed');
   assert.ok(ciYml.includes('npm run health -- --no-write'), 'ci.yml must run health report gate');
+
+  assert.match(releaseYml.split('\n  build-windows:')[0], /node scripts\/release-check\.mjs --channel/);
+  assert.ok(ciYml.split('\n  test:')[0].includes('test/health-and-release-check.test.mjs'));
 
   // CI test matrix job keeps end-user zero-node_modules execution path untouched (no npm ci inside test job)
   const testJobSection = ciYml.slice(ciYml.indexOf('\n  test:'));
