@@ -149,7 +149,6 @@ function isEmbeddedStringOrCssLine(line) {
 // un-grandfathered non-asset business files must have 0 such hand-compressed lines (rely on esbuild).
 const LEGACY_DENSE_LINE_RATCHET = Object.freeze({
   'context-menu-btw.js': 2,
-  'pulse-vial-bridge.js': 1,
   'sidecars/daemon/storage-guard-ui.mjs': 1,
   'src/cdp/cli-fast-refresh.cjs': 1,
   'src/channels/builder-holiday-snow.cjs': 1,
@@ -189,7 +188,6 @@ const LEGACY_DENSE_LINE_RATCHET = Object.freeze({
   'vendor/prism-dock/dock-bridges.js': 7,
   'vendor/prism-dock/dock-host-trigger.js': 10,
   'vendor/prism-dock/dock-shell.js': 12,
-  'vendor/prism-dock/dock-store.js': 4,
   'vendor/prism-dock/dock-tab-ai-profiles.js': 3,
   'vendor/prism-dock/dock-tab-ai.js': 6,
   'vendor/prism-dock/dock-tab-appearance.js': 6,
