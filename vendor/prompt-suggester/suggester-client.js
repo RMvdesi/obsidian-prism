@@ -748,7 +748,7 @@ const clrVt = () => { if (vtOff) { safeRun(vtOff); vtOff = null; } };
 const isDupVtResume = (ev) => {
 const cid = ev?.detail?.cycleId;
 const now = nowMs();
-if (cid !== undefined && cid !== null && cid === lastVtCycle) return true;
+if (cid !== undefined && cid !== null && cid === lastVtCycle && lastVtAt >= 0 && now - lastVtAt < 50) return true;
 if ((cid === undefined || cid === null) && lastVtAt >= 0 && now - lastVtAt < 50) return true;
 lastVtCycle = cid !== undefined && cid !== null ? cid : null;
 lastVtAt = now;

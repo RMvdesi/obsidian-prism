@@ -489,13 +489,15 @@ export function buildLiveV243ContractsExpression() {
     const chromeLang = safe(() => typeof chrome !== 'undefined' && chrome && chrome.i18n && typeof chrome.i18n.getUILanguage === 'function' ? String(chrome.i18n.getUILanguage() || '').trim() : '') || '';
     const butterBars = qsa(cfg.butterBarSel);
     const switchers = qsa(cfg.switcherSel);
+    const nonEnChromeLang = chromeLang && !/^en(?:$|[-_])/i.test(chromeLang) ? chromeLang : '';
+    const nonEnHtmlLang = !prismOwnedLang && htmlLang && !/^en(?:$|[-_])/i.test(htmlLang) ? htmlLang : '';
     const detectedVia = [];
     if (i18nFiber) detectedVia.push('fiber:' + i18nFiber.locale);
     if (nativeAttr) detectedVia.push('attr:' + nativeAttr);
-    if (chromeLang && !/^en(?:$|[-_])/i.test(chromeLang)) detectedVia.push('chrome-i18n:' + chromeLang);
+    if (nonEnChromeLang) detectedVia.push('chrome-i18n:' + nonEnChromeLang);
     if (butterBars.length) detectedVia.push('dom:auto-locale-butter-bar');
     if (switchers.length) detectedVia.push('dom:language-switcher');
-    if (!prismOwnedLang && htmlLang && !/^en(?:$|[-_])/i.test(htmlLang)) detectedVia.push('html-lang:' + htmlLang);
+    if (nonEnHtmlLang) detectedVia.push('html-lang:' + nonEnHtmlLang);
     const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
     const appVer = safe(() => window.__APP_CONFIG__ && window.__APP_CONFIG__.appVersion ? String(window.__APP_CONFIG__.appVersion) : '') || '';
     const stRe = new RegExp(cfg.singleTildeRe, 'i');
@@ -513,7 +515,7 @@ export function buildLiveV243ContractsExpression() {
         id: 'nativeI18nSwitcher',
         found: detectedVia.length > 0,
         detectedVia,
-        locale: (i18nFiber && i18nFiber.locale) || nativeAttr || chromeLang || (!prismOwnedLang ? htmlLang : '') || '',
+        locale: (i18nFiber && i18nFiber.locale) || nativeAttr || nonEnChromeLang || nonEnHtmlLang || chromeLang || (!prismOwnedLang ? htmlLang : '') || '',
         supportedLocaleCount: i18nFiber ? i18nFiber.supportedLocaleCount : 0,
         hasButterBar: butterBars.length > 0,
         hasSwitcherControl: switchers.length > 0,

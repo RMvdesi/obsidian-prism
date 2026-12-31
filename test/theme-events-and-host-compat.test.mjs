@@ -14,6 +14,7 @@ import {
   readSharedBorealisConfig,
   startPrismMasterSignal,
 } from '../src/daemon/theme-interop.mjs';
+import { ChannelServiceManager } from '../src/daemon/channel-services.mjs';
 import {
   V243_CONTRACT_SPECS,
   parseHtmlToReadonlyDoc,
@@ -33,6 +34,7 @@ const createSuggesterRuntime = globalThis.__agPrismSuggesterFactory;
 const orchPanelMod = require(path.join(ROOT, 'src', 'runtime', 'orch-crystal-panel.js'));
 const sidebarMotionMod = require(path.join(ROOT, 'src', 'runtime', 'sidebar-motion.js'));
 const codexUiMod = require(path.join(ROOT, 'src', 'runtime', 'mascot-codex-ui.js'));
+const titlebarOverlayMod = require(path.join(ROOT, 'src', 'runtime', 'titlebar-overlay.js'));
 const hostSelectorsMod = require(path.join(ROOT, 'src', 'compat', 'host-selectors.cjs'));
 
 function makeThemeToggleHarness(initialHtmlAttrs = {}) {
@@ -1044,5 +1046,241 @@ test('6. probe-host-compat.mjs 2.43.x contract probe (themeModeProvider, nativeI
     const clean = rawRef.split('#')[0].split('?')[0];
     if (!clean) continue;
     assert.equal(fs.existsSync(path.resolve(path.dirname(matrixPath), clean)), true, `Broken link in matrix.md: ${rawRef}`);
+  }
+});
+
+test('7. Red-team regressions (E1/E3/E4/E6): mirrorBorealisPreset isolation, titlebar standard VT freeze, cross-cycle cycleId=1 wake & English-host html-lang locale', async (t) => {
+  // E1: mirrorBorealisPreset writes borealis-config.json even when another external theme is active
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-e1-mirror-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    writeSharedThemePreset('aurora-ext', 'nord_mist', { geminiConfigDir: dir });
+    const sig = startPrismMasterSignal(() => 'aurora-ext', { geminiConfigDir: dir });
+    assert.ok(sig, 'startPrismMasterSignal must initialize cleanly');
+    t.after(() => sig.stop());
+    const fakeSvc = { _themeMasterSignal: sig };
+    const res = ChannelServiceManager.prototype.mirrorBorealisPreset.call(fakeSvc, 'porcelain');
+    assert.equal(res.ok, true);
+    assert.equal(res.themeId, 'borealis');
+    assert.equal(readSharedThemeConfig('aurora-ext', { geminiConfigDir: dir })?.homePreset, 'nord_mist', 'Active aurora-ext preset must NOT be overwritten');
+    assert.equal(readSharedThemeConfig('borealis', { geminiConfigDir: dir })?.homePreset, 'porcelain', 'borealis-config.json must receive porcelain');
+  }
+
+  // E3: titlebar-overlay honors standard data-ag-theme-vt-freeze="1" identical to legacy data-ag-br-vt-freeze="1"
+  {
+    const attrs = new Map();
+    let csCalls = 0;
+    let overlayCalls = 0;
+    const doc = {
+      documentElement: {
+        classList: { contains: () => false },
+        getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+        style: { getPropertyValue: () => '', setProperty() {}, removeProperty() {} },
+      },
+      getElementById: () => ({ sheet: {} }),
+      querySelector: () => null,
+    };
+    const win = {
+      document: doc,
+      electronNative: {
+        setTitleBarOverlay: () => { overlayCalls += 1; },
+      },
+      getComputedStyle: () => {
+        csCalls += 1;
+        return { getPropertyValue: (k) => (k === '--background' ? '#101012' : '#fafafa') };
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    titlebarOverlayMod.syncTitleBarOverlay({ win, doc, isDark: true, force: true });
+    assert.equal(overlayCalls, 1);
+    const csBase = csCalls;
+    attrs.set('data-ag-theme-vt-freeze', '1');
+    titlebarOverlayMod.syncTitleBarOverlay({ win, doc, isDark: true });
+    assert.equal(csCalls, csBase, 'Standard data-ag-theme-vt-freeze must skip getComputedStyle during VT');
+    assert.equal(overlayCalls, 1, 'Standard data-ag-theme-vt-freeze must skip setTitleBarOverlay during VT');
+    titlebarOverlayMod.dispose(doc, win);
+  }
+
+  // E4: repeated cycleId=1 across separate VT cycles (>50ms apart) wakes all 3 VT consumers cleanly
+  {
+    // 4a) partitions-client
+    const pListeners = new Map();
+    const pHtml = new Map();
+    const pRaf = [];
+    const pPop = [];
+    const pDoc = {
+      documentElement: { classList: { contains: () => false }, getAttribute: (k) => (pHtml.has(k) ? pHtml.get(k) : null) },
+      body: { appendChild() {}, querySelectorAll: () => [] },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: (ev, fn) => { if (!pListeners.has(ev)) pListeners.set(ev, new Set()); pListeners.get(ev).add(fn); },
+      removeEventListener: (ev, fn) => { pListeners.get(ev)?.delete(fn); },
+      dispatchEvent: (ev) => { for (const fn of [...(pListeners.get(ev.type) || [])]) fn(ev); },
+    };
+    const pWin = {
+      location: { pathname: '/a' },
+      requestAnimationFrame: (fn) => { pRaf.push(fn); return pRaf.length; },
+      cancelAnimationFrame() {},
+      addEventListener: (ev, fn) => { if (ev === 'popstate') pPop.push(fn); },
+      removeEventListener() {},
+    };
+    const pCtrl = partitionsMod.createProjectPartitionsController({ doc: pDoc, win: pWin, config: { projectPartitions: 'on' } });
+    try {
+      pHtml.set('data-ag-theme-vt-freeze', '1');
+      pPop[0]();
+      pHtml.delete('data-ag-theme-vt-freeze');
+      pRaf.length = 0;
+      pDoc.dispatchEvent({ type: 'ag-theme:vt-resume', detail: { cycleId: 1 } });
+      assert.equal(pRaf.length, 1);
+      pRaf.shift()();
+      await new Promise((r) => setTimeout(r, 70));
+      pHtml.set('data-ag-theme-vt-freeze', '1');
+      pPop[0]();
+      pHtml.delete('data-ag-theme-vt-freeze');
+      pRaf.length = 0;
+      pDoc.dispatchEvent({ type: 'ag-theme:vt-resume', detail: { cycleId: 1 } });
+      assert.equal(pRaf.length, 1, 'partitions-client must wake on new VT cycle reusing cycleId=1 after >50ms');
+      assert.equal(pListeners.get('ag-theme:vt-resume')?.size || 0, 0);
+    } finally {
+      pCtrl.destroy();
+    }
+
+    // 4b) prompt-enhancer-panel
+    const peListeners = new Map();
+    const peHtml = new Map();
+    const peRaf = [];
+    const mkPeNode = () => {
+      const a = new Map();
+      const ch = [];
+      const n = {
+        nodeType: 1, hidden: false, style: {}, children: ch,
+        classList: { contains: () => false },
+        setAttribute: (k, v) => a.set(k, String(v)),
+        getAttribute: (k) => (a.has(k) ? a.get(k) : null),
+        removeAttribute: (k) => a.delete(k),
+        appendChild: (c) => { ch.push(c); c.parentNode = n; c.parentElement = n; return c; },
+        insertBefore: (c) => { ch.unshift(c); c.parentNode = n; c.parentElement = n; return c; },
+        removeChild: (c) => { const i = ch.indexOf(c); if (i >= 0) ch.splice(i, 1); }, remove() {}, querySelector: () => null, querySelectorAll: () => [],
+        getBoundingClientRect: () => ({ left: 100, right: 600, top: 200, bottom: 260, width: 500, height: 60 }),
+      };
+      return n;
+    };
+    const peDoc = {
+      documentElement: { clientWidth: 1280, classList: { contains: () => false }, getAttribute: (k) => (peHtml.has(k) ? peHtml.get(k) : null) },
+      body: mkPeNode(),
+      createElement: () => mkPeNode(),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: (ev, fn) => { if (!peListeners.has(ev)) peListeners.set(ev, new Set()); peListeners.get(ev).add(fn); },
+      removeEventListener: (ev, fn) => { peListeners.get(ev)?.delete(fn); },
+      dispatchEvent: (ev) => { for (const fn of [...(peListeners.get(ev.type) || [])]) fn(ev); },
+    };
+    const peWin = { innerWidth: 1280, requestAnimationFrame: (fn) => { peRaf.push(fn); return peRaf.length; }, cancelAnimationFrame() {} };
+    const peSuite = pePanelMod.createSuite({ doc: peDoc, win: peWin, onAction() {} });
+    try {
+      peHtml.set('data-ag-theme-vt-freeze', '1');
+      peSuite.mount(mkPeNode());
+      peRaf.shift()();
+      peHtml.delete('data-ag-theme-vt-freeze');
+      peRaf.length = 0;
+      peDoc.dispatchEvent({ type: 'ag-theme:vt-resume', detail: { cycleId: 1 } });
+      assert.equal(peRaf.length, 1);
+      await new Promise((r) => setTimeout(r, 70));
+      peHtml.set('data-ag-theme-vt-freeze', '1');
+      peRaf.shift()();
+      peHtml.delete('data-ag-theme-vt-freeze');
+      peRaf.length = 0;
+      peDoc.dispatchEvent({ type: 'ag-theme:vt-resume', detail: { cycleId: 1 } });
+      assert.equal(peRaf.length, 1, 'prompt-enhancer-panel must wake on new VT cycle reusing cycleId=1 after >50ms');
+      assert.equal(peListeners.get('ag-theme:vt-resume')?.size || 0, 0);
+    } finally {
+      peSuite.unmount();
+    }
+
+    // 4c) suggester-client
+    const sgListeners = new Map();
+    const sgHtml = new Map();
+    const sgRaf = [];
+    let sgBusCb = null;
+    let sgClock = 10000;
+    const sgDocEl = {
+      classList: { contains: () => false },
+      getAttribute: (k) => (sgHtml.has(k) ? sgHtml.get(k) : null),
+      setAttribute: (k, v) => sgHtml.set(k, String(v)),
+      removeAttribute: (k) => sgHtml.delete(k),
+      appendChild() {},
+    };
+    const sgDoc = {
+      hidden: false,
+      documentElement: sgDocEl,
+      head: { appendChild() {} },
+      body: { appendChild() {} },
+      createElement: () => ({ id: '', textContent: '', setAttribute() {}, remove() {} }),
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: (ev, fn) => { if (!sgListeners.has(ev)) sgListeners.set(ev, new Set()); sgListeners.get(ev).add(fn); },
+      removeEventListener: (ev, fn) => { sgListeners.get(ev)?.delete(fn); },
+      dispatchEvent: (ev) => { for (const fn of [...(sgListeners.get(ev.type) || [])]) fn(ev); },
+    };
+    const sgWin = {
+      document: sgDoc,
+      Date: { now: () => sgClock },
+      requestAnimationFrame: (fn) => { sgRaf.push(fn); return sgRaf.length; },
+      cancelAnimationFrame() {},
+      __agPrismDomBus: {
+        isTransitionGuarded: () => false,
+        subscribe: (_id, cb) => { sgBusCb = cb; return () => { sgBusCb = null; }; },
+      },
+    };
+    const sgRt = createSuggesterRuntime({ window: sgWin, document: sgDoc, now: () => sgClock });
+    try {
+      sgRt.applyConfig({ enabled: true, ttlMinutes: 15 });
+      assert.equal(typeof sgBusCb, 'function');
+      sgHtml.set('data-ag-theme-vt-freeze', '1');
+      sgBusCb([{ type: 'attributes', target: sgDocEl, attributeName: 'data-ag-cs-lang' }]);
+      assert.equal(sgListeners.get('ag-theme:vt-resume')?.size, 1);
+      sgHtml.delete('data-ag-theme-vt-freeze');
+      sgRaf.length = 0;
+      sgDoc.dispatchEvent({ type: 'ag-theme:vt-resume', detail: { cycleId: 1 } });
+      assert.equal(sgRaf.length, 1);
+      sgRaf.shift()();
+
+      sgClock += 1000;
+      sgHtml.set('data-ag-theme-vt-freeze', '1');
+      sgBusCb([{ type: 'attributes', target: sgDocEl, attributeName: 'data-ag-cs-lang' }]);
+      assert.equal(sgListeners.get('ag-theme:vt-resume')?.size, 1);
+      sgHtml.delete('data-ag-theme-vt-freeze');
+      sgRaf.length = 0;
+      sgDoc.dispatchEvent({ type: 'ag-theme:vt-resume', detail: { cycleId: 1 } });
+      assert.equal(sgRaf.length, 1, 'suggester-client must wake on new VT cycle reusing cycleId=1 after >50ms');
+      assert.equal(sgListeners.get('ag-theme:vt-resume')?.size || 0, 0);
+    } finally {
+      sgRt.destroy();
+    }
+  }
+
+  // E6: English Electron chrome.i18n.getUILanguage() must not shadow non-English html[lang] locale in live probe
+  {
+    const liveExpr = buildLiveV243ContractsExpression();
+    const res = vm.runInNewContext(liveExpr, {
+      document: {
+        documentElement: {
+          getAttribute: (k) => (k === 'lang' ? 'zh-CN' : null),
+          hasAttribute: () => false,
+        },
+        body: { firstElementChild: null },
+        getElementById: () => null,
+        querySelectorAll: () => [],
+      },
+      window: { __APP_CONFIG__: { appVersion: '2.43.1' } },
+      navigator: { userAgent: 'Mozilla/5.0 Antigravity/2.43.1' },
+      chrome: { i18n: { getUILanguage: () => 'en-US' } },
+    });
+    const ni = res.entries.find((e) => e.id === 'nativeI18nSwitcher');
+    assert.equal(ni.found, true);
+    assert.deepEqual(Array.from(ni.detectedVia), ['html-lang:zh-CN']);
+    assert.equal(ni.locale, 'zh-CN', 'locale must reflect html-lang:zh-CN instead of non-matching en-US chromeLang');
   }
 });

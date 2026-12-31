@@ -128,7 +128,7 @@
     const okC = td || pal === 'host' || Boolean(doc?.getElementById?.(sId)?.sheet);
     const lv = ga('data-ag-wp-live'), wpOn = !td && (ga('data-ag-prism-wallpaper') === 'on' || lv === '1' || lv === 'dark' || lv === 'light') && ga('data-ag-prism-wallpaper-hole') !== '1';
     const dk = typeof opts.isDark === 'boolean' ? opts.isDark : dDk(doc, win, td);
-    const inVt = !td && h && (h.classList?.contains?.('ag-th-sw') || ga('data-ag-br-vt-freeze') === '1');
+    const inVt = !td && h && (h.classList?.contains?.('ag-th-sw') || ga('data-ag-theme-vt-freeze') === '1' || ga('data-ag-br-vt-freeze') === '1');
     if (inVt && lO && !opts.force) return cc ? (wc(h, lO.color, lO.symbolColor), null) : { ...lO };
     if (td) ub();
     else {
