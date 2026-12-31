@@ -26,18 +26,27 @@ function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === '--v022' && argv[i + 1]) {
-      opts.v022 = argv[++i];
-    } else if (arg === '--v025' && argv[i + 1]) {
-      opts.v025 = argv[++i];
+    const readValue = (flag) => {
+      const next = argv[i + 1];
+      if (!next || next.startsWith('--')) {
+        console.error(`[theme-matrix] ERROR: Missing required value for ${flag}`);
+        process.exit(1);
+      }
+      i += 1;
+      return next;
+    };
+    if (arg === '--v022') {
+      opts.v022 = readValue('--v022');
+    } else if (arg === '--v025') {
+      opts.v025 = readValue('--v025');
     } else if (arg === '--synthetic-only') {
       opts.syntheticOnly = true;
     } else if (arg === '--strict-external') {
       opts.strictExternal = true;
     } else if (arg === '--json') {
       opts.json = true;
-    } else if (arg === '--out' && argv[i + 1]) {
-      opts.out = argv[++i];
+    } else if (arg === '--out') {
+      opts.out = readValue('--out');
     } else if (arg === '--help' || arg === '-h') {
       console.log(
         [
@@ -51,6 +60,9 @@ function parseArgs(argv) {
         ].join('\n'),
       );
       process.exit(0);
+    } else {
+      console.error(`[theme-matrix] ERROR: Unknown argument: ${arg}`);
+      process.exit(1);
     }
   }
   return opts;

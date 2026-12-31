@@ -48,7 +48,7 @@ export function computePercentiles(samples) {
 function readGitMeta(rootDir) {
   const runGit = (args) => {
     try {
-      return execFileSync('git', args, {
+      return execFileSync('git', ['--no-optional-locks', ...args], {
         cwd: rootDir,
         encoding: 'utf8',
         windowsHide: true,

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -683,5 +684,25 @@ test('Matrix §8.6 (7-8): Theme preference switching isolates per-theme themePre
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Matrix §8.6 (7): scripts/test-theme-matrix.mjs CLI fails closed on unknown flags and missing option values', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '..');
+  const cliScript = path.join(repoRoot, 'scripts', 'test-theme-matrix.mjs');
+  const cases = [
+    { args: ['--synthetic-only', '--strict-externals'], errRe: /Unknown argument: --strict-externals/ },
+    { args: ['--synthetic-only', '--out'], errRe: /Missing required value for --out/ },
+    { args: ['--synthetic-only', '--v022'], errRe: /Missing required value for --v022/ },
+    { args: ['--synthetic-only', '--v025', '--json'], errRe: /Missing required value for --v025/ },
+  ];
+  for (const c of cases) {
+    const res = spawnSync(process.execPath, [cliScript, ...c.args], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    assert.equal(res.status, 1, `Expected exit 1 for args ${c.args.join(' ')}, got ${res.status}`);
+    assert.match(res.stderr, c.errRe);
   }
 });
