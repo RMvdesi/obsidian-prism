@@ -692,6 +692,7 @@ test('Matrix §8.6 (7): scripts/test-theme-matrix.mjs CLI fails closed on unknow
   const cliScript = path.join(repoRoot, 'scripts', 'test-theme-matrix.mjs');
   const cases = [
     { args: ['--synthetic-only', '--strict-externals'], errRe: /Unknown argument: --strict-externals/ },
+    { args: ['--synthetic-only', '--strict-external'], errRe: /cannot verify external inputs/ },
     { args: ['--synthetic-only', '--out'], errRe: /Missing required value for --out/ },
     { args: ['--synthetic-only', '--v022'], errRe: /Missing required value for --v022/ },
     { args: ['--synthetic-only', '--v025', '--json'], errRe: /Missing required value for --v025/ },
@@ -704,5 +705,17 @@ test('Matrix §8.6 (7): scripts/test-theme-matrix.mjs CLI fails closed on unknow
     });
     assert.equal(res.status, 1, `Expected exit 1 for args ${c.args.join(' ')}, got ${res.status}`);
     assert.match(res.stderr, c.errRe);
+  }
+});
+
+test('Theme matrix requires a completed non-empty run, including every external case', async () => {
+  const { parseSpecOutput, passedTarget } = await import('../scripts/test-theme-matrix.mjs');
+  const log = '✔ nested tests 900 pass 901 fail 3 (2ms)\nℹ tests 2\nℹ pass 2\nℹ fail 0\nℹ skipped 0\nℹ todo 0\nℹ cancelled 0\n';
+  const run = { ...parseSpecOutput(log), exitCode: 0 };
+  assert.equal(run.counts.tests, 2);
+  assert.equal(passedTarget(run), true);
+  assert.equal(passedTarget({ ...parseSpecOutput(''), exitCode: 0 }), false);
+  for (const key of ['skipped', 'todo', 'fail', 'cancelled']) {
+    assert.equal(passedTarget({ ...run, counts: { ...run.counts, [key]: 1 } }), false);
   }
 });

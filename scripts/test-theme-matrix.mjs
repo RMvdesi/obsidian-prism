@@ -8,6 +8,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import { stripVTControlCharacters } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveBorealisSourceDir } from '../test/helpers/read-borealis-sources.mjs';
@@ -65,6 +66,10 @@ function parseArgs(argv) {
       process.exit(1);
     }
   }
+  if (opts.syntheticOnly && (opts.strictExternal || opts.v022 || opts.v025)) {
+    console.error('[theme-matrix] ERROR: --synthetic-only cannot verify external inputs');
+    process.exit(1);
+  }
   return opts;
 }
 
@@ -83,16 +88,19 @@ function discoverSibling(explicitPath, candidateNames) {
   return resolveBorealisSourceDir(path.resolve(ROOT_DIR, '../..', candidateNames[0]), path.resolve(ROOT_DIR, '../..', candidateNames[0]));
 }
 
-function parseSpecOutput(output) {
+export function parseSpecOutput(raw) {
+  const output = stripVTControlCharacters(raw);
   const counts = { tests: 0, pass: 0, fail: 0, skipped: 0, durationMs: 0 };
   const extract = (label) => {
-    const m = new RegExp(`(?:^|\\n)[^\\n]*\\b${label}\\s+([\\d.]+)`, 'i').exec(output);
+    const m = new RegExp('^ℹ\\s+' + label + '\\s+([\\d.]+)\\s*$', 'm').exec(output);
     return m ? Number(m[1]) : 0;
   };
   counts.tests = extract('tests');
   counts.pass = extract('pass');
   counts.fail = extract('fail');
   counts.skipped = extract('skipped');
+  counts.todo = extract('todo');
+  counts.cancelled = extract('cancelled');
   counts.durationMs = Math.round(extract('duration_ms'));
 
   const failures = [];
@@ -148,6 +156,11 @@ function runTestSuites(suites, extraEnv = {}) {
   }
 }
 
+export function passedTarget({ exitCode, counts }) {
+  return exitCode === 0 && counts.tests > 0 && counts.tests === counts.pass &&
+    counts.fail === 0 && counts.skipped === 0 && counts.todo === 0 && counts.cancelled === 0;
+}
+
 function runTarget(name, sourceKind, suites, sourceInfo = null) {
   if (sourceKind === 'external-repo' && !sourceInfo?.exists) {
     return {
@@ -167,7 +180,7 @@ function runTarget(name, sourceKind, suites, sourceInfo = null) {
   return {
     target: name,
     sourceKind,
-    status: result.exitCode === 0 && result.counts.fail === 0 ? 'pass' : 'fail',
+    status: passedTarget(result) ? 'pass' : 'fail',
     version: sourceInfo?.version || (sourceKind === 'builtin-synthetic' ? 'synthetic-fixture' : 'unknown'),
     manifestSha256: sourceInfo?.manifestSha256 || null,
     fileCount: sourceInfo?.fileCount || 0,
@@ -218,7 +231,7 @@ function main() {
   if (!opts.syntheticOnly) {
     const v022Info = discoverSibling(opts.v022, ['prism-borealis-console']);
     const v025Info = discoverSibling(opts.v025, ['prism-borealis-console-dev']);
-    const borealisSuites = ['test/theme-pack.test.mjs', 'test/borealis-transitions.test.mjs'];
+    const borealisSuites = ['test/theme-pack.test.mjs', 'test/borealis-transitions.test.mjs', 'test/prism-dock-ui.test.mjs'];
     targets.push(runTarget('borealis-public', 'external-repo', borealisSuites, v022Info));
     targets.push(runTarget('borealis-dev', 'external-repo', borealisSuites, v025Info));
   }
@@ -256,7 +269,7 @@ function main() {
   const syntheticFailed = syntheticTarget.status !== 'pass';
   const externalFailed =
     opts.strictExternal && externals.some((t) => t.status !== 'pass');
-  process.exit(syntheticFailed || externalFailed ? 1 : 0);
+  process.exitCode = syntheticFailed || externalFailed ? 1 : 0;
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
