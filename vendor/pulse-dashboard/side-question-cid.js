@@ -54,13 +54,18 @@
   const hasClass = (el, className) =>
     !!(el?.classList?.contains?.(className) || ` ${el?.className || ''} `.includes(` ${className} `));
   const getSpeedCard = (win) => win?.__agCsTelemetrySpeedCard || globalScope?.__agCsTelemetrySpeedCard || speedCardDep;
+  const getTelemetryState = (win) => win?.__agPrismTelemetryState || globalScope?.__agPrismTelemetryState || (typeof window < 'u' ? window.__agPrismTelemetryState : null);
 
   const isSubagentContainer = (el) => {
+    const st = getTelemetryState();
+    if (st?.isSubagentContainer) return st.isSubagentContainer(el);
     if (!el) return false;
     const tid = getAttr(el, 'data-testid');
     return Boolean((tid && SUBAGENT_TESTID_RE.test(tid)) || el.hasAttribute?.('data-subagent-id') || el.hasAttribute?.('data-swarm-worker-id'));
   };
   const findSubagentAncestor = (node) => {
+    const st = getTelemetryState();
+    if (st?.findSubagentContainer) return st.findSubagentContainer(node);
     const direct = closestEl(node, SUBAGENT_CONTAINER_SEL);
     if (isSubagentContainer(direct)) return direct;
     for (let cur = node, depth = 0; cur && depth < 128; cur = cur.parentElement, depth += 1) {

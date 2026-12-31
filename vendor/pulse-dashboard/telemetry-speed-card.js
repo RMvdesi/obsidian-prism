@@ -57,6 +57,16 @@
   const isFiniteNum = (v) => typeof v === 'number' && Number.isFinite(v);
   const isObj = (v) => Boolean(v && typeof v === 'object');
   const getAttr = (el, key) => el?.getAttribute?.(key);
+  const stateOf = (win) => win?.__agPrismTelemetryState || globalRoot?.__agPrismTelemetryState || (typeof window !== 'undefined' ? window.__agPrismTelemetryState : null);
+  function isCompatibleScopeKey(scopeA, scopeB) {
+    const st = stateOf();
+    if (st?.isCompatibleScopeKey) return st.isCompatibleScopeKey(scopeA, scopeB);
+    const a = typeof scopeA === 'string' ? scopeA.trim().toLowerCase() : '';
+    const b = typeof scopeB === 'string' ? scopeB.trim().toLowerCase() : '';
+    if (!a || !b) return true;
+    if (REMOTE_SCOPE_RE.test(a) || REMOTE_SCOPE_RE.test(b)) return a === b;
+    return true;
+  }
   const getChildren = (el) => el?.children || el?.childNodes || [];
   const setText = (el, value) => {
     const str = String(value);
@@ -259,6 +269,7 @@
     const snapCid = snap.speed?.conversationId;
     if (snapCid && snapCid !== cid) return false;
     if (isObj(prevSnap)) {
+      if (snap.speed && prevSnap.speed && !isCompatibleScopeKey(prevSnap.scopeKey, snap.scopeKey)) return false;
       const snapIsEst = isLocalEst(snap);
       if (snapIsEst !== isLocalEst(prevSnap)) return !snapIsEst;
     }
@@ -450,6 +461,8 @@
   }
 
   function isRemoteHost(win, doc, lastMetricsMap, lastSnap) {
+    const st = stateOf(win);
+    if (st?.isRemoteHost) return st.isRemoteHost(win, doc, lastMetricsMap, lastSnap);
     return Boolean(
       lastMetricsMap?.remote ||
       win?.__agPrismRemoteAuthority ||
@@ -599,9 +612,10 @@
 
   function mergeCarrySnap(snap, prevSnap, quotaContext, quotaBox, cid) {
     const sameContext = prevSnap?.quotaContext === quotaContext;
-    const prevSpeed = sameContext && !snap.speed && prevSnap?.speed;
+    const sameScope = isCompatibleScopeKey(snap?.scopeKey, prevSnap?.scopeKey);
+    const prevSpeed = sameContext && sameScope && !snap.speed && prevSnap?.speed;
     const keepSpeed = Boolean(prevSpeed && (prevSpeed.conversationId || null) === (cid || null));
-    const keepConvs = Boolean(sameContext && !snap.conversations?.length && prevSnap?.conversations?.length);
+    const keepConvs = Boolean(sameContext && sameScope && !snap.conversations?.length && prevSnap?.conversations?.length);
     const merged = keepSpeed || keepConvs
       ? {
           ...snap,
@@ -613,12 +627,16 @@
   }
 
   function isSubagentContainer(el) {
+    const st = stateOf();
+    if (st?.isSubagentContainer) return st.isSubagentContainer(el);
     if (!el) return false;
     const tid = getAttr(el, 'data-testid');
     return Boolean((tid && SUBAGENT_TESTID_RE.test(tid)) || el.hasAttribute?.('data-subagent-id') || el.hasAttribute?.('data-swarm-worker-id'));
   }
 
   function findSubagentContainer(node) {
+    const st = stateOf();
+    if (st?.findSubagentContainer) return st.findSubagentContainer(node);
     const direct = node?.closest?.(SUBAGENT_CONTAINER_SEL);
     if (isSubagentContainer(direct)) return direct;
     for (let cur = node, depth = 0; cur && depth < 128; cur = cur.parentElement, depth++) {
@@ -626,6 +644,7 @@
     }
     return null;
   }
+  findSubagentContainer.__prismStateDelegate = true;
 
   function resolveHostCid(host, win, doc, nav, isMultiPane, sqHelper) {
     try {

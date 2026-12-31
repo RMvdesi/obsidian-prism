@@ -92,7 +92,29 @@
     const _mkBag = () => ({ nav: { lHr: '', lUC: '', pNC: null, pNE: 0, pNA: 0, nEp: 0, pNS: new Set() }, qBox: { q: null }, snapByCid: new Map(), pending: new Map(), late: new Map(), infFb: new Map(), lastFb: new Map(), mainCidByHost: new WeakMap(), hostSnap: new WeakMap(), lastMainCid: null, lastMainSnap: null, lastUrlCid: '', pxMode: false, reqSeq: 0, winBlur: false });
     const _getLast = (w, b) => (w ? (w.__agPrismMetricsLast ||= new Map()) : b.lastFb), _getInf = (w, b) => (w ? (w.__agPrismMetricsInflight ||= new Map()) : b.infFb);
     const _iLE = (w, s) => speedCardOf(w)?.isLocalEst?.(s) ?? Boolean(s?.connection === LE || s?.source === LE);
-    const _iVS = (w, c, s, p) => speedCardOf(w)?.isValidSnap?.(c, s, p) ?? Boolean(s && iO(s) && (!s.speed?.[CONV_ID_KEY] || s.speed[CONV_ID_KEY] === c) && (!p || !_iLE(w, s) || _iLE(w, p)));
+    const _RSR = /^(?:ssh|remote|wsl|dev-container):/i;
+    const _stripSp = (s) => (s?.speed ? { ...s, speed: null } : s);
+    const _rScope = (w, d, ls) => String(gA(d?.documentElement, 'data-ag-prism-scope') || w?.__agPrismRemoteAuthority || ls?.scopeKey || '').trim().toLowerCase();
+    const _compatSc = (a, b) => { const x = String(a || '').trim().toLowerCase(), y = String(b || '').trim().toLowerCase(); return !x || !y || (!_RSR.test(x) && !_RSR.test(y)) || x === y; };
+    const _iVS = (w, sc, s, p) => {
+      if (!iO(s)) return false;
+      const isObjSc = iO(sc), c = isObjSc ? (iS(sc.cid) ? sc.cid : null) : (iS(sc) ? sc : null);
+      if (s.speed?.[CONV_ID_KEY] && s.speed[CONV_ID_KEY] !== c) return false;
+      if (isObjSc && ((sc.isIsolated && !c && s.speed) || (s.speed && !_compatSc(sc.scopeKey, s.scopeKey)))) return false;
+      return speedCardOf(w)?.isValidSnap?.(c, s, p) ?? (!p || !_iLE(w, s) || _iLE(w, p));
+    };
+    const _isRem = (w, d, lm, ls) => Boolean(speedCardOf(w)?.isRemoteHost?.(w, d, lm, ls) || _RSR.test(_rScope(w, d, ls)));
+    const _clsSc = (n, w, d, sq, lm, ls) => {
+      const sub = cT(() => speedCardOf(w)?.findSubagentContainer?.(n)), isSw = Boolean(sub && (/^swarm-/i.test(gA(sub, 'data-testid') || '') || hA(sub, 'data-swarm-worker-id')));
+      const isSide = Boolean(sub || cT(() => sq?.isSidePanelNode?.(n))), isRemote = _isRem(w, d, lm, ls), scopeKey = _rScope(w, d, ls);
+      return { kind: sub ? (isSw ? 'swarm' : 'subagent') : isSide ? 'side' : isRemote ? 'remote' : 'main', isSide, isIsolated: isSide, isRemote, scopeKey, container: sub || null };
+    };
+    const _resFb = (sc, c, o = {}) => {
+      if (c && GRE.test(c)) { const hit = o.snapByCid?.get?.(c) || null; return hit && _iVS(o.win, sc ? { ...sc, cid: c } : c, hit, null) ? hit : (o.estFn ? o.estFn(o.scopeNode, c) : null); }
+      if (sc?.isIsolated) return null;
+      if (sc && !o.multiMain && o.mainSnap) return !_compatSc(sc.scopeKey, o.mainSnap.scopeKey) || o.mainSnap.speed?.[CONV_ID_KEY] ? (o.mainSnap.groups?.length ? _stripSp(o.mainSnap) : (o.estFn ? o.estFn(o.scopeNode, c) : null)) : o.mainSnap;
+      return o.estFn ? o.estFn(o.scopeNode, c) : null;
+    };
     const _eSn = (w, d, lsMap, n = null, cid = '') => {
       const sc = cl(n, SCS) || d, nw = now(), ck = cid || '', c = sc && lsMap?.get?.(sc);
       if (c && c.cid === ck && nw - c.at < 5000) return c.snap;
@@ -138,11 +160,13 @@
       syncOpenHostZIndex: (h, o) => { const st = h?.style; if (o) { sA(h, 'data-pv-open', '1'); st?.setProperty?.('z-index', '9999', 'important'); } else { rA(h, 'data-pv-open'); st?.removeProperty?.('z-index'); } },
       subMo: (id, root, opt, fn, pri, w, d) => { const b = w?.__agDomBus || w?.__agPrismDomBus; if (b?.subscribe) return { disconnect: b.subscribe(id, fn, { doc: d, win: w, priority: pri, observeOptions: opt }) }; if (!iF(w?.MutationObserver) || !root) return null; const mo = new w.MutationObserver(fn); cT(() => mo.observe(root, opt)); return mo; },
       isDocBlurred: (d, wb = false) => Boolean(d?.hidden || gA(d?.documentElement, AC + 'win-blur') === '1' || wb),
-      getBag: (w) => (!w ? _mkBag() : (w.__agPrismTelemetryStateBag ||= _mkBag())), getLastMap: _getLast, getInflightMap: _getInf, isLocalEst: _iLE, isValidSnap: _iVS, estimateSnap: _eSn,
+      getBag: (w) => (!w ? _mkBag() : (w.__agPrismTelemetryStateBag ||= _mkBag())), getLastMap: _getLast, getInflightMap: _getInf, isLocalEst: _iLE, isValidSnap: _iVS, isValidScopedSnap: _iVS, estimateSnap: _eSn,
+      isRemoteHost: _isRem, resolveScopeKey: _rScope, isCompatibleScopeKey: _compatSc, stripSnapSpeed: _stripSp, classifyTelemetryScope: _clsSc, resolveScopedFallbackSnap: _resFb,
       clearPending: (w, bag) => { for (const p of bag.pending.values()) { clrT(p.timer); cT(() => p.onSettle?.()); cT(() => p.resolve(null)); } bag.pending.clear(); bag.late.clear(); _getInf(w, bag).clear(); },
       fetchMetricShared: _rSF,
       resetBag: (w) => { const b = w?.__agPrismTelemetryStateBag; if (!b) return; for (const p of b.pending.values()) { clrT(p.timer); cT(() => p.resolve(null)); } [b.pending, b.late, b.snapByCid, b.lastFb, b.nav.pNS].forEach((m) => m.clear()); b.qBox.q = b.lastMainCid = b.lastMainSnap = b.nav.pNC = null; w.__agPrismMetricsLast?.clear?.(); w.__agPrismMetricsInflight?.clear?.(); },
       resolveHostCidStable: (h, w, d, nav, ml, sq, prevCid, _hs, isSide) => { const sc = speedCardOf(w), c = sc?.resolveHostCid?.(h, w, d, nav, ml, sq) ?? null; if (c && GRE.test(c)) return c; if (c === null && !isSide && prevCid && GRE.test(prevCid) && (_hasMax(d) || ml)) return prevCid; return null; },
+      resolveTelemetryScope: (h, w, d, nav, ml, sq, prevCid, hs, lm, ls) => { const sc = _clsSc(h, w, d, sq, lm, ls); const c = speedCardOf(w)?.resolveHostCid?.(h, w, d, nav, ml || sc.isIsolated, sq) ?? null; const cid = c && GRE.test(c) ? c : (c === null && !sc.isIsolated && prevCid && GRE.test(prevCid) && (_hasMax(d) || ml || hs) ? prevCid : null); return { ...sc, cid }; },
       subscribeEnvEvents: (w, d, cb) => { const os = [on(w, 'blur', () => cb('blur', true)), on(w, 'focus', () => cb('focus', false)), on(d, 'visibilitychange', () => cb('vis', Boolean(d?.hidden))), on(w, 'ag-prism-wp-vars-updated', () => cb('wp', null))]; return () => os.forEach(cT); },
     };
   };
@@ -155,7 +179,7 @@
 
     const ST = depOf(W, '__agPrismTelemetryState', stateDep) /*@st-fb-s*/|| _makeFallbackState(W)/*@st-fb-e*/;
     const [mx, mn, rd, , , now, , gA, sA, rA, , , , , , , qs, qa, cl, cTry, , , , , , , , , , , , , , , , , , , , MB, , , AG, , , , CID_A, CID_S, CV_S, IB_S, MS_S, , , , , , , , , , , , , , KS, AF, on, clrT, later, hA, qsa, qAll, lruSet, tid, tids, isFn, isStr, isObj, isNum, BI, PI, PA, FA, HA, LE, FT_S, FC_S, GRE] = ST._u;
-    const { HOST_ATTRS, isConnectedNode: isConn, isConversationView: isConv, findExtBars, usableExtBar, findComposerAnchors: findAnchors, safeInsertBar, shouldIgnoreMutationNode: ignNd, hasSidePanelMaximized, stepTier, syncOpenHostZIndex: sOpen, isDocBlurred, getBag, getLastMap, isLocalEst: chkLE, isValidSnap: chkSnap, estimateSnap, clearPending: clrPend, fetchMetricShared, resetBag, resolveHostCidStable, subscribeEnvEvents } = ST;
+    const { HOST_ATTRS, isConnectedNode: isConn, isConversationView: isConv, findExtBars, usableExtBar, findComposerAnchors: findAnchors, safeInsertBar, shouldIgnoreMutationNode: ignNd, hasSidePanelMaximized, stepTier, syncOpenHostZIndex: sOpen, isDocBlurred, getBag, getLastMap, isLocalEst: chkLE, isValidScopedSnap: chkScopedSnap, isValidSnap: chkSnap, estimateSnap, clearPending: clrPend, fetchMetricShared, resetBag, resolveTelemetryScope, resolveHostCidStable, isRemoteHost: chkRemote, resolveScopeKey: resScopeKey, isCompatibleScopeKey: compatScope, stripSnapSpeed: stripSp, classifyTelemetryScope: clsScope, resolveScopedFallbackSnap: resScopedFb, subscribeEnvEvents } = ST;
 
     const SIDE_Q_SEL = tids('side-question-panel|side-question-tab-content');
     const BUSY_BTN_SEL = tids('input-cancel-button|stop-button|cancel-button|stop-generation-button');
@@ -164,8 +188,9 @@
     const PROBE_TRIG_SEL = tids('agy-context-ring-trigger|agy-speed-stats-trigger');
     const HOLIDAY_QUOTA_SEL = tids('holiday-hat-button|holiday-hat-celebrate-button|banked-reset-confirm-button|banked-resets-use-button');
     const QUOTA_MODE_ATTR = `${AG}telemetry-quota`, METRICS_ATTR = KS[14], SPEED_CARD_ATTR = KS[12], ORDER_ATTR = KS[13];
-    const EXT_BAR_IDS = ['ag-usage-monitor-capsule', 'ag-context-meter', 'ag-om-main-capsule-host', 'ag-session-status-pill-host', 'agy-capsule-host', 'acm-cdp-composer-host', 'acm-cdp-topbar-host'];
-    const EXT_WIN_GLOBALS = ['__agPulseRuntimeBridge', '__AGContextMeter', '__AGUsageMonitorOverlay', '__agyCapsuleDeck', '__ACM_CDP_OVERLAY_V1__'];
+    const EXT_BAR_IDS = ['ag-usage-monitor-capsule', 'ag-context-meter', 'ag-om-main-capsule-host', 'ag-session-status-pill-host', 'agy-capsule-host', 'acm-cdp-composer-host', 'acm-cdp-topbar-host', 'agy-telemetry-popover'];
+    const EXT_WIN_GLOBALS = ['__agPulseRuntimeBridge', '__AGContextMeter', '__AGUsageMonitorOverlay', '__agyCapsuleDeck', '__ACM_CDP_OVERLAY_V1__', '__agy_telemetry_dispose', '__agy_quota_badge_dispose'];
+    const EXT_EMPTY_SIG = `|${Array(EXT_WIN_GLOBALS.length + 2).fill('0').join('|')}`;
     const HOME_QUOTA_DELAYS = [1500, 4e3, 1e4];
 
     const syncAttr = (el, k, v) => { if (gA(el, k) !== v) sA(el, k, v); };
@@ -178,12 +203,13 @@
     const isConnected = (el) => isConn(D, el);
     const emitBridge = (payload) => cTry(() => W?.__agPulseExternalBridge?.(payload));
     const getSkin = () => skinOf(W);
-    const isSideNode = (node) => Boolean(cTry(() => getSideHelper()?.isSidePanelNode?.(node)) || cTry(() => getSpeedCard()?.findSubagentContainer?.(node)));
+    const getScope = (node) => (clsScope ? clsScope(node, W, D, getSideHelper(), getLastMetrics(), lastMainSnap) : { kind: 'main', isSide: false, isIsolated: false, isRemote: false, scopeKey: '', container: null });
+    const isSideNode = (node) => Boolean(getScope(node).isIsolated);
     const parseMetrics = (spec) => getSpeedCard()?.parseMetrics?.(spec) || null;
     const getMainViews = () => getLiveInstances().filter((inst) => !isSideNode(inst.host));
     const isMultiMain = () => getMainViews().length > 1;
     const isMultiLayoutFor = (node) => isSideNode(node) || isMultiMain();
-    const isValidForCid = (cid, snap, prev) => chkSnap(W, cid, snap, prev);
+    const isValidForCid = (cid, snap, prev, scopeNode = null) => (chkScopedSnap ? chkScopedSnap(W, scopeNode ? { ...getScope(scopeNode), cid } : cid, snap, prev) : chkSnap(W, cid, snap, prev));
     const isEstSnap = (snap) => chkLE(W, snap);
 
     const bag = getBag(W);
@@ -195,12 +221,12 @@
     let homeQuotaTimer = null, homeQuotaIdx = 0, homeQuotaGen = 0, homeQuotaRunning = false, quotaRefreshTimer1 = null, quotaRefreshTimer2 = null, lastQuotaRefreshAt = 0;
     let hasFallbackHost = false, yielded = false, lastExtSig = '', extDetectedAt = 0, lastHealAt = 0, extGlobalHidden = false;
     let docClickOff = null, popstateOff = null, winResizeOff = null, blurEnvOff = null, blurAttrObs = null, seatObserver = null;
-    let lastMainSnap = null, lastMainSnapRoute = '', lastMainSnapEp = 0, metricsApi = null, metricsResolveHook = null, activeHostEl = null, winBlurred = false, pollSuspended = false;
+    let lastMainSnap = null, lastMainSnapRoute = '', lastMainSnapScope = '', lastMainSnapEp = 0, metricsApi = null, metricsResolveHook = null, activeHostEl = null, winBlurred = false, pollSuspended = false;
 
     const getCurRoute = () => getSpeedCard()?.routeKey?.(W) || '';
-    const stripSnapSpeed = (snap) => (snap?.speed ? { ...snap, speed: null } : snap);
-    const setLastMainSnap = (snap) => { lastMainSnap = snap; lastMainSnapRoute = snap ? getCurRoute() : ''; lastMainSnapEp = nav.nEp; };
-    const getCurrentMainSnap = () => (!lastMainSnap ? null : lastMainSnapRoute === getCurRoute() && lastMainSnapEp === nav.nEp ? lastMainSnap : stripSnapSpeed(lastMainSnap));
+    const stripSnapSpeed = (snap) => (stripSp ? stripSp(snap) : (snap?.speed ? { ...snap, speed: null } : snap));
+    const setLastMainSnap = (snap) => { lastMainSnap = snap; lastMainSnapRoute = snap ? getCurRoute() : ''; lastMainSnapScope = snap && resScopeKey ? resScopeKey(W, D, snap) : ''; lastMainSnapEp = nav.nEp; };
+    const getCurrentMainSnap = () => (!lastMainSnap ? null : lastMainSnapRoute === getCurRoute() && lastMainSnapEp === nav.nEp && (!compatScope || compatScope(resScopeKey?.(W, D, null), lastMainSnapScope || lastMainSnap.scopeKey)) ? lastMainSnap : stripSnapSpeed(lastMainSnap));
 
     const isOff = () => mode === 'off';
     const barsByAnchor = new Map(), barsByHost = new WeakMap(), extTiersByAnchor = new Map(), localEstCache = new WeakMap();
@@ -380,7 +406,7 @@
 
     const getLastMetrics = () => getLastMap(W, bag);
     const isColdCid = (cid) => Boolean(cid && !snapByCid.has(cid) && !getLastMetrics().get(cid)?.snap);
-    const isRemote = () => Boolean(getSpeedCard()?.isRemoteHost?.(W, D, getLastMetrics(), lastMainSnap));
+    const isRemote = () => Boolean(chkRemote ? chkRemote(W, D, getLastMetrics(), lastMainSnap) : getSpeedCard()?.isRemoteHost?.(W, D, getLastMetrics(), lastMainSnap));
 
     function recordLastMetrics(cid, snap, inc, sig, transport) {
       const res = getSpeedCard()?.recordLastMetrics?.(getLastMetrics(), qBox, cid, snap, inc, sig, transport);
@@ -406,8 +432,13 @@
       pendingReqs.delete(id);
       const finish = (val) => { req.onSettle?.(); req.resolve(val); };
       const prevCached = cacheMap.get(req.cid || '')?.snap;
-      const mainRouteChanged = !req.cid && Boolean(lastMainSnapRoute && (lastMainSnapRoute !== getCurRoute() || lastMainSnapEp !== nav.nEp));
-      const getPrevSnap = () => (req.cid && snapByCid.get(req.cid)) || (!req.cid && !req.side ? getCurrentMainSnap() : null);
+      const mainRouteChanged = !req.cid && Boolean(lastMainSnapRoute && (lastMainSnapRoute !== getCurRoute() || lastMainSnapEp !== nav.nEp || (compatScope && !compatScope(resScopeKey?.(W, D, payload), lastMainSnapScope || lastMainSnap?.scopeKey))));
+      const getPrevSnap = () => {
+        if (req.cid) return snapByCid.get(req.cid) || null;
+        if (req.side) return null;
+        const cur = getCurrentMainSnap();
+        return cur?.speed?.[CONV_ID_KEY] ? stripSnapSpeed(cur) : cur;
+      };
 
       const storeGlobal = (snap) => {
         let hasSide = false, hasMain = false;
@@ -617,7 +648,7 @@
       if ([[PROBE_TRIG_SEL, false], [EXT_CAPSULE_SEL, true]].some(([sel, allowBody]) => qAll(D, sel).some((el) => usableExtBar(D, el, allowBody)))) { extDetectedAt = 0; return true; }
       if (sawDead) return false;
       const sig = [W.__agPulseRuntimeOwner || '', ...EXT_WIN_GLOBALS.map((k) => Number(Boolean(W[k]))), Number(Boolean(W.__agPulseInlineInstalled) && !extGlobalHidden), Number(Boolean(W.agPulseHost && !W.agPulseHost.__prismFallback))].join('|');
-      if (sig === '|0|0|0|0|0|0|0') { lastExtSig = ''; extDetectedAt = 0; return false; }
+      if (sig === EXT_EMPTY_SIG) { lastExtSig = ''; extDetectedAt = 0; return false; }
       if (sig !== lastExtSig) { lastExtSig = sig; extDetectedAt = now(); }
       extDetectedAt ||= now();
       return now() - extDetectedAt < EXT_GRACE_MS;
@@ -691,12 +722,9 @@
       }
       return res;
     };
-    const detectCid = (node, multi = false, inst = null) => resolveHostCidStable(node, W, D, nav, multi, getSideHelper(), inst?.cid || null, Boolean(getOwnSnap(inst)), isSideNode(node));
+    const detectCid = (node, multi = false, inst = null) => (resolveTelemetryScope ? resolveTelemetryScope(node, W, D, nav, multi, getSideHelper(), inst?.cid || null, Boolean(getOwnSnap(inst)), getLastMetrics(), lastMainSnap).cid : resolveHostCidStable(node, W, D, nav, multi, getSideHelper(), inst?.cid || null, Boolean(getOwnSnap(inst)), isSideNode(node)));
     const estimateFallbackSnap = (node = null, cid = '') => estimateSnap(W, D, localEstCache, node, cid);
-    const getFallbackSnap = (cid, scopeNode) =>
-      (cid && snapByCid.get(cid)) ||
-      (!cid && !isSideNode(scopeNode) && getCurrentMainSnap()) ||
-      (isSideNode(scopeNode) && !cid ? null : estimateFallbackSnap(scopeNode, cid));
+    const getFallbackSnap = (cid, scopeNode) => (resScopedFb ? resScopedFb(getScope(scopeNode), cid, { win: W, snapByCid, mainSnap: getCurrentMainSnap(), multiMain: isMultiMain(), estFn: estimateFallbackSnap, scopeNode }) : ((cid && snapByCid.get(cid)) || (!cid && !isSideNode(scopeNode) && getCurrentMainSnap()) || (isSideNode(scopeNode) && !cid ? null : estimateFallbackSnap(scopeNode, cid))));
 
     function switchInstanceCid(inst, nextCid) {
       inst.cid = nextCid; inst.rG += 1;
@@ -713,7 +741,7 @@
     const getLabelsMap = () => { const dict = getSkin()?.FB_I18N; return dict?.[resolveCurrentLang()] || dict?.en || {}; };
     const syncBarLabels = (sr) => getSkin()?.applyFbLabels?.(sr, getLabelsMap());
     const getOwnSnap = (inst) => (inst && inst.snapCid === inst.cid ? inst.snap : null);
-    const findSnapForInstance = (inst) => getOwnSnap(inst) || (inst?.cid ? snapByCid.get(inst.cid) || null : isSideNode(inst?.host) || isMultiMain() ? null : getCurrentMainSnap());
+    const findSnapForInstance = (inst) => getOwnSnap(inst) || (inst?.cid ? snapByCid.get(inst.cid) || null : resScopedFb ? resScopedFb(getScope(inst?.host), null, { win: W, snapByCid, mainSnap: getCurrentMainSnap(), multiMain: isMultiMain() }) : (isSideNode(inst?.host) || isMultiMain() ? null : getCurrentMainSnap()));
 
     function applyMetricsVisibility(inst, mSetArg, show5h, showWeek) {
       const host = inst.host, mSet = mSetArg === undefined ? parseMetrics(metricsSpec) : mSetArg;
@@ -745,7 +773,7 @@
 
     function applySnapshot(inst, snapArg, clearMode = 0) {
       if (!inst?.sr || !inst.host) return;
-      if (!clearMode && (!snapArg || !isValidForCid(inst.cid, snapArg, getOwnSnap(inst)))) return;
+      if (!clearMode && (!snapArg || !isValidForCid(inst.cid, snapArg, getOwnSnap(inst), inst.host))) return;
       const str = getLabelsMap(), isLe = !clearMode && isEstSnap(snapArg), cachedGroups = qBox.q?.gs;
       let snap = snapArg;
       if (clearMode) {
@@ -927,7 +955,8 @@
       clearBurst();
       const gen = burstGen;
       burstCid = cid;
-      burstBaseCtx = getSpeedCard()?.readCtxState?.(inst?.snap?.speed?.context || (cid && snapByCid.get(cid)?.speed?.context) || lastMainSnap?.speed?.context) || null;
+      const burstMainCtx = !isSideNode(scopeNode || inst?.host) && !lastMainSnap?.speed?.[CONV_ID_KEY] ? getCurrentMainSnap()?.speed?.context : null;
+      burstBaseCtx = getSpeedCard()?.readCtxState?.(inst?.snap?.speed?.context || (cid && snapByCid.get(cid)?.speed?.context) || burstMainCtx) || null;
       const tick = () => {
         if (gen !== burstGen) return;
         burstTimer = null;
