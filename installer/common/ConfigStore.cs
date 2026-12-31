@@ -294,7 +294,7 @@ namespace AgyClaudeStyle
                 if (kv.Key == "__proto__" || kv.Key == "constructor" || kv.Key == "prototype") return false;
                 if (string.IsNullOrEmpty(kv.Key) || kv.Key.Length > 120 || HasControlChars(kv.Key)) return false;
                 string lv = kv.Value as string;
-                if (lv != "low" && lv != "medium" && lv != "high" && lv != "xhigh" && lv != "max") return false;
+                if (lv != "low" && lv != "medium" && lv != "high" && lv != "xhigh" && lv != "ultra" && lv != "max") return false;
                 dst[kv.Key] = lv;
             }
             normalized = dst;

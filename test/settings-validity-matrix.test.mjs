@@ -921,3 +921,23 @@ test('Every user and composite preference survives Dock RPC, disk reload and rev
   assert.equal(refreshes, cases);
   t.diagnostic(controls.length + ' keys, ' + cases + ' writes with reload');
 });
+
+test('The full Ultra effort map crosses Dock validation, survives reload and stays aligned with native validators', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-memory-validation-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const configFile = path.join(dir, 'config.json');
+  const store = storeMod.createConfigStore({ configFile });
+  const ctx = { baseDir: dir, configDir: dir, readConfig: store.readConfig, writeConfig: store.writeConfig };
+  const value = { alpha: 'ultra', 'orch:alpha': 'xhigh', beta: 'max' };
+  const reply = await executePrismDockAction('config-patch', { key: 'effortMemoryMap', value }, ctx);
+  assert.equal(reply.ok, true);
+  assert.deepEqual(storeMod.createConfigStore({ configFile }).readConfig().effortMemoryMap, value);
+  for (const [file, marker] of [['installer/common/ConfigStore.cs', 'bool TryNormalizeEffortMemoryMap'],
+    ['installer/macos/Common/ConfigMapValidators.swift', 'func validateEffortMemoryMap']]) {
+    const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    const body = source.slice(source.indexOf(marker), source.indexOf(marker) + 1100);
+    for (const level of ['low', 'medium', 'high', 'xhigh', 'ultra', 'max']) {
+      assert.ok(body.includes('"' + level + '"'), file + ' missing ' + level);
+    }
+  }
+});

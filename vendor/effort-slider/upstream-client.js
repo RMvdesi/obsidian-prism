@@ -1522,10 +1522,11 @@ var EFFORT_MEMORY_KEY = "ag.prism.effortMemory.v1", _EFF_V = Object.create(null)
 AG_EFFORT_ORDER.forEach((k) => { _EFF_V[k] = 1; });
 var _okEffKey = (k) => Boolean(k && k.length <= 120 && !_BAD_EFF_KEY.test(k) && !_CTRL_EFF_RE.test(k));
 var _readLiveCfgEffMem = (w) => { try { var c = (w?.__agPrism || w?.__agClaudeStyle)?.getState?.()?.cfg?.effortMemoryMap; return c && typeof c === "object" && !Array.isArray(c) ? c : null; } catch { return null; } };
-function _toFlatEffMem(m1, m2) {
+function _toFlatEffMem(m1, m2, recent) {
   var ent = [], out = {};
   var push = (m, pfx) => m?.forEach((v, rawK) => { var k = String(rawK || "").trim().replace(/^orch:/i, ""), fk = pfx ? "orch:" + k : k, vv = String(v || "").trim().toLowerCase(); if (_okEffKey(k) && _okEffKey(fk) && _EFF_CFG_RE.test(vv)) ent.push([fk, vv]); });
   push(m1, false); push(m2, true);
+  if (recent && ent.length > 32) ent.sort(([a], [b]) => (recent.get(a) || 0) - (recent.get(b) || 0));
   for (var i = Math.max(0, ent.length - 32); i < ent.length; i++) out[ent[i][0]] = ent[i][1];
   return out;
 }
@@ -1537,6 +1538,7 @@ function _sameFlatEffMem(a, b) {
 function _ensureEffMemCoord(w) {
   if (w && typeof w === "object" && w.__agPrismEffortMemory?.v === 1) return w.__agPrismEffortMemory;
   var models = new Map(), orch = new Map(), dirtyKeys = new Set();
+  var recent = new Map(), editOrder = 0;
   var pending = false, hydratedCfg = false, lastCommittedJson = "", lastLsRaw = null, pagehideBound = false;
   var lastPrismRef = w ? (w.__agPrism || w.__agClaudeStyle || null) : null;
   var mapObj = (m) => { var o = Object.create(null), a = Array.from(m.entries()); for (var i = Math.max(0, a.length - 64); i < a.length; i++) o[a[i][0]] = a[i][1]; return o; };
@@ -1562,7 +1564,7 @@ function _ensureEffMemCoord(w) {
     if (s) { try { curRaw = s.getItem(EFFORT_MEMORY_KEY); } catch {} }
     if (!pending && ((lastLsRaw !== null && !curRaw) || (lastPrismRef !== null && curPrism !== lastPrismRef))) {
       hydratedCfg = false; lastCommittedJson = "";
-      if (!curRaw) { models.clear(); orch.clear(); dirtyKeys.clear(); lastLsRaw = null; }
+      if (!curRaw) { models.clear(); orch.clear(); recent.clear(); dirtyKeys.clear(); lastLsRaw = null; }
     }
     lastPrismRef = curPrism;
     var liveCfg = _readLiveCfgEffMem(w);
@@ -1586,6 +1588,10 @@ function _ensureEffMemCoord(w) {
         if (dst.get(kk) === v) return true;
         dst.delete(kk); dst.set(kk, v);
         while (dst.size > 64) dst.delete(dst.keys().next().value);
+        // Both buckets share 32 disk slots. Prioritize edits across buckets.
+        recent.delete(pfx + kk);
+        recent.set(pfx + kk, ++editOrder);
+        if (recent.size > 32) recent.delete(recent.keys().next().value);
         dirtyKeys.add(pfx + kk); changed = true; return true;
       };
       if (keyOrPatch && typeof keyOrPatch === "object") {
@@ -1605,7 +1611,7 @@ function _ensureEffMemCoord(w) {
       if (!pending) return false;
       pending = false; dirtyKeys.clear(); bindHide(false);
       try {
-        var flat = _toFlatEffMem(models, orch), json = JSON.stringify(flat);
+        var flat = _toFlatEffMem(models, orch, recent), json = JSON.stringify(flat);
         if (json === lastCommittedJson || _sameFlatEffMem(flat, _readLiveCfgEffMem(w))) { lastCommittedJson = json; return false; }
         var api = w && (w.__agPrism || w.__agClaudeStyle);
         if (api && typeof api.saveSettingsBatch === "function") { api.saveSettingsBatch({ effortMemoryMap: flat }); lastCommittedJson = json; return true; }

@@ -581,3 +581,31 @@ test('PD-2: unified window.__agPrismEffortMemory single-writer merges concurrent
     assert.ok(Math.max(...cssLines.map((l) => l.length)) < 2000, 'No single SLIDER_CSS line should be a multi-KB monolith');
   }
 });
+
+test('PD-2: either writer preserves the newest main effort when all 32 persisted slots are orchestration models', () => {
+  const schema = require('../src/config/schema.cjs');
+  for (const sliderFirst of [true, false]) {
+    const env = createMiniDom();
+    const prior = Object.fromEntries(Array.from({ length: 32 }, (_, i) => ['orch:Model ' + i, 'medium']));
+    const writes = [];
+    env.win.__agPrism = {
+      getState: () => ({ cfg: { effortMemoryMap: prior } }),
+      saveSettingsBatch: patch => { writes.push(patch.effortMemoryMap); },
+    };
+    const slider = sliderFirst && upstreamMod.installAntigravityObserver({
+      document: env.doc, window: env.win, memoryOnly: true, rememberEffort: true,
+    });
+    try {
+      hostBridgeMod.writeSharedEffortMemory(env.win, env.doc, 'New main', 'ultra', false);
+      hostBridgeMod.writeSharedEffortMemory(env.win, env.doc, 'New orchestration', 'high', true);
+      assert.equal(writes.length, 2);
+      const last = writes.at(-1);
+      assert.equal(Object.keys(last).length, 32);
+      assert.equal(last['New main'], 'ultra');
+      assert.equal(last['orch:New orchestration'], 'high');
+      assert.equal(schema.validateConfigEntry('effortMemoryMap', last), true);
+      assert.equal(schema.validateConfigEntry('effortMemoryMap', { ...last, extra: 'low' }), false);
+      assert.equal(schema.validateConfigEntry('effortMemoryMap', { model: 'unrecognized' }), false);
+    } finally { slider?.stop?.(); }
+  }
+});

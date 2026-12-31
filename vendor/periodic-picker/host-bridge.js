@@ -122,7 +122,7 @@
       } catch (e) {}
       return true;
     }
-    function toFlatFromMaps(m1, m2) {
+    function toFlatFromMaps(m1, m2, recent) {
       var ent = [], out = {};
       function pushMap(m, pf) {
         if (!m) return;
@@ -132,6 +132,7 @@
         });
       }
       pushMap(m1, 0); pushMap(m2, 1);
+      if (recent && ent.length > 32) ent.sort(([a], [b]) => (recent.get(a) || 0) - (recent.get(b) || 0));
       for (var j = Math.max(0, ent.length - 32); j < ent.length; j += 1) out[ent[j][0]] = ent[j][1];
       return out;
     }
@@ -142,6 +143,7 @@
         return hostWin.__agPrismEffortMemory;
       }
       var models = new Map(), orch = new Map(), dirtyKeys = new Set();
+      var recent = new Map(), editOrder = 0;
       var pending = false, hydratedCfg = false, lastCommittedJson = '', lastLsRaw = null, pagehideBound = false;
       var lastPrismRef = hostWin ? (hostWin.__agPrism || hostWin.__agClaudeStyle || null) : null;
       function mapToObj(m) {
@@ -175,7 +177,7 @@
         if (st) { try { curRaw = st.getItem(EFFORT_MEMORY_KEY); } catch (e) {} }
         if (!pending && ((lastLsRaw !== null && !curRaw) || (lastPrismRef !== null && curPrism !== lastPrismRef))) {
           hydratedCfg = false; lastCommittedJson = '';
-          if (!curRaw) { models.clear(); orch.clear(); dirtyKeys.clear(); lastLsRaw = null; }
+          if (!curRaw) { models.clear(); orch.clear(); recent.clear(); dirtyKeys.clear(); lastLsRaw = null; }
         }
         lastPrismRef = curPrism;
         var liveCfg = rdLiveCM(hostWin);
@@ -200,6 +202,10 @@
             if (dst.get(kk) === v) return true;
             dst.delete(kk); dst.set(kk, v);
             while (dst.size > EFFORT_MEMORY_CAP) dst.delete(dst.keys().next().value);
+            // Both buckets share 32 disk slots. Prioritize edits across buckets.
+            recent.delete(pfx + kk);
+            recent.set(pfx + kk, ++editOrder);
+            if (recent.size > 32) recent.delete(recent.keys().next().value);
             dirtyKeys.add(pfx + kk); changed = true; return true;
           };
           if (keyOrPatch && typeof keyOrPatch === 'object') {
@@ -225,7 +231,7 @@
           if (!pending) return false;
           pending = false; dirtyKeys.clear(); bindPageHide(false);
           try {
-            var flat = toFlatFromMaps(models, orch), json = JSON.stringify(flat);
+            var flat = toFlatFromMaps(models, orch, recent), json = JSON.stringify(flat);
             if (json === lastCommittedJson || sameFlatMap(flat, rdLiveCM(hostWin))) { lastCommittedJson = json; return false; }
             var a = hostWin && (hostWin.__agPrism || hostWin.__agClaudeStyle);
             if (a && typeof a.saveSettingsBatch === 'function') { a.saveSettingsBatch({ effortMemoryMap: flat }); lastCommittedJson = json; return true; }

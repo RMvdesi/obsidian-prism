@@ -95,7 +95,7 @@ function normalizeHiddenDockTabs(raw) {
   return DOCK_TAB_ORDER.filter((t) => seen.has(t)).join(',');
 }
 
-const EFFORT_MEMORY_LEVELS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+const EFFORT_MEMORY_LEVELS = new Set(['low', 'medium', 'high', 'xhigh', 'ultra', 'max']);
 const MAX_EFFORT_MEMORY_KEYS = 32;
 const MAX_THEME_PREFS_THEMES = 16;
 const MAX_THEME_PREFS_KEYS_PER_THEME = 32;
