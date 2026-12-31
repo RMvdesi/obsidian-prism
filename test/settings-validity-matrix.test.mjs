@@ -182,6 +182,8 @@ function createDockVm(extraGlobals = {}, { includeMeta = true } = {}) {
 
 test('1. Full 100-key validity matrix & SET-03 6-end SSOT alignment (case-insensitive booleans + strictOn + targetFps)', async () => {
   const report = await generateSettingsMatrix(ROOT);
+  assert.equal(report.verification.scope, 'schema-and-metadata-alignment');
+  assert.equal(report.verification.liveHostVerified, false);
   const s = report.summary;
   assert.equal(s.totalSchemaKeys, 100, `Expected 100 schema keys, got ${s.totalSchemaKeys}`);
   assert.equal(s.metaSchemaErrorCount, 0, `settings-meta validation errors: ${report.schemaValidationErrors.join('; ')}`);
@@ -877,4 +879,45 @@ test('Theme selection waits for ACK, ignores stale responses and rolls back on f
     dock.destroy();
     assert.equal((await closing).ok, false);
   } finally { cleanup(); }
+});
+
+test('Every user and composite preference survives Dock RPC, disk reload and reversal', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-dock-roundtrip-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const configFile = path.join(dir, 'config.json');
+  const newStore = () => storeMod.createConfigStore({ configFile });
+  const store = newStore();
+  let refreshes = 0;
+  const ctx = {
+    baseDir: dir, configDir: dir, legacyConfigDir: dir,
+    readConfig: store.readConfig, writeConfig: store.writeConfig,
+    broadcastConfigRefresh: async () => { refreshes++; },
+  };
+  const samples = {
+    themeId: 'borealis', hiddenDockTabs: 'wallpaper,ai', telemetryMetrics: 'week,speed',
+    telemetryCardOrder: 'perf,quota,ctx', chatFontCustom: 'Atlas', codeFontCustom: 'Mono',
+    terminalFontCustom: 'Console', uiFontCustom: 'Sans',
+  };
+  let cases = 0;
+  const controls = Object.values(settingsMeta.SETTINGS_META).filter(m => ['user', 'composite'].includes(m.kind));
+  for (const { key, defaultValue } of controls) {
+    const spec = schema.CONFIG_SCHEMA[key];
+    const values = spec.values || (spec.type === 'boolean' ? [false, true] :
+      spec.type === 'integer' ? [spec.min, spec.max] : [samples[key]]);
+    assert.ok(values.length && !values.includes(undefined), 'Missing sample for ' + key);
+    store.writeConfig({ ...schema.DEFAULT_CONFIG, futureField: 'keep' });
+    for (const value of [...values, defaultValue]) {
+      const label = key + ' = ' + JSON.stringify(value);
+      const expected = schema.reconcileConfigAliases({ [key]: value })[key];
+      const result = await executePrismDockAction('config-patch', { key, value }, ctx);
+      assert.equal(result.ok, true, label + ' rejected: ' + result.code);
+      assert.equal(result.config[key], expected, label + ' ACK');
+      const disk = newStore().readConfig();
+      assert.equal(disk[key], expected, label + ' reload');
+      assert.equal(disk.futureField, 'keep', label + ' dropped unknown data');
+      cases++;
+    }
+  }
+  assert.equal(refreshes, cases);
+  t.diagnostic(controls.length + ' keys, ' + cases + ' writes with reload');
 });

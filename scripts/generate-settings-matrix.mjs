@@ -277,6 +277,11 @@ export async function generateSettingsMatrix(rootDir = DEFAULT_ROOT) {
 
   return {
     schemaVersion: 1,
+    verification: {
+      scope: 'schema-and-metadata-alignment',
+      persistenceSuite: 'test/settings-validity-matrix.test.mjs',
+      liveHostVerified: false,
+    },
     generatedAt: new Date().toISOString(),
     summary: {
       status: totalIssues === 0 ? 'pass' : 'fail',
@@ -298,6 +303,9 @@ export function renderMatrixMarkdown(report) {
   const s = report.summary;
   const lines = [
     '# Settings Validity Matrix',
+    '',
+    'This report checks metadata alignment. See the separate Dock RPC round-trip suite for storage behavior.',
+    'Rendered controls and effects in the live host require separate verification.',
     '',
     `- **Status**: \`${s.status.toUpperCase()}\``,
     `- **Total Schema Keys**: \`${s.totalSchemaKeys}\``,
