@@ -1,10 +1,50 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const MANIFEST_CACHE = new Map();
 
+function hasBorealisEntry(dir) {
+  return fs.existsSync(path.join(dir, 'borealis-client.js')) || fs.existsSync(path.join(dir, 'dlc.manifest.json'));
+}
+
+export function resolveBorealisSourceDir(explicitPath, fallbackPath) {
+  const raw = typeof explicitPath === 'string' && explicitPath.trim() ? explicitPath.trim() : fallbackPath;
+  const resolved = path.resolve(raw);
+  const nestedDlc = path.join(resolved, 'prism-dlc');
+  let dir = resolved;
+  let resolvedFrom = 'direct';
+  if (!hasBorealisEntry(resolved) && hasBorealisEntry(nestedDlc)) {
+    dir = nestedDlc;
+    resolvedFrom = 'repo-root';
+  }
+  const manifestPath = path.join(dir, 'dlc.manifest.json');
+  const exists = fs.existsSync(path.join(dir, 'borealis-client.js'));
+  let id = null;
+  let version = null;
+  let fileCount = 0;
+  let manifestSha256 = null;
+  if (fs.existsSync(manifestPath)) {
+    try {
+      const rawBuf = fs.readFileSync(manifestPath);
+      manifestSha256 = crypto.createHash('sha256').update(rawBuf).digest('hex');
+      const parsed = JSON.parse(rawBuf.toString('utf8'));
+      id = typeof parsed?.id === 'string' ? parsed.id : null;
+      version = typeof parsed?.version === 'string' ? parsed.version : null;
+      const filesObj = parsed?.integrity?.files;
+      if (filesObj && typeof filesObj === 'object' && !Array.isArray(filesObj)) {
+        fileCount = Object.keys(filesObj).length;
+      }
+    } catch {
+      // Fail-soft for source discovery; integrity tests validate malformed manifests separately.
+    }
+  }
+  return { dir, manifestPath, exists, id, version, fileCount, manifestSha256, resolvedFrom };
+}
+
 function loadManifest(srcDir) {
-  const key = path.resolve(srcDir);
+  const resolvedInfo = resolveBorealisSourceDir(srcDir, srcDir);
+  const key = path.resolve(resolvedInfo.dir);
   if (MANIFEST_CACHE.has(key)) return MANIFEST_CACHE.get(key);
   let manifest = null;
   const manifestPath = path.join(key, 'dlc.manifest.json');
