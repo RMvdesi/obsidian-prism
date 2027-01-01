@@ -218,6 +218,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
       invalidateSidebarSlotsCache();
       S.lastChatListRenderSig = '';
       runGuarded(() => {
+        if (typeof F.clearCodeModeChatRowFilter === 'function') F.clearCodeModeChatRowFilter();
         restoreNativeSidebarVisibility();
         if (host.modeDockEl) {
           host.modeDockEl.remove();

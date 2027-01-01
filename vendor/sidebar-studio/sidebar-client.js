@@ -307,6 +307,8 @@
         host.chatHomeHostEl = null;
         const stEl = document.getElementById(STYLE_ID);
         if (stEl) stEl.remove();
+        const filterStEl = document.getElementById('ag-prism-chat-row-filter-css');
+        if (filterStEl) filterStEl.remove();
       });
       try {
         if (W.__agPrismSidebar && W.__agPrismSidebar.destroy === destroy) {

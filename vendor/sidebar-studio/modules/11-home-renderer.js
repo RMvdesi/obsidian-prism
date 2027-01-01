@@ -4,7 +4,9 @@
   const W = root || (typeof window !== 'undefined' ? window : globalThis);
   const parts = (W.__agPrismSidebarParts = W.__agPrismSidebarParts || Object.create(null));
   parts.registerHomeRenderer = function registerHomeRenderer(ctx) {
-    const { W, S, F, markOwnedRoot, host, OFFICIAL_GEMINI_COLOR_SVG, OFFICIAL_ANTIGRAVITY_COLOR_SVG, CHAT_EFFORT_TIERS, el, clearNode, makeMonoSvg, makeBrandSvg, runGuarded, formatHero } = ctx;
+    const { W, S, F, markOwnedRoot, ROOT_ATTR, host, OFFICIAL_GEMINI_COLOR_SVG, OFFICIAL_ANTIGRAVITY_COLOR_SVG, CHAT_EFFORT_TIERS, el, clearNode, makeMonoSvg, makeBrandSvg, runGuarded, formatHero } = ctx;
+    const CHAT_ROW_FILTER_STYLE_ID = 'ag-prism-chat-row-filter-css';
+    const SAFE_CASCADE_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
     function resolveMainCanvasHost() {
       const split = document.querySelector('[data-testid="sidebar-split"]');
       if (split && split.children && split.children.length >= 2) {
@@ -395,19 +397,148 @@
       });
     }
 
-    function applyCodeModeChatRowFilter() {
-      if (!host.nativeListEl || !S.snapshot) return;
-      const chatIds = new Set(Object.keys(S.snapshot.assignments || {}));
+    function disconnectChatRowFilterObs() {
+      if (host.chatRowFilterObs) {
+        try { host.chatRowFilterObs.disconnect(); } catch {}
+        host.chatRowFilterObs = null;
+      }
+      host.chatRowFilterTargetEl = null;
+    }
+
+    function removeChatRowFilterStyle() {
       try {
-        const rows = host.nativeListEl.querySelectorAll('[data-testid="conversation-row-sidebar"]');
-        for (let i = 0; i < rows.length; i++) {
-          const row = rows[i];
-          const cid = row.getAttribute('data-cascade-id') || '';
-          const shouldHide = Boolean(cid && chatIds.has(cid));
-          if (shouldHide) row.classList.add('ag-prism-chat-row-hidden');
-          else row.classList.remove('ag-prism-chat-row-hidden');
+        if (host.chatRowFilterStyleEl && host.chatRowFilterStyleEl.remove) {
+          host.chatRowFilterStyleEl.remove();
         }
       } catch {}
+      try {
+        const existing = document.getElementById(CHAT_ROW_FILTER_STYLE_ID);
+        if (existing && existing.remove) existing.remove();
+      } catch {}
+      host.chatRowFilterStyleEl = null;
+      S.lastChatFilterSig = '';
+    }
+
+    function clearCodeModeChatRowFilter() {
+      disconnectChatRowFilterObs();
+      removeChatRowFilterStyle();
+      host.chatRowFilterIds = null;
+      if (host.nativeListEl && typeof host.nativeListEl.querySelectorAll === 'function') {
+        try {
+          const rows = host.nativeListEl.querySelectorAll('.ag-prism-chat-row-hidden');
+          for (let i = 0; i < rows.length; i++) {
+            if (rows[i] && rows[i].classList) rows[i].classList.remove('ag-prism-chat-row-hidden');
+          }
+        } catch {}
+      }
+    }
+
+    function syncChatFilterRowClass(row, chatIds) {
+      if (!row || row.nodeType !== 1 || !row.classList) return;
+      const cid = typeof row.getAttribute === 'function' ? row.getAttribute('data-cascade-id') || '' : '';
+      const shouldHide = Boolean(cid && SAFE_CASCADE_ID_RE.test(cid) && chatIds && chatIds.has(cid));
+      const hasCls = typeof row.classList.contains === 'function' ? row.classList.contains('ag-prism-chat-row-hidden') : false;
+      if (shouldHide) {
+        if (!hasCls) row.classList.add('ag-prism-chat-row-hidden');
+      } else if (hasCls) {
+        row.classList.remove('ag-prism-chat-row-hidden');
+      }
+    }
+
+    function collectAddedSidebarRows(nodes, out) {
+      if (!nodes || !nodes.length) return;
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        if (!n || n.nodeType !== 1) continue;
+        if (typeof n.getAttribute === 'function' && n.getAttribute('data-testid') === 'conversation-row-sidebar') {
+          out.push(n);
+          continue;
+        }
+        if (typeof n.querySelectorAll === 'function') {
+          const nested = n.querySelectorAll('[data-testid="conversation-row-sidebar"]');
+          for (let j = 0; j < nested.length; j++) out.push(nested[j]);
+        }
+      }
+    }
+
+    function ensureChatRowFilterObserver() {
+      if (!host.nativeListEl) {
+        disconnectChatRowFilterObs();
+        return;
+      }
+      if (host.chatRowFilterObs && host.chatRowFilterTargetEl === host.nativeListEl) return;
+      disconnectChatRowFilterObs();
+      const MO = (W && typeof W.MutationObserver === 'function' && W.MutationObserver) || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (!MO) return;
+      try {
+        const obs = new MO((mutations) => {
+          if (S.destroyed || !host.engaged || !S.snapshot || S.snapshot.activeMode === 'chat') return;
+          const chatIds = host.chatRowFilterIds;
+          if (!chatIds || chatIds.size === 0 || !mutations || !mutations.length) return;
+          const addedRows = [];
+          for (let i = 0; i < mutations.length; i++) {
+            const m = mutations[i];
+            if (m && m.addedNodes && m.addedNodes.length) collectAddedSidebarRows(m.addedNodes, addedRows);
+          }
+          if (!addedRows.length) return;
+          runGuarded(() => {
+            for (let i = 0; i < addedRows.length; i++) syncChatFilterRowClass(addedRows[i], chatIds);
+          });
+        });
+        obs.observe(host.nativeListEl, { childList: true, subtree: true });
+        host.chatRowFilterObs = obs;
+        host.chatRowFilterTargetEl = host.nativeListEl;
+      } catch {}
+    }
+
+    function applyCodeModeChatRowFilter() {
+      if (!host.nativeListEl || !S.snapshot) {
+        clearCodeModeChatRowFilter();
+        return;
+      }
+      const rawKeys = Object.keys(S.snapshot.assignments || {});
+      const validIds = [];
+      for (let i = 0; i < rawKeys.length; i++) {
+        const cid = rawKeys[i];
+        if (SAFE_CASCADE_ID_RE.test(cid)) validIds.push(cid);
+      }
+      validIds.sort();
+
+      if (validIds.length === 0) {
+        clearCodeModeChatRowFilter();
+        return;
+      }
+
+      const chatIds = new Set(validIds);
+      host.chatRowFilterIds = chatIds;
+
+      // Layer 1: declarative zero-flash CSS rule (attribute-only selector, strict ID allowlist)
+      try {
+        const parent = document.head || document.documentElement;
+        if (parent) {
+          const cssText =
+            validIds
+              .map((id) => `[data-testid="conversation-row-sidebar"][data-cascade-id="${id}"]`)
+              .join(',') + '{display:none!important}';
+          let st = document.getElementById(CHAT_ROW_FILTER_STYLE_ID);
+          if (!st || st.isConnected === false) {
+            st = document.createElement('style');
+            st.id = CHAT_ROW_FILTER_STYLE_ID;
+            if (typeof st.setAttribute === 'function') st.setAttribute(ROOT_ATTR, '1');
+            parent.appendChild(st);
+          }
+          if (st.textContent !== cssText) st.textContent = cssText;
+          host.chatRowFilterStyleEl = st;
+          S.lastChatFilterSig = validIds.join(',');
+        }
+      } catch {}
+
+      // Layer 2: sync currently mounted rows + incremental childList-only observer for virtual scrolling
+      try {
+        const rows = host.nativeListEl.querySelectorAll('[data-testid="conversation-row-sidebar"]');
+        for (let i = 0; i < rows.length; i++) syncChatFilterRowClass(rows[i], chatIds);
+      } catch {}
+      ensureChatRowFilterObserver();
     }
 
     function renderSidebar() {
@@ -457,6 +588,7 @@
             host.chatPaneEl.setAttribute('data-entering', '0');
           }
         } else {
+          clearCodeModeChatRowFilter();
           const nextParked = [];
           for (let i = 0; i < slots.codeBodySlots.length; i++) {
             const node = slots.codeBodySlots[i];
@@ -504,6 +636,7 @@
 
     F.resolveMainCanvasHost = resolveMainCanvasHost;
     F.renderChatHome = renderChatHome;
+    F.clearCodeModeChatRowFilter = clearCodeModeChatRowFilter;
     F.renderAll = renderAll;
     F.scheduleDiscovery = scheduleDiscovery;
   };

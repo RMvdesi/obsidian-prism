@@ -4902,3 +4902,371 @@ test('Issue #585: passive host-route tolerates brand-new draft chats, flushes li
     sandbox.__agPrismSidebar?.destroy?.();
   }
 });
+
+test('Issue #618: Code-mode zero-flash chat-row filter CSS, incremental virtual-scroll observer, malformed ID rejection & zero-residual cleanup', async () => {
+  const clientSrc = readSidebarClientSource(path.resolve(__dirname, '..'));
+  const byId = new Map();
+  const makeNode = (tagName = 'DIV') => {
+    const attrs = new Map();
+    const classes = new Set();
+    const listeners = new Map();
+    const node = {
+      nodeType: 1,
+      tagName: tagName.toUpperCase(),
+      nodeName: tagName.toUpperCase(),
+      id: '',
+      textContent: '',
+      children: [],
+      parentElement: null,
+      get firstChild() { return this.children[0] || null; },
+      get firstElementChild() { return this.children[0] || null; },
+      get lastElementChild() { return this.children[this.children.length - 1] || null; },
+      get childElementCount() { return this.children.length; },
+      get nextSibling() {
+        if (!this.parentElement) return null;
+        const idx = this.parentElement.children.indexOf(this);
+        return idx >= 0 ? this.parentElement.children[idx + 1] || null : null;
+      },
+      get className() { return [...classes].join(' '); },
+      set className(v) {
+        classes.clear();
+        for (const c of String(v || '').split(/\s+/).filter(Boolean)) classes.add(c);
+      },
+      classList: {
+        add: (...xs) => xs.forEach((x) => classes.add(x)),
+        remove: (...xs) => xs.forEach((x) => classes.delete(x)),
+        contains: (x) => classes.has(x),
+      },
+      style: { setProperty() {}, removeProperty() {}, getPropertyValue: () => '' },
+      setAttribute: (k, v) => {
+        attrs.set(String(k), String(v));
+        if (k === 'id') {
+          if (node.id) byId.delete(node.id);
+          node.id = String(v);
+          byId.set(node.id, node);
+        }
+      },
+      getAttribute: (k) => (attrs.has(String(k)) ? attrs.get(String(k)) : null),
+      hasAttribute: (k) => attrs.has(String(k)),
+      removeAttribute: (k) => attrs.delete(String(k)),
+      appendChild: (ch) => {
+        if (ch.parentElement) ch.parentElement.removeChild(ch);
+        ch.parentElement = node;
+        node.children.push(ch);
+        if (ch.id) byId.set(ch.id, ch);
+        return ch;
+      },
+      insertBefore: (ch, ref) => {
+        if (ch.parentElement) ch.parentElement.removeChild(ch);
+        ch.parentElement = node;
+        const idx = node.children.indexOf(ref);
+        if (idx >= 0) node.children.splice(idx, 0, ch);
+        else node.children.push(ch);
+        if (ch.id) byId.set(ch.id, ch);
+        return ch;
+      },
+      removeChild: (ch) => {
+        const idx = node.children.indexOf(ch);
+        if (idx >= 0) node.children.splice(idx, 1);
+        ch.parentElement = null;
+        if (ch.id && byId.get(ch.id) === ch) byId.delete(ch.id);
+        return ch;
+      },
+      remove: () => { if (node.parentElement) node.parentElement.removeChild(node); },
+      contains: (other) => {
+        let cur = other;
+        while (cur) { if (cur === node) return true; cur = cur.parentElement; }
+        return false;
+      },
+      addEventListener(ev, fn) {
+        if (!listeners.has(ev)) listeners.set(ev, new Set());
+        listeners.get(ev).add(fn);
+      },
+      removeEventListener(ev, fn) {
+        listeners.get(ev)?.delete(fn);
+      },
+      click() {
+        for (const fn of [...(listeners.get('click') || [])]) fn({ stopPropagation() {}, preventDefault() {} });
+      },
+      querySelector: () => null,
+      querySelectorAll: (sel) => {
+        const res = [];
+        const walk = (el) => {
+          for (const ch of el.children || []) {
+            if (sel === '[data-testid="conversation-row-sidebar"]' && ch.getAttribute('data-testid') === 'conversation-row-sidebar') res.push(ch);
+            else if (sel === '.ag-prism-chat-row-hidden' && ch.classList.contains('ag-prism-chat-row-hidden')) res.push(ch);
+            else if (sel.includes('conversation-row-sidebar') && ch.getAttribute('data-testid') === 'conversation-row-sidebar') res.push(ch);
+            walk(ch);
+          }
+        };
+        walk(node);
+        return res;
+      },
+      closest: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 256, bottom: 720, right: 256, height: 720 }),
+    };
+    return node;
+  };
+
+  const makeRow = (cid) => {
+    const r = makeNode('DIV');
+    r.setAttribute('data-testid', 'conversation-row-sidebar');
+    r.setAttribute('data-cascade-id', cid);
+    return r;
+  };
+
+  const htmlEl = makeNode('HTML');
+  const headEl = makeNode('HEAD');
+  const bodyEl = makeNode('BODY');
+  const rootEl = makeNode('DIV');
+  rootEl.setAttribute('id', 'root');
+  const navEl = makeNode('DIV');
+  navEl.setAttribute('role', 'navigation');
+  navEl.setAttribute('aria-label', 'Sidebar');
+  const nativeListEl = makeNode('ASIDE');
+  nativeListEl.setAttribute('data-testid', 'conversation-list-sidebar');
+  const mainEl = makeNode('MAIN');
+  navEl.appendChild(nativeListEl);
+  rootEl.appendChild(navEl);
+  rootEl.appendChild(mainEl);
+  bodyEl.appendChild(rootEl);
+
+  const rowChat1 = makeRow('chat_row-1');
+  const rowCode1 = makeRow('code_row-1');
+  nativeListEl.appendChild(rowChat1);
+  nativeListEl.appendChild(rowCode1);
+
+  let nativeListQsaCount = 0;
+  const origNativeQsa = nativeListEl.querySelectorAll;
+  nativeListEl.querySelectorAll = (sel) => {
+    nativeListQsaCount += 1;
+    return origNativeQsa(sel);
+  };
+
+  const observers = [];
+  class TrackingMO {
+    constructor(cb) {
+      this.cb = cb;
+      this.target = null;
+      this.opts = null;
+      this.connected = false;
+      observers.push(this);
+    }
+    observe(target, opts) {
+      this.target = target;
+      this.opts = opts;
+      this.connected = true;
+    }
+    disconnect() {
+      this.connected = false;
+    }
+    trigger(mutations) {
+      if (this.connected) this.cb(mutations, this);
+    }
+  }
+
+  const fakeStore = {
+    getState: () => ({
+      trajectorySummaries: {
+        summaries: {
+          'chat_row-1': { summary: 'Chat 1', lastModifiedTime: Date.now() },
+          'chat_row-2': { summary: 'Chat 2', lastModifiedTime: Date.now() },
+          'chat_row-3': { summary: 'Chat 3', lastModifiedTime: Date.now() },
+          'code_row-1': { summary: 'Code 1', lastModifiedTime: Date.now() },
+          'code_row-2': { summary: 'Code 2', lastModifiedTime: Date.now() },
+        },
+      },
+      models: { visibleModelConfigs: [] },
+    }),
+    subscribe: () => () => {},
+  };
+  const fakeRouter = {
+    state: { location: { pathname: '/' } },
+    navigate: () => {},
+    subscribe: () => () => {},
+  };
+  rootEl.__reactFiber$test = {
+    tag: 10,
+    memoizedProps: { value: { store: fakeStore } },
+    child: { tag: 10, memoizedProps: { value: fakeRouter } },
+  };
+
+  const doc = {
+    hidden: false,
+    documentElement: htmlEl,
+    head: headEl,
+    body: bodyEl,
+    activeElement: null,
+    createElement: (tag) => makeNode(tag),
+    createElementNS: (_ns, tag) => makeNode(tag),
+    importNode: (n) => n,
+    getElementById: (id) => byId.get(id) || null,
+    querySelector: (sel) => {
+      if (sel === '[data-testid="conversation-list-sidebar"]') return nativeListEl;
+      if (sel === 'div[role="navigation"][aria-label="Sidebar"]') return navEl;
+      if (sel === 'main') return mainEl;
+      return null;
+    },
+    querySelectorAll: (sel) => bodyEl.querySelectorAll(sel),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+
+  const badInjectionId = 'bad"]{}body{display:none}[data-cascade-id="x';
+  const badSpaceId = 'chat with space';
+  const badLongId = 'a'.repeat(129);
+  let snap = {
+    schemaVersion: 2,
+    storeId: 'store-618',
+    rev: 1,
+    activeMode: 'code',
+    currentView: '/',
+    chatDraft: { kind: 'knowledge', folderId: null, sparkProjectId: null },
+    chatPolicy: {},
+    knowledgeFolders: [],
+    sparkProjects: [],
+    assignments: {
+      'chat_row-1': { mode: 'chat' },
+      'chat_row-2': { mode: 'chat' },
+      'chat_row-3': { mode: 'chat' },
+      [badInjectionId]: { mode: 'chat' },
+      [badSpaceId]: { mode: 'chat' },
+      [badLongId]: { mode: 'chat' },
+      '': { mode: 'chat' },
+    },
+    chatSidebar: { knowledge: { rootItems: [], folders: [] }, spark: { projects: [] }, archived: [] },
+    navRev: 1,
+    draftRev: 1,
+  };
+
+  const sandbox = {
+    window: null,
+    globalThis: null,
+    document: doc,
+    navigator: { language: 'en' },
+    location: { href: 'https://127.0.0.1:8686/', pathname: '/' },
+    MutationObserver: TrackingMO,
+    setTimeout,
+    clearTimeout,
+    requestAnimationFrame: (fn) => setTimeout(fn, 0),
+    cancelAnimationFrame: (t) => clearTimeout(t),
+    getComputedStyle: () => ({ position: 'static' }),
+    __agPrismSidebarBridge: {
+      isOnline: () => true,
+      call: async () => ({ ok: true, snapshot: snap }),
+    },
+    __agPrism: { getState: () => ({ cfg: { sidebarStudio: 'on' } }), runGuardedMut: (fn) => fn() },
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+
+  try {
+    vm.runInNewContext(clientSrc, sandbox);
+    await new Promise((r) => setTimeout(r, 120));
+
+    // 1) Declarative zero-flash CSS rule injected with strict ID allowlist and 0 :has()
+    const filterSt = doc.getElementById('ag-prism-chat-row-filter-css');
+    assert.ok(filterSt, 'Code mode with non-empty assignments must inject #ag-prism-chat-row-filter-css');
+    assert.equal(filterSt.getAttribute('data-ag-prism-sidebar-owned'), '1');
+    assert.equal(filterSt.textContent.includes(':has('), false, 'Filter CSS must contain 0 :has()');
+    assert.ok(filterSt.textContent.includes('[data-testid="conversation-row-sidebar"][data-cascade-id="chat_row-1"]'));
+    assert.ok(filterSt.textContent.includes('[data-testid="conversation-row-sidebar"][data-cascade-id="chat_row-2"]'));
+    assert.ok(filterSt.textContent.includes('[data-testid="conversation-row-sidebar"][data-cascade-id="chat_row-3"]'));
+    assert.ok(filterSt.textContent.endsWith('{display:none!important}'));
+    assert.equal(filterSt.textContent.includes('body{display:none}'), false, 'Malformed CSS-injection ID must be rejected');
+    assert.equal(filterSt.textContent.includes(badSpaceId), false, 'ID with spaces must be rejected');
+    assert.equal(filterSt.textContent.includes(badLongId), false, 'Overlong (>128) ID must be rejected');
+    assert.equal(filterSt.textContent.includes('[data-cascade-id=""]'), false, 'Empty ID must be rejected');
+
+    // Initial mounted rows synced
+    assert.equal(rowChat1.classList.contains('ag-prism-chat-row-hidden'), true);
+    assert.equal(rowCode1.classList.contains('ag-prism-chat-row-hidden'), false);
+
+    // 2) Lightweight childList-only observer attached to host.nativeListEl (NO attributes!)
+    const activeObs = observers.filter((o) => o.connected && o.target === nativeListEl);
+    assert.equal(activeObs.length, 1, 'Exactly 1 chat-row filter observer must watch host.nativeListEl');
+    assert.deepEqual({ ...activeObs[0].opts }, { childList: true, subtree: true }, 'Observer must only watch childList+subtree (no attributes)');
+
+    // 3) Virtual-scroll mounts new rows (direct row + wrapper container) -> incremental sync with 0 full-list rescan
+    const rowChat2 = makeRow('chat_row-2');
+    const virtualWrap = makeNode('DIV');
+    const rowChat3 = makeRow('chat_row-3');
+    const rowCode2 = makeRow('code_row-2');
+    const rowMalformed = makeRow(badInjectionId);
+    virtualWrap.appendChild(rowChat3);
+    virtualWrap.appendChild(rowCode2);
+    virtualWrap.appendChild(rowMalformed);
+    nativeListEl.appendChild(rowChat2);
+    nativeListEl.appendChild(virtualWrap);
+
+    const qsaBefore = nativeListQsaCount;
+    activeObs[0].trigger([{ type: 'childList', addedNodes: [{ nodeType: 3 }, rowChat2, virtualWrap] }]);
+    assert.equal(nativeListQsaCount, qsaBefore, 'Observer callback must NEVER rescan full host.nativeListEl');
+    assert.equal(rowChat2.classList.contains('ag-prism-chat-row-hidden'), true, 'Direct newly-mounted chat row must get .ag-prism-chat-row-hidden');
+    assert.equal(rowChat3.classList.contains('ag-prism-chat-row-hidden'), true, 'Nested newly-mounted chat row must get .ag-prism-chat-row-hidden');
+    assert.equal(rowCode2.classList.contains('ag-prism-chat-row-hidden'), false, 'Newly-mounted code row must stay visible');
+    assert.equal(rowMalformed.classList.contains('ag-prism-chat-row-hidden'), false, 'Malformed ID row must not be hidden');
+
+    // 4) Direct Code -> Chat mode switch (while staying engaged) removes #ag-prism-chat-row-filter-css and disconnects observer
+    const dockEl = navEl.children.find((c) => c.getAttribute('data-testid') === 'prism-bipolar-mode-dock');
+    const segBtns = dockEl?.children?.[0]?.children || [];
+    const codeBtn = segBtns.find((b) => b.getAttribute?.('data-mode-btn') === 'code');
+    const chatBtn = segBtns.find((b) => b.getAttribute?.('data-mode-btn') === 'chat');
+    assert.ok(codeBtn && chatBtn, 'Mode dock must render both code and chat buttons');
+
+    snap = { ...snap, rev: 2, activeMode: 'chat' };
+    chatBtn.click();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(doc.getElementById('ag-prism-chat-row-filter-css'), null, 'Direct Code -> Chat switch must remove #ag-prism-chat-row-filter-css');
+    assert.equal(observers.filter((o) => o.connected && o.target === nativeListEl).length, 0, 'Direct Code -> Chat switch must disconnect observer');
+    assert.equal(rowChat1.classList.contains('ag-prism-chat-row-hidden'), false, 'Direct Code -> Chat switch must clear hidden classes');
+
+    // Direct Chat -> Code switch restores filter CSS + observer cleanly
+    snap = { ...snap, rev: 3, activeMode: 'code' };
+    codeBtn.click();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.ok(doc.getElementById('ag-prism-chat-row-filter-css'), 'Direct Chat -> Code switch must restore #ag-prism-chat-row-filter-css');
+    assert.equal(observers.filter((o) => o.connected && o.target === nativeListEl).length, 1);
+    assert.equal(rowChat1.classList.contains('ag-prism-chat-row-hidden'), true);
+
+    // 5) Direct Code -> Code empty assignments removes filter CSS & observer without disengaging
+    snap = { ...snap, rev: 4, activeMode: 'code', assignments: {} };
+    sandbox.__agPrismSidebarBridge = {
+      isOnline: () => true,
+      call: async () => ({ ok: true, snapshot: snap }),
+    };
+    // Trigger render with updated snapshot via Chat -> Code roundtrip
+    snap = { ...snap, rev: 5, activeMode: 'chat', assignments: {} };
+    chatBtn.click();
+    await new Promise((r) => setTimeout(r, 40));
+    snap = { ...snap, rev: 6, activeMode: 'code', assignments: {} };
+    codeBtn.click();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(doc.getElementById('ag-prism-chat-row-filter-css'), null, 'Empty assignments in Code mode must not leave #ag-prism-chat-row-filter-css');
+    assert.equal(observers.filter((o) => o.connected && o.target === nativeListEl).length, 0, 'Empty assignments must not keep observer connected');
+    assert.equal(rowChat1.classList.contains('ag-prism-chat-row-hidden'), false);
+
+    // 6) Disengage (sidebarStudio=off) & destroy() both leave 0 style, 0 observers, 0 hidden classes
+    snap = { ...snap, rev: 7, activeMode: 'chat', assignments: { 'chat_row-1': { mode: 'chat' } } };
+    chatBtn.click();
+    await new Promise((r) => setTimeout(r, 40));
+    snap = { ...snap, rev: 8, activeMode: 'code', assignments: { 'chat_row-1': { mode: 'chat' } } };
+    codeBtn.click();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.ok(doc.getElementById('ag-prism-chat-row-filter-css'));
+    sandbox.__agPrismSidebar.sync({ sidebarStudio: 'off' });
+    assert.equal(doc.getElementById('ag-prism-chat-row-filter-css'), null, 'Disengaging must remove #ag-prism-chat-row-filter-css');
+    assert.equal(observers.filter((o) => o.connected && o.target === nativeListEl).length, 0, 'Disengaging must disconnect observer');
+    assert.equal(rowChat1.classList.contains('ag-prism-chat-row-hidden'), false, 'Disengaging must clear .ag-prism-chat-row-hidden');
+
+    sandbox.__agPrismSidebar.sync({ sidebarStudio: 'on' });
+    await new Promise((r) => setTimeout(r, 80));
+    assert.ok(doc.getElementById('ag-prism-chat-row-filter-css'));
+    sandbox.__agPrismSidebar.destroy();
+    assert.equal(doc.getElementById('ag-prism-chat-row-filter-css'), null, 'destroy() must remove #ag-prism-chat-row-filter-css');
+    assert.equal(observers.filter((o) => o.connected).length, 0, 'destroy() must leave 0 active observers');
+    assert.equal(rowChat1.classList.contains('ag-prism-chat-row-hidden'), false, 'destroy() must leave 0 hidden classes');
+  } finally {
+    sandbox.__agPrismSidebar?.destroy?.();
+  }
+});
