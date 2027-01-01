@@ -1089,3 +1089,194 @@ test('Blind-review [P1-9] & [P2-5]: cloud sliding-window stepIndices drops evict
     'Explicit stepIndicesAreGlobal:true must offset [25] - 20 -> [5]'
   );
 });
+
+test('#587 Layer 1: empty peek() shell does not short-circuit fallback; scans >128 Map entries & peerId:cid composite keys cleanly', async () => {
+  const cid = '58758758-aaaa-bbbb-cccc-1234567890ab';
+  const createdAt = { seconds: 1766700000n, nanos: 0 };
+  const viewableAt = { seconds: 1766700002n, nanos: 0 }; // TTFT = 2.0s
+  const finishedAt = { seconds: 1766700007n, nanos: 0 }; // streaming = 5.0s
+
+  // Build >128 entries: 135 unrelated entries, a decoy substring key, a child-suffix key,
+  // a poisoned throwing provider, an empty-shell exact key, and finally the real remote slice at index >138
+  // keyed by composite peerId:cid with NO st.cascadeId and NO st.cloud flag.
+  const statesMap = new Map();
+  for (let i = 0; i < 135; i += 1) {
+    statesMap.set(`local-session-${i}`, {
+      getState: () => ({ cascadeId: `00000000-0000-0000-0000-${String(i).padStart(12, '0')}`, status: 3, steps: [{ type: 1 }] }),
+    });
+  }
+  // Substring collision without delimiter must NOT match
+  statesMap.set(`evilprefix${cid}`, {
+    getState: () => ({
+      steps: [{ type: 2, metadata: { modelUsage: { inputTokens: '999999', outputTokens: '999' } } }],
+    }),
+  });
+  // Child conversation keyed with cid as prefix must NOT match
+  statesMap.set(`${cid}:child-999`, {
+    getState: () => ({
+      steps: [{ type: 2, metadata: { modelUsage: { inputTokens: '888888', outputTokens: '888' } } }],
+    }),
+  });
+  // Entry with matching composite key whose explicit cascadeId belongs to a different session must NOT match
+  statesMap.set(`mac-mini:${cid}`, {
+    getState: () => ({
+      cascadeId: '99999999-9999-9999-9999-999999999999',
+      steps: [{ type: 2, metadata: { modelUsage: { inputTokens: '777777', outputTokens: '777' } } }],
+    }),
+  });
+  // Poisoned provider throwing in getState() must NOT abort scan
+  statesMap.set('broken-provider', {
+    getState: () => { throw new Error('boom'); },
+  });
+  // Empty shell under exact key inside Map must NOT shadow the populated remote entry below
+  statesMap.set(cid, {
+    getState: () => ({ cascadeId: cid, status: 1, trajectorySlice: { stepsInSlice: [] }, contextWindowUsage: {} }),
+  });
+  // Real populated remote entry past index 140, keyed by peer:mac-mini:<cid> with no st.cascadeId
+  statesMap.set(`peer:mac-mini:${cid.toUpperCase()}`, {
+    getState: () => ({
+      status: 3,
+      trajectorySlice: {
+        startIndex: 10,
+        totalStepsLength: 12,
+        stepsInSlice: [
+          {
+            type: 'CORTEX_STEP_TYPE_USER_INPUT',
+            status: 3,
+            step: { case: 'userInput', value: { text: 'REMOTE PROMPT REDACTED' } },
+            metadata: { createdAt },
+          },
+          {
+            type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+            status: 3,
+            step: { case: 'plannerResponse', value: { response: 'REMOTE REPLY REDACTED', toolCalls: [] } },
+            metadata: {
+              createdAt,
+              viewableAt,
+              finishedGeneratingAt: finishedAt,
+              completedAt: finishedAt,
+              requestedModel: 'Gemini 4 Neon (XHigh)',
+              modelInfo: {
+                apiProvider: 24,
+                modelName: 'gemini-4-neon-xhigh',
+                displayName: 'Gemini 4 Neon (XHigh)',
+                maxTokens: 1048576,
+              },
+              modelUsage: {
+                apiProvider: 24,
+                inputTokens: '10000',
+                cacheReadTokens: '90000',
+                cacheWriteTokens: '0',
+                outputTokens: '500',
+                thinkingOutputTokens: '100',
+                responseId: 'resp-remote-587',
+              },
+            },
+          },
+        ],
+        generatorMetadatasInSlice: [],
+      },
+    }),
+  });
+
+  let rpcCalls = 0;
+  const agentMgr = {
+    // peek() returns an empty shell (with empty trajectorySlice & empty contextWindowUsage object)
+    peek(id) {
+      return String(id || '').toLowerCase() === cid
+        ? { getState: () => ({ cascadeId: cid, status: 1, trajectorySlice: { stepsInSlice: [] }, contextWindowUsage: {} }) }
+        : null;
+    },
+    getAgentStates() {
+      return statesMap;
+    },
+  };
+  const ls = {
+    async getUserStatus() { return { userStatus: {} }; },
+    async getCascadeTrajectory() {
+      rpcCalls += 1;
+      return { trajectory: { steps: [], generatorMetadata: [] } };
+    },
+  };
+  const fiber = {
+    memoizedProps: { value: ls },
+    sibling: { memoizedProps: { value: agentMgr } },
+  };
+  const root = { '__reactContainer$remote587': { child: fiber } };
+  const ctx = vm.createContext({
+    document: { getElementById: () => root, querySelectorAll: () => [] },
+    WeakRef: globalThis.WeakRef,
+    WeakMap, Map, Set, Date, Object, Array, Number, String, Boolean, JSON, Promise, Math,
+  });
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+
+  // 1) Empty LS trajectory triggers cloud-slice fallback -> skips empty peek() shell -> finds index >140 peer:mac-mini:<cid>
+  const r1 = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: cid }), ctx);
+  assert.equal(r1.ok, true, r1.error);
+  assert.equal(r1.data.cloudSliceFallback, true);
+  assert.equal(r1._remoteHint, true, 'Composite peerId:cid Map key must mark _remoteHint:true even without st.cloud');
+  assert.equal(r1.data.trajectory.cascadeId, cid);
+  assert.equal(JSON.stringify(r1.data).includes('REDACTED'), false);
+
+  const norm1 = normalizeRendererTrajectory(r1.data, cid);
+  const m1 = trajectoryMetrics(norm1);
+  assert.equal(m1.steps, 12);
+  assert.ok(Math.abs(m1.cache.hitRate - 0.9) < 1e-6, `Expected 90% cache hit rate, got ${m1.cache.hitRate}`);
+  assert.ok(Math.abs(m1.ttftSeconds - 2.0) < 1e-3, `Expected 2.0s TTFT, got ${m1.ttftSeconds}`);
+  assert.ok(Math.abs(m1.tps - 100) < 1e-2, `Expected 100 tok/s (500/5s), got ${m1.tps}`);
+  assert.equal(m1.context?.usedTokens, 100400, 'input(10k) + cacheRead(90k) + nonThinkingOutput(400)');
+  assert.equal(rpcCalls, 1);
+
+  // 2) Also verify when getCascadeTrajectory throws AND plain-object getAgentStates() holds composite peer/cid key
+  const plainMgr = {
+    peek: () => ({ getState: () => ({ status: 1 }) }),
+    getAgentStates: () => ({
+      'ssh://mac-mini/other': { getState: () => ({ steps: [{ type: 1 }] }) },
+      [`ssh://mac-mini/${cid}`]: {
+        getState: () => ({
+          cascadeId: `ssh://mac-mini/${cid}`,
+          contextWindowUsage: { estimatedTokensUsed: 42000, maxContextTokens: 200000 },
+        }),
+      },
+    }),
+  };
+  let throwCalls = 0;
+  const lsThrow = {
+    async getUserStatus() { return { userStatus: {} }; },
+    async getCascadeTrajectory() {
+      throwCalls += 1;
+      throw new Error('remote peer unavailable');
+    },
+  };
+  const fiber2 = {
+    memoizedProps: { value: lsThrow },
+    sibling: { memoizedProps: { value: plainMgr } },
+  };
+  const root2 = { '__reactContainer$remote587b': { child: fiber2 } };
+  const ctx2 = vm.createContext({
+    document: { getElementById: () => root2, querySelectorAll: () => [] },
+    WeakRef: globalThis.WeakRef,
+    WeakMap, Map, Set, Date, Object, Array, Number, String, Boolean, JSON, Promise, Math,
+  });
+  ctx2.window = ctx2;
+  ctx2.globalThis = ctx2;
+
+  const r2 = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: cid }), ctx2);
+  assert.equal(r2.ok, true, r2.error);
+  assert.equal(r2.data.cloudSliceFallback, true);
+  assert.equal(r2._remoteHint, true);
+  assert.equal(r2.data.trajectory.cascadeId, cid, 'Composite st.cascadeId must normalize back to canonical cid');
+  assert.equal(r2.data.contextWindowUsage?.estimatedTokensUsed, 42000);
+  assert.equal(throwCalls, 1);
+
+  // Subsequent poll hits latched cloudMap (via _remoteHint:true) with 0 extra RPCs
+  const r3 = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', {
+    cascadeId: cid,
+    lastStepCount: r2.data.numTotalSteps,
+    lastStepSig: r2.data.lastStepSig,
+  }), ctx2);
+  assert.equal(r3.ok, true);
+  assert.equal(r3.data.unchanged, true);
+  assert.equal(throwCalls, 1, 'Latched _remoteHint from composite peer key must prevent repeat failed RPCs');
+});

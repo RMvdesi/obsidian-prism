@@ -6,20 +6,88 @@ export const RENDERER_CLOUD_SLICE_HELPERS_SRC = `
 const isCloudUnimpErr = (err) => /cloudproxy.*unimplemented|getconversation.*unimplemented|\\bunimplemented\\b/i.test(String((err && err.message) || err || ''));
 const isSliceFallbackActive = (entry, activeLs) => entry === activeLs || Boolean(entry && typeof entry === 'object' && entry.ls === activeLs && Date.now() < entry.until);
 const isRemoteSliceState = (st) => Boolean(st && typeof st === 'object' && (st.cloud === true || st.isRemote === true || st.remote === true || st.peerId || st.remoteHost || st.remoteHostName || st.remoteMachineId));
-const findSliceAgentState = (mgr, cid, lowerCid) => {
-  const direct = (typeof mgr.peek === 'function' && (mgr.peek(cid) || mgr.peek(lowerCid))) || null;
-  const directSt = direct && typeof direct.getState === 'function' ? direct.getState() : direct;
-  if (directSt && typeof directSt === 'object') return directSt;
-  if (typeof mgr.getAgentStates !== 'function') return null;
-  const states = mgr.getAgentStates();
-  const vals = states instanceof Map ? [...states.values()] : states && typeof states === 'object' ? Object.values(states) : [];
-  for (let i = 0; i < vals.length && i < 128; i += 1) {
-    const st = vals[i] && typeof vals[i].getState === 'function' ? vals[i].getState() : vals[i];
-    if (!st || typeof st !== 'object') continue;
-    const scid = String(st.cascadeId || st.conversationId || '').trim().toLowerCase();
-    if (scid && scid === lowerCid) return st;
+const hasSlicePayload = (st, projectCwu) => {
+  if (!st || typeof st !== 'object') return false;
+  const slice = st.trajectorySlice && typeof st.trajectorySlice === 'object' ? st.trajectorySlice : null;
+  if (slice) {
+    if (
+      (Array.isArray(slice.stepsInSlice) && slice.stepsInSlice.length > 0) ||
+      (Array.isArray(slice.steps) && slice.steps.length > 0) ||
+      (Array.isArray(slice.generatorMetadatasInSlice) && slice.generatorMetadatasInSlice.length > 0) ||
+      (Array.isArray(slice.generatorMetadata) && slice.generatorMetadata.length > 0)
+    ) return true;
   }
-  return null;
+  if (
+    (Array.isArray(st.steps) && st.steps.length > 0) ||
+    (Array.isArray(st.generatorMetadata) && st.generatorMetadata.length > 0)
+  ) return true;
+  const rawCwu = st.contextWindowUsage || (slice && slice.contextWindowUsage);
+  if (!rawCwu || typeof rawCwu !== 'object') return false;
+  return typeof projectCwu === 'function' ? Boolean(projectCwu(rawCwu)) : rawCwu.estimatedTokensUsed !== undefined;
+};
+const matchesSliceKey = (rawKey, lowerCid) => {
+  if (!lowerCid) return false;
+  const k = String(rawKey || '').trim().toLowerCase();
+  if (!k) return false;
+  if (k === lowerCid) return true;
+  const idx = k.lastIndexOf(lowerCid);
+  if (idx <= 0 || idx + lowerCid.length !== k.length) return false;
+  const sep = k.charCodeAt(idx - 1);
+  return sep === 58 || sep === 47 || sep === 124 || sep === 64 || sep === 35;
+};
+const isCompositePeerKey = (rawKey, lowerCid) => {
+  const k = String(rawKey || '').trim().toLowerCase();
+  return Boolean(k && lowerCid && k !== lowerCid && matchesSliceKey(k, lowerCid));
+};
+const findSliceAgentState = (mgr, cid, lowerCid, projectCwu) => {
+  let shellFallback = null;
+  let direct = null;
+  try {
+    direct = (typeof mgr.peek === 'function' && (mgr.peek(cid) || mgr.peek(lowerCid))) || null;
+  } catch {}
+  let directSt = null;
+  try {
+    directSt = direct && typeof direct.getState === 'function' ? direct.getState() : direct;
+  } catch {}
+  if (directSt && typeof directSt === 'object') {
+    if (hasSlicePayload(directSt, projectCwu)) return { st: directSt, remoteByKey: false };
+    shellFallback = { st: directSt, remoteByKey: false };
+  }
+  if (typeof mgr.getAgentStates !== 'function') return shellFallback;
+  let states = null;
+  try {
+    states = mgr.getAgentStates();
+  } catch {
+    return shellFallback;
+  }
+  const isMapLike = states instanceof Map || Boolean(states && typeof states.entries === 'function' && typeof states.get === 'function');
+  const iter = isMapLike
+    ? states.entries()
+    : states && typeof states === 'object'
+      ? Object.entries(states)
+      : null;
+  if (!iter) return shellFallback;
+  for (const entry of iter) {
+    if (!entry) continue;
+    const rawKey = entry[0], rawProv = entry[1];
+    let st = null;
+    try {
+      st = rawProv && typeof rawProv.getState === 'function' ? rawProv.getState() : rawProv;
+    } catch {
+      continue;
+    }
+    if (!st || typeof st !== 'object') continue;
+    const c1 = String(st.cascadeId || '').trim().toLowerCase();
+    const c2 = String(st.conversationId || '').trim().toLowerCase();
+    const matched = (c1 || c2)
+      ? (matchesSliceKey(c1, lowerCid) || matchesSliceKey(c2, lowerCid))
+      : matchesSliceKey(rawKey, lowerCid);
+    if (!matched) continue;
+    const remoteByKey = isCompositePeerKey(rawKey, lowerCid) || isCompositePeerKey(c1, lowerCid) || isCompositePeerKey(c2, lowerCid);
+    if (hasSlicePayload(st, projectCwu)) return { st, remoteByKey };
+    if (!shellFallback) shellFallback = { st, remoteByKey };
+  }
+  return shellFallback;
 };
 const getCloudFallbackMap = (g) => {
   if (!g) return null;
@@ -64,7 +132,9 @@ const buildCloudSliceTrajectory = (cid, lowerCid, params, h) => {
   try {
     const mgr = findAgentMgr();
     if (!mgr) return null;
-    const st = findSliceAgentState(mgr, cid, lowerCid);
+    const found = findSliceAgentState(mgr, cid, lowerCid, projectContextWindowUsage);
+    const st = found && found.st;
+    const remoteByKey = Boolean(found && found.remoteByKey);
     if (!st || typeof st !== 'object') return null;
     const slice = st.trajectorySlice && typeof st.trajectorySlice === 'object' ? st.trajectorySlice : null;
     const rawSteps = Array.isArray(slice && slice.stepsInSlice) ? slice.stepsInSlice : Array.isArray(slice && slice.steps) ? slice.steps : Array.isArray(st.steps) ? st.steps : [];
@@ -191,7 +261,7 @@ const buildCloudSliceTrajectory = (cid, lowerCid, params, h) => {
     const lGm = gms.length > 0 ? gms[gms.length - 1] : null, lU = lGm && lGm.chatModel && lGm.chatModel.usage;
     const lastStepSig = ['cloud', rawStatus ?? '', totalSteps, rawSteps.length, gms.length, tsSec(lM.completedAt) + ':' + tsSec(lM.startedAt) + ':' + tsSec(lM.createdAt), lU ? (lU.inputTokens || '') + ':' + (lU.outputTokens || '') : '', cwu ? cwu.estimatedTokensUsed + ':' + (cwu.maxContextTokens ?? '') + ':' + (cwu.estimatedAfterCompaction ? 1 : 0) : '', compactedAtStepIndices ? compactedAtStepIndices.length + ':' + compactedAtStepIndices[compactedAtStepIndices.length - 1] : ''].join('|');
     const tagRemote = (res) => {
-      if (isRemoteSliceState(st)) {
+      if (isRemoteSliceState(st) || remoteByKey) {
         try { Object.defineProperty(res, '_remoteHint', { value: true, enumerable: false, configurable: true }); } catch {}
       }
       return res;
@@ -199,6 +269,7 @@ const buildCloudSliceTrajectory = (cid, lowerCid, params, h) => {
     if (params.force !== true && typeof params.lastStepSig === 'string' && params.lastStepSig && params.lastStepSig === lastStepSig && (params.lastStepCount === totalSteps || params.lastStepCount === rawSteps.length)) {
       return tagRemote({ ok: true, data: { unchanged: true, status: rawStatus, numTotalSteps: totalSteps, numTotalGeneratorMetadata: gms.length, lastStepSig, cloudSliceFallback: true, ...(cwu ? { contextWindowUsage: cwu } : {}), ...(compactedAtStepIndices ? { compactedAtStepIndices } : {}) } });
     }
+    const canonicalCid = (st.cascadeId && !isCompositePeerKey(st.cascadeId, lowerCid)) ? st.cascadeId : cid;
     const dataObj = {
       status: rawStatus,
       numTotalSteps: totalSteps,
@@ -207,7 +278,7 @@ const buildCloudSliceTrajectory = (cid, lowerCid, params, h) => {
       cloudSliceFallback: true,
       ...(cwu ? { contextWindowUsage: cwu } : {}),
       ...(compactedAtStepIndices ? { compactedAtStepIndices } : {}),
-      trajectory: { cascadeId: st.cascadeId || cid, steps, generatorMetadata: gms },
+      trajectory: { cascadeId: canonicalCid, steps, generatorMetadata: gms },
     };
     const outRes = steps.length >= 256 || gms.length >= 128 ? { ok: true, packed: JSON.stringify(dataObj) } : { ok: true, data: dataObj };
     return tagRemote(outRes);
