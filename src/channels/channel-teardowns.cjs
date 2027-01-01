@@ -649,7 +649,7 @@ const PROJECT_PARTITIONS_REMOVE_EXPRESSION = `(() => {
     document.querySelectorAll?.('.ag-pp-drag-src,.ag-pp-drop-target')?.forEach?.((n) => n.classList?.remove('ag-pp-drag-src', 'ag-pp-drop-target'));
   } catch {}
   try {
-    document.querySelectorAll?.('.ag-prism-partitions-root,.ag-prism-part-add-btn,.ag-prism-part-menu-item,.ag-prism-part-menu-sep,.ag-prism-part-popup,.ag-prism-part-dialog-backdrop,.ag-pp-drop-line,.ag-pp-drag-ghost,.ag-pp-sec-expall,.ag-pp-sec-addproj')?.forEach?.((n) => n.remove());
+    document.querySelectorAll?.('.ag-prism-partitions-root,.ag-prism-part-add-btn,.ag-prism-part-locate-btn,.ag-prism-part-menu-item,.ag-prism-part-menu-sep,.ag-prism-part-popup,.ag-prism-part-dialog-backdrop,.ag-pp-drop-line,.ag-pp-drag-ghost,.ag-pp-sec-expall,.ag-pp-sec-addproj')?.forEach?.((n) => n.remove());
   } catch {}
   for (const k of ['__agPrismProjectPartitions', '__agPrismProjectPartitionsFactory', '__agPrismProjectPartitionsUi', '__agPrismProjectPartitionsHost', '__agPrismProjectPartitionsI18n', '__agPrismProjectPartitionsIcons', '__agPrismPartitionsDnd', '__agPrismProjectPartitionsPending']) {
     try { delete window[k]; } catch {}

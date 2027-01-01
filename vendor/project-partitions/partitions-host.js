@@ -387,6 +387,56 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
       return str(ga(qs(doc, '[data-testid="conversation-row-sidebar"][data-selected="true"]'), 'data-cascade-id')).trim();
     }
 
+    function getActiveProjectId() {
+      const m = str(win?.location?.search).match(/[?&]project=([^&#]+)/);
+      return m ? trimStr(safe(() => decodeURIComponent(m[1].replace(/\+/g, ' '))) || m[1]) : '';
+    }
+
+    function locateNativeTarget(listEl, cascadeId, projectId, onFound) {
+      let dead = false, t1 = 0, tries = 0, lastIdx = -1;
+      const seen = new Set(), cancel = () => { dead = true; t1 = clrTm(t1); };
+      const clk = (sel) => { const b = qs(listEl, sel); return !!(b && (safe(() => b.click?.()), 1)); };
+      if (!listEl || (!cascadeId && !projectId)) return { found: false, cancel };
+      const step = () => {
+        const lp = !dead && findSidebarItems(listEl), items = lp?.items;
+        if (!isArr(items)) return false;
+        let exp = false;
+        const sId = projectId ? 'main-section-header' : 'standalone';
+        const sHdr = items.find((it) => it?.type === 'section-header' && (it.sectionId === sId || it.id === sId)) || (!projectId && items.find((it) => it?.type === 'section-header' && it.isCollapsed));
+        const sk = sHdr && (sHdr.collapseId || sHdr.sectionId || sHdr.id);
+        if (sHdr?.isCollapsed && sk && !seen.has('s' + sk)) {
+          seen.add('s' + sk);
+          exp = isFn(lp.onToggleSectionHeader) ? (safe(() => lp.onToggleSectionHeader(sk)), true) : (projectId && clk('[data-testid="section-header"][data-collapsed="true"] h2 button'));
+        }
+        for (let d = 0, cid = projectId; cid && d < 6; d++) {
+          const hdr = items.find((it) => it?.type === 'header' && (it.id === 'header-' + cid || it.id === cid || it.groupId === cid));
+          if (hdr?.isCollapsed && !seen.has('h' + cid)) {
+            seen.add('h' + cid);
+            const rawId = isStr(hdr.id) && hdr.id.startsWith('header-') ? hdr.id.slice(7) : cid;
+            const fn = isFn(lp.onToggleCollapseSection) ? lp.onToggleCollapseSection : safe(() => lp.customHeaderRenderer?.(hdr)?.props?.onToggleCollapse);
+            exp = (isFn(fn) ? (safe(() => fn(rawId)), true) : clk(`[data-sidebar-section-drop-id="${cssEsc(rawId)}"] [data-testid="project-header"][aria-expanded="false"]`)) || exp;
+          }
+          cid = hdr?.parentId || (hdr?.groupId && hdr.groupId !== cid ? hdr.groupId : '');
+        }
+        let idx = cascadeId ? items.findIndex((it) => it?.type === 'row' && (it.cascadeId === cascadeId || it.id === cascadeId)) : -1;
+        if (idx < 0 && cascadeId && projectId && !seen.has('p' + projectId) && items.some((it) => it?.type === 'show-more' && it.groupId === projectId)) {
+          seen.add('p' + projectId); safe(() => lp.onTogglePagination?.(projectId)); exp = true;
+        }
+        if (idx < 0 && projectId) idx = items.findIndex((it) => it?.type === 'header' && it.id === 'header-' + projectId);
+        if (idx >= 0 && idx !== lastIdx) { lastIdx = idx; safe(() => findSidebarVirtualizer(listEl)?.scrollToIndex?.(idx, { align: 'center', behavior: 'smooth' })); }
+        const domEl = (cascadeId && qs(listEl, `[data-testid="conversation-row-sidebar"][data-cascade-id="${cssEsc(cascadeId)}"]`))
+          || ((!cascadeId || tries >= 8) && projectId && qs(listEl, `[data-sidebar-section-drop-id="${cssEsc(projectId)}"] [data-testid="project-header"]`));
+        if (domEl) { cancel(); onFound?.(domEl); return true; }
+        return exp || idx >= 0;
+      };
+      const hit = step();
+      if (!dead && hit) {
+        const retry = () => { t1 = 0; if (!dead && ++tries <= 8 && !step()) { t1 = setTimeout(retry, 90); t1?.unref?.(); } };
+        t1 = setTimeout(retry, 90); t1?.unref?.();
+      }
+      return { found: !!hit, cancel };
+    }
+
     function navigateViaHost(routerArgs, fallbackHref) {
       probe();
       if (isFn(router?.navigate)) {
@@ -592,7 +642,7 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
       nativeCbMap.clear(); nativeExpMap.clear();
     }
     return {
-      probe, readProjects, readConversationsByProject, getActiveCascadeId, isNativeProjectExpanded,
+      probe, readProjects, readConversationsByProject, getActiveCascadeId, getActiveProjectId, locateNativeTarget, isNativeProjectExpanded,
       navigateToConversation: (c) => { if (c) { const h = `/c/${encodeURIComponent(c)}`; navigateViaHost([{ to: '/c/$cascadeId', params: { cascadeId: c } }, { to: h }], h); } },
       navigateToNewConversation: (p) => { p && navigateViaHost([{ to: '/', search: { project: p } }], `/?project=${encodeURIComponent(p)}`); },
       captureCallbacksFromRow, captureAllNativeProjectCallbacks, getNativeProjectCallbacks, isConversationOpenInPane,
