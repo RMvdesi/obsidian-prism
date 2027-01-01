@@ -944,29 +944,8 @@ levels: [{ effort: sE, label: sL, modelOption: modelObj }],
 currentIndex: 0, currentEffort: sE, currentLabel: sL, modelOption: modelObj
 };
 }
-function _supFocusOn(t, fn) {
-if (!t || typeof t !== "object") return fn();
-var had = Object.prototype.hasOwnProperty.call(t, "focus"), desc = had ? Object.getOwnPropertyDescriptor(t, "focus") : null, ok = false;
-try { Object.defineProperty(t, "focus", { value: () => {}, configurable: true, writable: true }); ok = true; }
-catch { try { t.focus = () => {}; ok = true; } catch {} }
-try { return fn(); }
-finally { if (ok) { try { if (had && desc) Object.defineProperty(t, "focus", desc); else delete t.focus; } catch {} } }
-}
 function _runNoEdFocus(ed, fn, doc) {
-if (_MS?.runWithoutEditorFocus) return _MS.runWithoutEditorFocus(ed, fn, doc);
-if (!ed || typeof ed !== "object") return fn();
-var d = doc || ed.ownerDocument || null, prevFocus = d?.activeElement || null, stole = false;
-var onFocus = (ev) => { stole = true; ev?.stopPropagation?.(); try { ed.blur?.(); } catch {} };
-ed.addEventListener?.("focus", onFocus, true);
-var lex = typeof ed.__lexicalEditor === "object" ? ed.__lexicalEditor : null;
-try {
-return _supFocusOn(ed, () => _supFocusOn(lex, () => {
-var res = fn();
-if (d?.activeElement === ed) { stole = true; try { ed.blur?.(); } catch {} }
-if (stole && prevFocus && prevFocus !== ed && prevFocus !== d?.body) { try { prevFocus.focus?.({ preventScroll: true }); } catch {} }
-return res;
-}));
-} finally { ed.removeEventListener?.("focus", onFocus, true); }
+return _MS?.runWithoutEditorFocus ? _MS.runWithoutEditorFocus(ed, fn, doc) : fn();
 }
 function _commitAgOpt(ctx, targetOption, isOrchPlan, keepOpen, triggerEl) {
 if (!ctx || !targetOption?.label) return false;
@@ -1526,7 +1505,7 @@ function _toFlatEffMem(m1, m2, recent) {
   var ent = [], out = {};
   var push = (m, pfx) => m?.forEach((v, rawK) => { var k = String(rawK || "").trim().replace(/^orch:/i, ""), fk = pfx ? "orch:" + k : k, vv = String(v || "").trim().toLowerCase(); if (_okEffKey(k) && _okEffKey(fk) && _EFF_CFG_RE.test(vv)) ent.push([fk, vv]); });
   push(m1, false); push(m2, true);
-  if (recent && ent.length > 32) ent.sort(([a], [b]) => (recent.get(a) || 0) - (recent.get(b) || 0));
+  if (recent && ent.length > 1) ent.sort(([a], [b]) => (recent.get(a) || 0) - (recent.get(b) || 0));
   for (var i = Math.max(0, ent.length - 32); i < ent.length; i++) out[ent[i][0]] = ent[i][1];
   return out;
 }
@@ -1537,20 +1516,36 @@ function _sameFlatEffMem(a, b) {
 }
 function _ensureEffMemCoord(w) {
   if (w && typeof w === "object" && w.__agPrismEffortMemory?.v === 1) return w.__agPrismEffortMemory;
-  var models = new Map(), orch = new Map(), dirtyKeys = new Set();
-  var recent = new Map(), editOrder = 0;
-  var pending = false, hydratedCfg = false, lastCommittedJson = "", lastLsRaw = null, pagehideBound = false;
+  var models = new Map(), orch = new Map(), dirtyKeys = new Set(), recent = new Map(), editOrder = 0;
+  var pending = false, hydratedCfg = false, hasCommittedCfg = false, lastCommittedJson = "", lastLsRaw = null, pagehideBound = false;
   var lastPrismRef = w ? (w.__agPrism || w.__agClaudeStyle || null) : null;
-  var mapObj = (m) => { var o = Object.create(null), a = Array.from(m.entries()); for (var i = Math.max(0, a.length - 64); i < a.length; i++) o[a[i][0]] = a[i][1]; return o; };
-  var applyBucket = (src, dst, flat, overwrite) => {
+  var mapObj = (m) => Object.assign(Object.create(null), Object.fromEntries(Array.from(m.entries()).slice(-32)));
+  var touchRecent = (fk) => { recent.delete(fk); recent.set(fk, ++editOrder); };
+  var enforceSharedCap = () => {
+    var flat = _toFlatEffMem(models, orch, recent);
+    if (models.size + orch.size <= 32) return flat;
+    models.clear(); orch.clear();
+    for (var fk of Object.keys(flat)) { if (fk.startsWith("orch:")) orch.set(fk.slice(5), flat[fk]); else models.set(fk, flat[fk]); }
+    recent.forEach((_v, k) => { if (!Object.prototype.hasOwnProperty.call(flat, k)) recent.delete(k); });
+    dirtyKeys.forEach((k) => { if (!Object.prototype.hasOwnProperty.call(flat, k)) dirtyKeys.delete(k); });
+    return flat;
+  };
+  var writeCache = (flat, committed) => {
+    var s = resolveStorage(w);
+    if (!s || typeof s.setItem !== "function") return;
+    try { var raw = JSON.stringify({ v: 1, models: mapObj(models), orch: mapObj(orch), order: Object.keys(flat), dirty: committed ? [] : Array.from(dirtyKeys) }); s.setItem(EFFORT_MEMORY_KEY, raw); lastLsRaw = raw; } catch {}
+  };
+  var applyBucket = (src, dst, flat, overwrite, maxNewOnly) => {
     if (!src || typeof src !== "object" || Array.isArray(src)) return;
     for (var kk of Object.keys(src)) {
       var k0 = String(kk || "").trim(), v = _normEffTxt(src[kk]);
       if (!_okEffKey(k0) || !_EFF_V[v]) continue;
       var isO = flat && k0.startsWith("orch:"), target = isO ? orch : dst, key = isO ? k0.slice(5).trim() : k0;
-      if (!_okEffKey(key) || dirtyKeys.has((target === orch ? "orch:" : "") + key) || (!overwrite && target.has(key))) continue;
+      var fk = (target === orch ? "orch:" : "") + key;
+      if (!_okEffKey(key) || dirtyKeys.has(fk) || (!overwrite && target.has(key))) continue;
+      if (!target.has(key) && maxNewOnly && models.size + orch.size >= 32) continue;
       if (!target.has(key) && target.size >= 64) continue;
-      target.delete(key); target.set(key, v);
+      target.delete(key); target.set(key, v); touchRecent(fk);
     }
   };
   var onHide = () => { coord.flush(w?.document || null); };
@@ -1563,15 +1558,31 @@ function _ensureEffMemCoord(w) {
     var curPrism = w ? (w.__agPrism || w.__agClaudeStyle || null) : null, s = resolveStorage(w), curRaw = null;
     if (s) { try { curRaw = s.getItem(EFFORT_MEMORY_KEY); } catch {} }
     if (!pending && ((lastLsRaw !== null && !curRaw) || (lastPrismRef !== null && curPrism !== lastPrismRef))) {
-      hydratedCfg = false; lastCommittedJson = "";
+      hydratedCfg = false; hasCommittedCfg = false; lastCommittedJson = "";
       if (!curRaw) { models.clear(); orch.clear(); recent.clear(); dirtyKeys.clear(); lastLsRaw = null; }
     }
     lastPrismRef = curPrism;
     var liveCfg = _readLiveCfgEffMem(w);
-    if (liveCfg && !hydratedCfg) { applyBucket(liveCfg, models, true, false); hydratedCfg = true; if (!pending) lastCommittedJson = JSON.stringify(_toFlatEffMem(models, orch)); }
-    else if (!liveCfg && !hydratedCfg && explicitCfgMap) applyBucket(explicitCfgMap, models, true, false);
+    if (liveCfg && !hydratedCfg) {
+      applyBucket(liveCfg, models, true, false, false); hydratedCfg = true; hasCommittedCfg = Object.keys(liveCfg).length > 0;
+      if (!pending) lastCommittedJson = JSON.stringify(_toFlatEffMem(models, orch, recent));
+    } else if (!liveCfg && !hydratedCfg && explicitCfgMap) {
+      applyBucket(explicitCfgMap, models, true, false, false); hasCommittedCfg = Object.keys(explicitCfgMap).length > 0;
+    }
     if (curRaw && curRaw !== lastLsRaw) {
-      try { var p = JSON.parse(curRaw); if (p && typeof p === "object") { applyBucket(p.models, models, false, true); applyBucket(p.orch, orch, false, true); } } catch {}
+      try {
+        var p = JSON.parse(curRaw);
+        if (p && typeof p === "object") {
+          if (hasCommittedCfg && Array.isArray(p.dirty)) {
+            var dm = Object.create(null), dks = [];
+            for (var dfk of p.dirty) {
+              var ck = String(dfk || "").trim(), isO = ck.startsWith("orch:"), dk = isO ? ck.slice(5).trim() : ck, dv = isO ? p.orch?.[dk] : p.models?.[dk];
+              if (ck && dv && !dirtyKeys.has(ck)) { dm[ck] = dv; dks.push(ck); }
+            }
+            if (dks.length) { applyBucket(dm, models, true, true, false); dks.forEach((k) => dirtyKeys.add(k)); pending = true; enforceSharedCap(); }
+          } else { applyBucket(p.models, models, false, true, hasCommittedCfg); applyBucket(p.orch, orch, false, true, hasCommittedCfg); if (!hasCommittedCfg) enforceSharedCap(); }
+        }
+      } catch {}
       lastLsRaw = curRaw;
     }
   };
@@ -1580,50 +1591,38 @@ function _ensureEffMemCoord(w) {
     isEnabled: (d, opts) => !(opts && (opts.effortMemory === "off" || opts.effortMemory === false || opts.rememberEffort === false)) && d?.documentElement?.getAttribute?.("data-ag-cs-effort-memory") !== "off",
     record: (keyOrPatch, effort, isOrch, d, opts) => {
       if (!coord.isEnabled(d, opts)) return false;
-      hydrate(opts?.effortMemoryMap);
-      var changed = false;
+      hydrate(opts?.effortMemoryMap); var changed = false;
       var put = (dst, pfx, rawK, rawV) => {
         var kk = String(rawK || "").trim(), v = _normEffTxt(rawV);
         if (!_okEffKey(kk) || !_EFF_V[v]) return false;
         if (dst.get(kk) === v) return true;
-        dst.delete(kk); dst.set(kk, v);
-        while (dst.size > 64) dst.delete(dst.keys().next().value);
-        // Both buckets share 32 disk slots. Prioritize edits across buckets.
-        recent.delete(pfx + kk);
-        recent.set(pfx + kk, ++editOrder);
-        if (recent.size > 32) recent.delete(recent.keys().next().value);
+        dst.delete(kk); dst.set(kk, v); touchRecent(pfx + kk);
         dirtyKeys.add(pfx + kk); changed = true; return true;
       };
       if (keyOrPatch && typeof keyOrPatch === "object") {
         ["models", "orch"].forEach((b) => { var src = keyOrPatch[b]; if (src && typeof src === "object") Object.keys(src).forEach((k) => { put(b === "orch" ? orch : models, b === "orch" ? "orch:" : "", k, src[k]); }); });
       } else if (!put(isOrch ? orch : models, isOrch ? "orch:" : "", keyOrPatch, effort)) return false;
-      var s = resolveStorage(w);
-      if (changed && s && typeof s.setItem === "function") {
-        try { var serialized = JSON.stringify({ v: 1, models: mapObj(models), orch: mapObj(orch) }); s.setItem(EFFORT_MEMORY_KEY, serialized); lastLsRaw = serialized; } catch {}
-      }
       if (!changed) return true;
-      pending = true;
+      writeCache(enforceSharedCap(), false); pending = true;
       if (findAntigravityPanel(d) || d?.documentElement?.getAttribute?.("data-ag-pp-open") === "1") { bindHide(true); return true; }
       coord.flush(d); return true;
     },
     flush: () => {
-      hydrate();
-      if (!pending) return false;
+      hydrate(); if (!pending) return false;
       pending = false; dirtyKeys.clear(); bindHide(false);
       try {
-        var flat = _toFlatEffMem(models, orch, recent), json = JSON.stringify(flat);
-        if (json === lastCommittedJson || _sameFlatEffMem(flat, _readLiveCfgEffMem(w))) { lastCommittedJson = json; return false; }
+        var flat = enforceSharedCap(), json = JSON.stringify(flat);
+        if (json === lastCommittedJson || _sameFlatEffMem(flat, _readLiveCfgEffMem(w))) { lastCommittedJson = json; writeCache(flat, true); return false; }
         var api = w && (w.__agPrism || w.__agClaudeStyle);
-        if (api && typeof api.saveSettingsBatch === "function") { api.saveSettingsBatch({ effortMemoryMap: flat }); lastCommittedJson = json; return true; }
+        if (api && typeof api.saveSettingsBatch === "function") { api.saveSettingsBatch({ effortMemoryMap: flat }); lastCommittedJson = json; hasCommittedCfg = true; writeCache(flat, true); return true; }
         var send = w && w.__agPrismSetting;
-        if (typeof send === "function") { send(JSON.stringify({ id: "em-" + Date.now(), key: "effortMemoryMap", value: flat })); lastCommittedJson = json; return true; }
+        if (typeof send === "function") { send(JSON.stringify({ id: "em-" + Date.now(), key: "effortMemoryMap", value: flat })); lastCommittedJson = json; hasCommittedCfg = true; writeCache(flat, true); return true; }
       } catch {}
       return false;
     },
     snapshot: (d, opts) => {
       if (!coord.isEnabled(d, opts)) return { v: 1, enabled: false, models: Object.create(null), orch: Object.create(null) };
-      hydrate(opts?.effortMemoryMap);
-      return { v: 1, enabled: true, models: mapObj(models), orch: mapObj(orch) };
+      hydrate(opts?.effortMemoryMap); return { v: 1, enabled: true, models: mapObj(models), orch: mapObj(orch) };
     },
   };
   if (w && typeof w === "object") w.__agPrismEffortMemory = coord;

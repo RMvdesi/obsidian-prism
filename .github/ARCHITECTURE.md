@@ -107,7 +107,7 @@ obsidian-prism/
 │   ├── config/ & utils/             # L0 (.cjs)：配置 Schema/存储、路径与原子 FS 工具、服务国际化
 │   ├── cdp/ & compat/               # L1 (.cjs)：CDP 传输、宿主选择器表 host-selectors.cjs 与第三方兼容真源
 │   ├── compiler/ & channels/        # L1 (.cjs)：通道编译器、分块缓存、预编译校验与唯一 CHANNEL_REGISTRY
-│   ├── security/                    # L1 (.mjs)：net-guard.mjs (SSRF/回环防线) / win-picker.mjs
+│   ├── security/                    # L1 (.mjs)：net-guard.mjs (SSRF/回环防线) / path-guard.mjs (统一路径/ADS/8.3/UNC 防线) / win-picker.mjs
 │   ├── runtime/                     # L1 (.js) ：浏览器运行期辅助（含 ui-core/、ripple-core/、third-party-guard.js、host-theme-bridge.js）
 │   ├── theme/                       # L1 (.css)：prism-theme-tokens.css 语义主题令牌契约（--ag-prism-*）
 │   ├── platform/ & dlc/             # L2 (.cjs / .mjs)：四阶段原子安装同步与 Ed25519/SHA-256 DLC 管理器

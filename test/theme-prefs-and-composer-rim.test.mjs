@@ -92,8 +92,9 @@ test('v1.1.3 [TH-005] effortMemoryMap schema enforces bounds, orch: keys, and pr
     true
   );
 
-  // Reject invalid effort level
-  assert.equal(schema.validateConfigEntry('effortMemoryMap', { m1: 'ultra' }), false);
+  // Accept Ultra tier (Antigravity 2.43+) and reject invalid effort level
+  assert.equal(schema.validateConfigEntry('effortMemoryMap', { m1: 'ultra' }), true);
+  assert.equal(schema.validateConfigEntry('effortMemoryMap', { m1: 'extreme' }), false);
   // Reject non-object / array / null
   assert.equal(schema.validateConfigEntry('effortMemoryMap', []), false);
   assert.equal(schema.validateConfigEntry('effortMemoryMap', null), false);

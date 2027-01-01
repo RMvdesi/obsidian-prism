@@ -609,3 +609,74 @@ test('PD-2: either writer preserves the newest main effort when all 32 persisted
     } finally { slider?.stop?.(); }
   }
 });
+
+test('PD-2 Codex P1 #2: shared 32-slot effortMemoryMap never resurrects evicted entries or drops persisted Ultra main effort across reload', () => {
+  const schema = require('../src/config/schema.cjs');
+  for (const sliderFirst of [false, true]) {
+    const store = new Map();
+    const mkStorage = () => ({
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+    });
+    let persisted = Object.fromEntries(Array.from({ length: 32 }, (_, i) => [`orch:Model ${i}`, 'medium']));
+
+    // Session 1: at 32 orch slots, set a new primary model to Ultra
+    const env1 = createMiniDom();
+    env1.win.localStorage = mkStorage();
+    env1.win.__agPrism = {
+      getState: () => ({ cfg: { effortMemoryMap: { ...persisted } } }),
+      saveSettingsBatch: (patch) => { if (patch?.effortMemoryMap) persisted = { ...patch.effortMemoryMap }; },
+    };
+    const s1 = sliderFirst && upstreamMod.installAntigravityObserver({ document: env1.doc, window: env1.win, memoryOnly: true, rememberEffort: true });
+    try {
+      assert.equal(hostBridgeMod.writeSharedEffortMemory(env1.win, env1.doc, 'New main', 'ultra', false), true);
+      assert.equal(Object.keys(persisted).length, 32);
+      assert.equal(persisted['New main'], 'ultra');
+      assert.equal(persisted['orch:Model 0'], undefined, 'oldest orch entry must be evicted');
+      const ls1 = JSON.parse(store.get('ag.prism.effortMemory.v1'));
+      assert.equal(Object.keys(ls1.models).length + Object.keys(ls1.orch).length, 32, 'localStorage must share the same 32-slot cap');
+      assert.equal(ls1.orch['Model 0'], undefined, 'evicted entry must not remain in localStorage');
+      assert.deepEqual(ls1.dirty, [], 'committed cache must clear dirty list');
+    } finally { s1?.stop?.(); }
+
+    // Session 2: reload same origin (with committed cache) and edit an existing orch key
+    const env2 = createMiniDom();
+    env2.win.localStorage = mkStorage();
+    env2.win.__agPrism = {
+      getState: () => ({ cfg: { effortMemoryMap: { ...persisted } } }),
+      saveSettingsBatch: (patch) => { if (patch?.effortMemoryMap) persisted = { ...patch.effortMemoryMap }; },
+    };
+    const s2 = sliderFirst && upstreamMod.installAntigravityObserver({ document: env2.doc, window: env2.win, memoryOnly: true, rememberEffort: true });
+    try {
+      assert.equal(hostBridgeMod.writeSharedEffortMemory(env2.win, env2.doc, 'Model 5', 'low', true), true);
+      assert.equal(Object.keys(persisted).length, 32);
+      assert.equal(persisted['New main'], 'ultra', 'editing an existing orch key after reload must NOT drop persisted Ultra main effort');
+      assert.equal(persisted['orch:Model 5'], 'low');
+      assert.equal(persisted['orch:Model 0'], undefined, 'evicted orch:Model 0 must NOT resurrect');
+      assert.equal(schema.validateConfigEntry('effortMemoryMap', persisted), true);
+    } finally { s2?.stop?.(); }
+
+    // Session 3: even with a stale pre-fix legacy 33-entry localStorage (no dirty field), reload + edit must NOT resurrect Model 0 or drop Ultra
+    store.set('ag.prism.effortMemory.v1', JSON.stringify({
+      v: 1,
+      models: { 'New main': 'ultra' },
+      orch: Object.fromEntries(Array.from({ length: 32 }, (_, i) => [`Model ${i}`, 'medium'])),
+    }));
+    const env3 = createMiniDom();
+    env3.win.localStorage = mkStorage();
+    env3.win.__agPrism = {
+      getState: () => ({ cfg: { effortMemoryMap: { ...persisted } } }),
+      saveSettingsBatch: (patch) => { if (patch?.effortMemoryMap) persisted = { ...patch.effortMemoryMap }; },
+    };
+    const s3 = sliderFirst && upstreamMod.installAntigravityObserver({ document: env3.doc, window: env3.win, memoryOnly: true, rememberEffort: true });
+    try {
+      assert.equal(hostBridgeMod.writeSharedEffortMemory(env3.win, env3.doc, 'Model 6', 'high', true), true);
+      assert.equal(Object.keys(persisted).length, 32);
+      assert.equal(persisted['New main'], 'ultra', 'stale legacy 33-entry localStorage must NOT drop persisted Ultra main effort');
+      assert.equal(persisted['orch:Model 6'], 'high');
+      assert.equal(persisted['orch:Model 0'], undefined, 'stale legacy 33-entry localStorage must NOT resurrect evicted Model 0');
+      assert.equal(schema.validateConfigEntry('effortMemoryMap', persisted), true);
+    } finally { s3?.stop?.(); }
+  }
+});

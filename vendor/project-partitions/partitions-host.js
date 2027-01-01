@@ -441,7 +441,15 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
       };
       const hit = step();
       if (!dead && hit) {
-        const retry = () => { t1 = 0; if (!dead && ++tries <= 8 && !step()) { t1 = setTimeout(retry, 90); t1?.unref?.(); } };
+        const retry = () => {
+          t1 = 0;
+          if (dead) return;
+          if (++tries <= 8) {
+            step();
+            if (!dead && tries < 8) { t1 = setTimeout(retry, 90); t1?.unref?.(); }
+            else if (!dead) cancel();
+          }
+        };
         t1 = setTimeout(retry, 90); t1?.unref?.();
       }
       return { found: !!hit, cancel };

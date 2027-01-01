@@ -3010,6 +3010,66 @@ test('Ch17 locateActiveConversation hardening: P1-1 collapsed-sidebar max-1-retr
     assert.ok(teardowns.SIDEBAR_REMOVE_EXPRESSION.includes('ag-prism-chat-row-filter-css'), 'SIDEBAR_REMOVE_EXPRESSION must remove ag-prism-chat-row-filter-css');
     assert.ok(fullTeardown.REMOVE_EXPRESSION.includes('ag-prism-chat-row-filter-css'), 'global REMOVE_EXPRESSION must remove ag-prism-chat-row-filter-css');
     assert.ok(fullTeardown.REMOVE_EXPRESSION.includes('ag-prism-part-locate-btn'), 'global REMOVE_EXPRESSION must remove .ag-prism-part-locate-btn');
+
+    // [Codex P1 #1] Async multi-commit native expansion (section -> header -> show-more -> row across separate React commits)
+    const asyncEvents = [];
+    const asyncItems = [
+      { type: 'section-header', sectionId: 'main-section-header', id: 'main-section-header', isCollapsed: true },
+    ];
+    const asyncRow = dom.doc.createElement('div');
+    asyncRow.setAttribute('data-testid', 'conversation-row-sidebar');
+    asyncRow.setAttribute('data-cascade-id', 'cid-async-1');
+    dom.sidebar.__reactFiber$test = {
+      memoizedProps: {
+        items: asyncItems,
+        onToggleSectionHeader: (id) => {
+          asyncEvents.push(`section:${id}`);
+          setTimeout(() => {
+            asyncItems[0].isCollapsed = false;
+            asyncItems.push({ type: 'header', id: 'header-raw-proj-id', isCollapsed: true });
+          }, 25);
+        },
+        onToggleCollapseSection: (id) => {
+          asyncEvents.push(`project:${id}`);
+          setTimeout(() => {
+            asyncItems[1].isCollapsed = false;
+            asyncItems.push({ type: 'show-more', id: 'show-more-raw-proj-id', groupId: 'raw-proj-id' });
+          }, 25);
+        },
+        onTogglePagination: (id) => {
+          asyncEvents.push(`page:${id}`);
+          setTimeout(() => {
+            asyncItems.splice(2, 1, { type: 'row', cascadeId: 'cid-async-1', id: 'cid-async-1' });
+          }, 25);
+        },
+      },
+      memoizedState: {
+        memoizedState: {
+          current: {
+            setOptions() {},
+            getMeasurements() { return []; },
+            maybeNotify() {},
+            options: { scrollMargin: 0 },
+            scrollToIndex: (idx) => {
+              asyncEvents.push(`scroll:${idx}`);
+              if (idx === 2 && !asyncRow.isConnected) setTimeout(() => dom.sidebar.appendChild(asyncRow), 15);
+            },
+          },
+        },
+        next: null,
+      },
+      return: null,
+    };
+    let foundAsyncEl = null;
+    const asyncRes = hostInst.locateNativeTarget(dom.sidebar, 'cid-async-1', 'raw-proj-id', (el) => { foundAsyncEl = el; });
+    assert.equal(asyncRes.found, true);
+    await new Promise((r) => setTimeout(r, 560));
+    asyncRes.cancel();
+    assert.ok(asyncEvents.includes('section:main-section-header'), 'must expand section-header');
+    assert.ok(asyncEvents.includes('project:raw-proj-id'), 'must continue retrying to expand collapsed project header on later commit');
+    assert.ok(asyncEvents.includes('page:raw-proj-id'), 'must continue retrying to expand show-more pagination on later commit');
+    assert.ok(asyncEvents.includes('scroll:2'), 'must scroll to revealed conversation row');
+    assert.equal(foundAsyncEl, asyncRow, 'must invoke onFound only after target conversation DOM mounts');
   } finally {
     ctrl?.destroy?.();
     ctrl2?.destroy?.();
