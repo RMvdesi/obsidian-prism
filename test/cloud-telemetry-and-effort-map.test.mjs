@@ -1280,3 +1280,123 @@ test('#587 Layer 1: empty peek() shell does not short-circuit fallback; scans >1
   assert.equal(r3.data.unchanged, true);
   assert.equal(throwCalls, 1, 'Latched _remoteHint from composite peer key must prevent repeat failed RPCs');
 });
+
+test('#587 L5 Antigravity 2.43.1 holder wrapper: unwrapAgentState unwraps { provider, underlyingProvider, link, holds, cancelled, gcTimer } across cloud-slice, CheckHostIdleState, and collectVisibleSubagentIds', async () => {
+  const mainCid = '24312431-aaaa-4bbb-8ccc-111111111111';
+  const fallbackCid = '24312431-aaaa-4bbb-8ccc-222222222222';
+  const delegatedSubCid = '24312431-dddd-4eee-8fff-333333333333';
+  const invokedSubCid = '24312431-dddd-4eee-8fff-444444444444';
+  const directSubCid = '24312431-dddd-4eee-8fff-555555555555';
+
+  const make243Holder = (provider, underlyingProvider = null) => ({
+    provider,
+    underlyingProvider,
+    link: { connected: true },
+    holds: 1,
+    cancelled: false,
+    gcTimer: null,
+  });
+
+  const statesMap = new Map();
+  // 1) Poisoned holder where both provider & underlyingProvider throw must NOT abort scan or spoof plain state
+  statesMap.set('broken-holder', make243Holder(
+    { getState: () => { throw new Error('provider boom'); } },
+    { getState: () => { throw new Error('underlying boom'); } }
+  ));
+  // 2) Exact Antigravity 2.43.1 holder wrapping .provider.getState() with trajectorySlice + contextWindowUsage + delegated/invoked subagents
+  statesMap.set(`peer:remote-box:${mainCid}`, make243Holder({
+    getState: () => ({
+      cascadeId: mainCid,
+      status: 1,
+      contextWindowUsage: { estimatedTokensUsed: 64000, maxContextTokens: 200000 },
+      delegatedConversations: [delegatedSubCid],
+      trajectorySlice: {
+        startIndex: 0,
+        totalStepsLength: 2,
+        stepsInSlice: [
+          { type: 'CORTEX_STEP_TYPE_USER_INPUT', status: 3, metadata: {} },
+          {
+            type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+            status: 3,
+            step: { case: 'invokeSubagent', value: { conversationId: invokedSubCid } },
+            metadata: {
+              modelInfo: { apiProvider: 24, modelName: 'gemini-4-neon-xhigh', displayName: 'Gemini 4 Neon (XHigh)' },
+              modelUsage: { apiProvider: 24, inputTokens: '5000', outputTokens: '250' },
+            },
+          },
+        ],
+        steps: [
+          { step: { case: 'invokeSubagent', value: { conversationId: invokedSubCid } } },
+        ],
+      },
+    }),
+  }));
+  // 3) Holder where provider.getState() returns null/throws and underlyingProvider.getState() supplies running state + subagent metadata
+  statesMap.set(fallbackCid, make243Holder(
+    { getState: () => null },
+    {
+      getState: () => ({
+        cascadeId: fallbackCid,
+        status: 2, // CASCADE_RUN_STATUS_RUNNING
+        contextWindowUsage: { estimatedTokensUsed: 12000, maxContextTokens: 200000 },
+        trajectorySlice: { startIndex: 0, totalStepsLength: 1, stepsInSlice: [{ type: 1, status: 2, metadata: {} }] },
+      }),
+    }
+  ));
+  statesMap.set(directSubCid, make243Holder({
+    getState: () => ({
+      cascadeId: directSubCid,
+      isSubagent: true,
+      parentConversationId: mainCid,
+      status: 1,
+    }),
+  }));
+
+  const agentMgr = {
+    // peek() returns empty shell (as on remote peer miss), forcing getAgentStates() scan
+    peek: () => ({ getState: () => ({ status: 1, trajectorySlice: { stepsInSlice: [] } }) }),
+    getAgentStates: () => statesMap,
+  };
+  const ls = {
+    async getUserStatus() { return { userStatus: {} }; },
+    async getAllCascadeTrajectories() { return { trajectorySummaries: {} }; },
+    async getCascadeTrajectory() { return { trajectory: { steps: [], generatorMetadata: [] } }; },
+  };
+  const root = { '__reactContainer$v243holder': { child: { memoizedProps: { value: ls }, sibling: { memoizedProps: { value: agentMgr } } } } };
+  const ctx = vm.createContext({
+    document: { getElementById: () => root, querySelectorAll: () => [], querySelector: () => null },
+    WeakRef: globalThis.WeakRef,
+    WeakMap, Map, Set, Date, Object, Array, Number, String, Boolean, JSON, Promise, Math,
+  });
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+
+  // Site 1: cloud-slice-fallback.mjs unwraps .provider.getState() and .underlyingProvider.getState()
+  const rMain = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: mainCid }), ctx);
+  assert.equal(rMain.ok, true, rMain.error);
+  assert.equal(rMain.data.cloudSliceFallback, true);
+  assert.equal(rMain._remoteHint, true);
+  assert.equal(rMain.data.contextWindowUsage?.estimatedTokensUsed, 64000);
+  assert.equal(rMain.data.trajectory.steps.length, 2);
+
+  const rFallback = await vm.runInContext(buildRendererRpcExpression('GetCascadeTrajectory', { cascadeId: fallbackCid }), ctx);
+  assert.equal(rFallback.ok, true, rFallback.error);
+  assert.equal(rFallback.data.cloudSliceFallback, true);
+  assert.equal(rFallback.data.contextWindowUsage?.estimatedTokensUsed, 12000);
+  assert.equal(rFallback.data.status, 2);
+
+  // Site 2: CheckHostIdleState unwraps holder and detects status=2 running inside underlyingProvider.getState()
+  const rIdle = await vm.runInContext(buildRendererRpcExpression('CheckHostIdleState', {}), ctx);
+  assert.equal(rIdle.ok, true, rIdle.error);
+  assert.equal(rIdle.data.idle, false, 'CheckHostIdleState must detect running status inside wrapped 2.43.1 holder');
+  assert.equal(rIdle.data.runningCount, 1);
+  assert.equal(rIdle.data.reason, 'agent-mgr-running');
+
+  // Site 3: collectVisibleSubagentIds unwraps holder and discovers delegated, invoked, and isSubagent entries
+  const rAll = await vm.runInContext(buildRendererRpcExpression('GetAllCascadeTrajectories', { includeVisibleMainIds: true }), ctx);
+  assert.equal(rAll.ok, true, rAll.error);
+  const subs = (rAll.data.discoveredSubagentIds || []).map((x) => `${x.id}:${x.parentId || ''}`);
+  assert.ok(subs.includes(`${delegatedSubCid}:${mainCid}`), `Missing delegated subagent in ${JSON.stringify(subs)}`);
+  assert.ok(subs.includes(`${invokedSubCid}:${mainCid}`), `Missing invoked subagent in ${JSON.stringify(subs)}`);
+  assert.ok(subs.includes(`${directSubCid}:${mainCid}`), `Missing isSubagent entry in ${JSON.stringify(subs)}`);
+});

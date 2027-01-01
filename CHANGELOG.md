@@ -39,8 +39,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 #### Targeted Bug Fixes (`#619`, `#587`, `#614`, `#618`, `#283`)
 - **Windows Explorer `/select` Path Quoting with Spaces (`#619`)**:
   - Added `buildWindowsExplorerRevealInvocation` in `vendor/omni-viewer/omni-server.mjs` using `` `/select,"${path}"` `` with `windowsVerbatimArguments: true` (`shell: false`) so files under space-containing paths select cleanly instead of opening Documents, with safe parent-directory fallback for commas, quotes, trailing backslashes, or control characters; aligned C# `InstallerForm.cs` (`FormatExplorerDirArg`) to quote `targetDir` cleanly.
-- **Remote Control Telemetry Empty-Shell & Composite-Key Fix (`#587` Layer 1)**:
-  - Hardened `vendor/pulse-dashboard/sidecars/panel/cloud-slice-fallback.mjs` with `hasSlicePayload()` so an empty shell returned by `mgr.peek(cid)` no longer short-circuits `mgr.getAgentStates()` scanning, removed the 128-entry scan cap, added delimiter-safe composite `peerId:cid` key matching (`matchesSliceKey`), isolated per-provider errors, and tagged matched remote entries with `_remoteHint: true`.
+- **Remote Control Telemetry Empty-Shell, `2.43.1` Holder Unwrap & Composite-Key Fix (`#587` Layer 1)**:
+  - Hardened `vendor/pulse-dashboard/sidecars/panel/cloud-slice-fallback.mjs` and `renderer-rpc-adapter.mjs` with unified `unwrapAgentState()` (unwrapping `Antigravity 2.43.1`'s `mgr.getAgentStates()` `{ provider, underlyingProvider, link, holds, cancelled, gcTimer }` holder wrappers via `.provider.getState()` / `.underlyingProvider.getState()` across cloud-slice fallback, `CheckHostIdleState`, and `collectVisibleSubagentIds`), added `hasSlicePayload()` so an empty shell returned by `mgr.peek(cid)` no longer short-circuits `getAgentStates()` scanning, removed the 128-entry scan cap, added delimiter-safe composite `peerId:cid` key matching (`matchesSliceKey`), isolated per-provider errors, and tagged matched remote entries with `_remoteHint: true`.
 - **Windows `User Pinned` Shortcut Directory Parity (`#614`)**:
   - Extended `src/platform/win-lnk.cjs` (`composeDefaultWindowsShortcutDirs`) to include `User Pinned\StartMenu` and `User Pinned\ImplicitAppShortcuts` alongside `TaskBar`, reaching 100% parity with C# `installer/common/ShortcutOptIn.cs`.
 - **Zero-Flash Sidebar Studio Code-Mode Filter (`#618`)**:
@@ -74,8 +74,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 #### 5 项社区实核 Bug 一锅端修复（`#619`、`#587`、`#614`、`#618`、`#283`）
 - **修复 Windows 含空格路径右键「在文件夹中显示」跳「文档」（`#619`）**：
   - 在 `vendor/omni-viewer/omni-server.mjs` 新增 `buildWindowsExplorerRevealInvocation`，保持 `shell: false` 并对安全路径采用 `` `/select,"${path}"` `` + `windowsVerbatimArguments: true`（含逗号/引号/尾反斜杠/控制符安全回退父目录），同步为 C# 安装器 `InstallerForm.cs`（`FormatExplorerDirArg`）补齐目录引号。
-- **修复 Remote Control 跨机对话空壳 `peek()` 短路与复合键漏扫（`#587` 层 1）**：
-  - 在 `vendor/pulse-dashboard/sidecars/panel/cloud-slice-fallback.mjs` 新增 `hasSlicePayload()` 防止 `mgr.peek(cid)` 空壳对象阻断 `mgr.getAgentStates()` 回退扫描，解除 128 项硬截断，支持分隔符边界安全的 `peerId:cid` 复合键匹配与单条 provider 异常隔离，并为命中的远端条目自动标记 `_remoteHint: true`。
+- **修复 Remote Control 跨机对话空壳 `peek()`、`2.43.1` holder 包装壳与复合键漏扫（`#587` 层 1）**：
+  - 在 `vendor/pulse-dashboard/sidecars/panel/cloud-slice-fallback.mjs` 与 `renderer-rpc-adapter.mjs` 统一新增 `unwrapAgentState()`，对 `Antigravity 2.43.1` `mgr.getAgentStates()` 的 `{ provider, underlyingProvider, link, holds, cancelled, gcTimer }` 外层包装壳自动解包 `.provider.getState()` / `.underlyingProvider.getState()`（一锅端覆盖云端切片回退、`CheckHostIdleState` 空闲判定与 `collectVisibleSubagentIds` 子代理发现 3 处同源调用）；同时新增 `hasSlicePayload()` 防止 `mgr.peek(cid)` 空壳阻断回退扫描、解除 128 项硬截断、支持分隔符边界安全的 `peerId:cid` 复合键匹配与单条 provider 异常隔离，并为命中的远端条目自动标记 `_remoteHint: true`。
 - **补齐 Windows `User Pinned` 快捷方式扫描目录双端一致（`#614`）**：
   - 在 `src/platform/win-lnk.cjs` 补齐 `User Pinned\StartMenu` 与 `User Pinned\ImplicitAppShortcuts`，与 C# `installer/common/ShortcutOptIn.cs` 100% 对齐。
 - **根治 Sidebar Studio Code 模式快滚虚拟列表闪现 Chat 会话（`#618`）**：

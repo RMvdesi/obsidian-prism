@@ -553,7 +553,7 @@ const readLiveAgentState = (cid) => {
     const mgr = findAgentMgr();
     if (!mgr) return null;
     const prov = mgr.peek(cid) || mgr.peek(String(cid || '').toLowerCase());
-    const st = prov && typeof prov.getState === 'function' ? prov.getState() : null;
+    const st = unwrapAgentState(prov);
     if (!st || typeof st !== 'object') return null;
     const contextWindowUsage = projectContextWindowUsage(st.contextWindowUsage);
     const compactedAtStepIndices = projectCompactedIndices(st.compactedAtStepIndices || st.compactionInfo);
@@ -617,7 +617,7 @@ if (params.method === 'CheckHostIdleState') {
       const states = mgr.getAgentStates();
       const vals = states instanceof Map ? [...states.values()] : states && typeof states === 'object' ? Object.values(states) : [];
       for (let i = 0; i < vals.length; i += 1) {
-        const st = vals[i] && typeof vals[i].getState === 'function' ? vals[i].getState() : vals[i];
+        const st = unwrapAgentState(vals[i]);
         if (st && isRunningStatus(st.status)) {
           runningCount += 1;
           if (reason === 'idle') reason = 'agent-mgr-running';
@@ -812,7 +812,7 @@ const collectVisibleSubagentIds = (mainIds) => {
           : [];
       for (let i = 0; i < entries.length && found.size < 512; i += 1) {
         const [rawKey, rawProv] = entries[i];
-        const st = rawProv && typeof rawProv.getState === 'function' ? rawProv.getState() : rawProv;
+        const st = unwrapAgentState(rawProv);
         if (!st || typeof st !== 'object') continue;
         const selfId = guidRe.test(String(st.cascadeId || ''))
           ? String(st.cascadeId).toLowerCase()

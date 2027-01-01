@@ -39,16 +39,30 @@ const isCompositePeerKey = (rawKey, lowerCid) => {
   const k = String(rawKey || '').trim().toLowerCase();
   return Boolean(k && lowerCid && k !== lowerCid && matchesSliceKey(k, lowerCid));
 };
+const unwrapAgentState = (rawProv) => {
+  if (!rawProv || typeof rawProv !== 'object') return null;
+  let hadGetter = false;
+  const cands = [rawProv];
+  try { if (rawProv.provider && typeof rawProv.provider === 'object') cands.push(rawProv.provider); } catch {}
+  try { if (rawProv.underlyingProvider && typeof rawProv.underlyingProvider === 'object') cands.push(rawProv.underlyingProvider); } catch {}
+  for (let i = 0; i < cands.length; i += 1) {
+    const cand = cands[i];
+    if (typeof cand.getState !== 'function') continue;
+    hadGetter = true;
+    try {
+      const st = cand.getState();
+      if (st && typeof st === 'object') return st;
+    } catch {}
+  }
+  return hadGetter ? null : rawProv;
+};
 const findSliceAgentState = (mgr, cid, lowerCid, projectCwu) => {
   let shellFallback = null;
   let direct = null;
   try {
     direct = (typeof mgr.peek === 'function' && (mgr.peek(cid) || mgr.peek(lowerCid))) || null;
   } catch {}
-  let directSt = null;
-  try {
-    directSt = direct && typeof direct.getState === 'function' ? direct.getState() : direct;
-  } catch {}
+  const directSt = unwrapAgentState(direct);
   if (directSt && typeof directSt === 'object') {
     if (hasSlicePayload(directSt, projectCwu)) return { st: directSt, remoteByKey: false };
     shellFallback = { st: directSt, remoteByKey: false };
@@ -70,12 +84,7 @@ const findSliceAgentState = (mgr, cid, lowerCid, projectCwu) => {
   for (const entry of iter) {
     if (!entry) continue;
     const rawKey = entry[0], rawProv = entry[1];
-    let st = null;
-    try {
-      st = rawProv && typeof rawProv.getState === 'function' ? rawProv.getState() : rawProv;
-    } catch {
-      continue;
-    }
+    const st = unwrapAgentState(rawProv);
     if (!st || typeof st !== 'object') continue;
     const c1 = String(st.cascadeId || '').trim().toLowerCase();
     const c2 = String(st.conversationId || '').trim().toLowerCase();
