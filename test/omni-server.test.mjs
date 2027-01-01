@@ -1255,62 +1255,31 @@ test('#619 Windows explorer.exe revealInFolder quotes /select paths verbatim, gu
   fs.writeFileSync(plainFile, 'plain ok\n', 'utf8');
   fs.writeFileSync(commaFile, 'comma ok\n', 'utf8');
 
-  const spawns = [];
-  const winServer = new OmniServer({
-    rootDir: tmpDir,
-    execHooks: {
-      platform: 'win32',
-      spawnReveal: (cmd, args, opts) => {
-        spawns.push({ cmd, args, opts });
-        return { on() {}, unref() {} };
-      },
-    },
-  });
+  // 1) Cross-platform pure-unit verification of buildWindowsExplorerRevealInvocation (all 7 Windows edge cases)
+  const spInv = buildWindowsExplorerRevealInvocation('C:\\My Workspace\\test file.txt', false);
+  assert.deepEqual(spInv.args, ['/select,"C:\\My Workspace\\test file.txt"']);
+  assert.equal(spInv.opts.windowsVerbatimArguments, true);
+  assert.equal(spInv.opts.shell, false);
+  assert.equal(spInv.opts.detached, true);
+  assert.equal(spInv.opts.stdio, 'ignore');
+  assert.equal(spInv.opts.windowsHide, false);
 
-  // 1) Live spawnReveal edge cases through handleRpcAction (spaces, no-spaces, comma fallback, directory)
-  const rSpace = await winServer.handleRpcAction('revealInFolder', { path: spaceFile });
-  const rPlain = await winServer.handleRpcAction('revealInFolder', { path: plainFile });
-  const rComma = await winServer.handleRpcAction('revealInFolder', { path: commaFile });
-  const rDir = await winServer.handleRpcAction('revealInFolder', { path: spaceDir });
-  assert.equal(rSpace.ok, true);
-  assert.equal(rPlain.ok, true);
-  assert.equal(rComma.ok, true);
-  assert.equal(rDir.ok, true);
-  assert.equal(spawns.length, 4);
+  const plInv = buildWindowsExplorerRevealInvocation('C:\\Workspace\\plain.txt', false);
+  assert.deepEqual(plInv.args, ['/select,"C:\\Workspace\\plain.txt"']);
+  assert.equal(plInv.opts.windowsVerbatimArguments, true);
+  assert.equal(plInv.opts.shell, false);
 
-  const realSpaceWin = fs.realpathSync.native(spaceFile).replace(/\//g, '\\');
-  const realPlainWin = fs.realpathSync.native(plainFile).replace(/\//g, '\\');
-  const realCommaWin = fs.realpathSync.native(commaFile).replace(/\//g, '\\');
-  const realDirWin = fs.realpathSync.native(spaceDir).replace(/\//g, '\\');
+  const cmInv = buildWindowsExplorerRevealInvocation('C:\\My Workspace\\report,final.txt', false);
+  assert.deepEqual(cmInv.args, ['C:\\My Workspace']);
+  assert.equal(cmInv.opts.windowsVerbatimArguments, undefined);
+  assert.equal(cmInv.opts.shell, false);
 
-  // Edge 1: file with spaces -> /select,"<winPath>" + windowsVerbatimArguments:true + shell:false
-  assert.equal(spawns[0].cmd, 'explorer.exe');
-  assert.deepEqual(spawns[0].args, [`/select,"${realSpaceWin}"`]);
-  assert.equal(spawns[0].opts.windowsVerbatimArguments, true);
-  assert.equal(spawns[0].opts.shell, false);
-  assert.equal(spawns[0].opts.detached, true);
-  assert.equal(spawns[0].opts.stdio, 'ignore');
-  assert.equal(spawns[0].opts.windowsHide, false);
+  const drInv = buildWindowsExplorerRevealInvocation('C:\\My Workspace', true);
+  assert.deepEqual(drInv.args, ['C:\\My Workspace']);
+  assert.equal(drInv.opts.windowsVerbatimArguments, undefined);
+  assert.equal(drInv.opts.shell, false);
 
-  // Edge 2: file without spaces -> /select,"<winPath>" + windowsVerbatimArguments:true + shell:false
-  assert.equal(spawns[1].cmd, 'explorer.exe');
-  assert.deepEqual(spawns[1].args, [`/select,"${realPlainWin}"`]);
-  assert.equal(spawns[1].opts.windowsVerbatimArguments, true);
-  assert.equal(spawns[1].opts.shell, false);
-
-  // Edge 3: file with comma -> parent directory fallback, NO windowsVerbatimArguments
-  assert.equal(spawns[2].cmd, 'explorer.exe');
-  assert.deepEqual(spawns[2].args, [path.win32.dirname(realCommaWin)]);
-  assert.equal(spawns[2].opts.windowsVerbatimArguments, undefined);
-  assert.equal(spawns[2].opts.shell, false);
-
-  // Edge 4: directory with spaces -> [dirWinPath], NO windowsVerbatimArguments
-  assert.equal(spawns[3].cmd, 'explorer.exe');
-  assert.deepEqual(spawns[3].args, [realDirWin]);
-  assert.equal(spawns[3].opts.windowsVerbatimArguments, undefined);
-  assert.equal(spawns[3].opts.shell, false);
-
-  // Edge 5 & 6: embedded quote & trailing backslash (non-NTFS-creatable on win32) -> safe parent dir fallback
+  // Edge 5, 6, 7: embedded quote, trailing backslash, control char -> safe parent dir fallback
   const quoteInv = buildWindowsExplorerRevealInvocation('C:\\My Workspace\\bad"quote.txt', false);
   assert.deepEqual(quoteInv.args, ['C:\\My Workspace']);
   assert.equal(quoteInv.opts.windowsVerbatimArguments, undefined);
@@ -1325,6 +1294,76 @@ test('#619 Windows explorer.exe revealInFolder quotes /select paths verbatim, gu
   assert.deepEqual(ctrlInv.args, ['C:\\My Workspace']);
   assert.equal(ctrlInv.opts.windowsVerbatimArguments, undefined);
   assert.equal(ctrlInv.opts.shell, false);
+
+  // 2) Live handleRpcAction('revealInFolder') end-to-end verification (real filesystem per host OS)
+  // Note: on Linux/macOS, os.tmpdir() lives under /tmp or /var, which win32 intentionally rejects as REMOTE_PATH.
+  const realSpaceWin = fs.realpathSync.native(spaceFile).replace(/\//g, '\\');
+  const realPlainWin = fs.realpathSync.native(plainFile).replace(/\//g, '\\');
+  const realCommaWin = fs.realpathSync.native(commaFile).replace(/\//g, '\\');
+  const realDirWin = fs.realpathSync.native(spaceDir).replace(/\//g, '\\');
+
+  if (process.platform === 'win32') {
+    const spawns = [];
+    const winServer = new OmniServer({
+      rootDir: tmpDir,
+      execHooks: {
+        platform: 'win32',
+        spawnReveal: (cmd, args, opts) => {
+          spawns.push({ cmd, args, opts });
+          return { on() {}, unref() {} };
+        },
+      },
+    });
+
+    const rSpace = await winServer.handleRpcAction('revealInFolder', { path: spaceFile });
+    const rPlain = await winServer.handleRpcAction('revealInFolder', { path: plainFile });
+    const rComma = await winServer.handleRpcAction('revealInFolder', { path: commaFile });
+    const rDir = await winServer.handleRpcAction('revealInFolder', { path: spaceDir });
+    assert.equal(rSpace.ok, true);
+    assert.equal(rPlain.ok, true);
+    assert.equal(rComma.ok, true);
+    assert.equal(rDir.ok, true);
+    assert.equal(spawns.length, 4);
+
+    assert.equal(spawns[0].cmd, 'explorer.exe');
+    assert.deepEqual(spawns[0].args, [`/select,"${realSpaceWin}"`]);
+    assert.equal(spawns[0].opts.windowsVerbatimArguments, true);
+    assert.equal(spawns[0].opts.shell, false);
+    assert.equal(spawns[0].opts.detached, true);
+    assert.equal(spawns[0].opts.stdio, 'ignore');
+    assert.equal(spawns[0].opts.windowsHide, false);
+
+    assert.equal(spawns[1].cmd, 'explorer.exe');
+    assert.deepEqual(spawns[1].args, [`/select,"${realPlainWin}"`]);
+    assert.equal(spawns[1].opts.windowsVerbatimArguments, true);
+    assert.equal(spawns[1].opts.shell, false);
+
+    assert.equal(spawns[2].cmd, 'explorer.exe');
+    assert.deepEqual(spawns[2].args, [path.win32.dirname(realCommaWin)]);
+    assert.equal(spawns[2].opts.windowsVerbatimArguments, undefined);
+    assert.equal(spawns[2].opts.shell, false);
+
+    assert.equal(spawns[3].cmd, 'explorer.exe');
+    assert.deepEqual(spawns[3].args, [realDirWin]);
+    assert.equal(spawns[3].opts.windowsVerbatimArguments, undefined);
+    assert.equal(spawns[3].opts.shell, false);
+  } else {
+    const spawns = [];
+    const nativeServer = new OmniServer({
+      rootDir: tmpDir,
+      execHooks: {
+        spawnReveal: (cmd, args, opts) => {
+          spawns.push({ cmd, args, opts });
+          return { on() {}, unref() {} };
+        },
+      },
+    });
+    const rSpace = await nativeServer.handleRpcAction('revealInFolder', { path: spaceFile });
+    assert.equal(rSpace.ok, true);
+    assert.equal(spawns.length, 1);
+    assert.equal(spawns[0].opts.shell, false);
+    assert.equal(spawns[0].cmd, process.platform === 'darwin' ? 'open' : 'xdg-open');
+  }
 
   // InstallerForm.cs contract: never pass unquoted targetDir directly to Process.Start("explorer.exe", targetDir)
   const installerFormSrc = fs.readFileSync(
