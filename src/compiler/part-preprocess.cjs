@@ -338,9 +338,11 @@ function stripUpstreamDeadVarsAndCalls(src) {
 function stripUnusedUpstreamMenuObserver(src) {
   const preCleaned = stripUpstreamDeadVarsAndCalls(src)
     .replace(/if\s*\(\s*typeof\s+window\s*!==\s*"undefined"\s*&&[\s\S]*?(?=\nreturn\s*\{)/, '')
-    .replace(/(var\s+SLIDER_CSS\s*=\s*)("(?:\\.|[^"\\])*")/, (full, p1, lit) => {
+    .replace(/(var\s+SLIDER_CSS\s*=\s*)((?:"(?:\\.|[^"\\])*"\s*(?:\+\s*)?)+)/, (full, p1, litExpr) => {
       try {
-        const rawCss = JSON.parse(lit);
+        const parts = litExpr.match(/"(?:\\.|[^"\\])*"/g);
+        if (!parts || !parts.length) return full;
+        const rawCss = parts.map((s) => JSON.parse(s)).join('');
         const cleaned = rawCss
           .replace(/(?<=^|\})[^{}]*\.ces-set[^{}]*\{[^{}]*\}/g, '')
           .replace(/\.ces-panel-shaking,\s*/g, '');
