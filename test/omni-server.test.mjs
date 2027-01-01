@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -12,6 +13,7 @@ import {
   isSensitiveFilePath,
   isBlockedUncPath,
   detectPreviewKind,
+  buildWindowsExplorerRevealInvocation,
 } from '../vendor/omni-viewer/omni-server.mjs';
 
 function httpGetRaw(urlStr, headers = {}) {
@@ -1237,5 +1239,183 @@ test('Issue #613: Omni path security permits clean ~/.gemini/antigravity/scratch
     assert.equal(adsOpen.ok, false, 'openExternal must block executable ADS stream');
     assert.equal(adsOpen.blocked, true);
     assert.equal(openedExternal.length, openedBefore);
+  }
+});
+
+test('#619 Windows explorer.exe revealInFolder quotes /select paths verbatim, guards commas/quotes/trailing-slash, and verifies real GetCommandLineW()', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-omni-619-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const spaceDir = path.join(tmpDir, 'My Workspace');
+  fs.mkdirSync(spaceDir, { recursive: true });
+  const spaceFile = path.join(spaceDir, 'test file.txt');
+  const plainFile = path.join(tmpDir, 'plain.txt');
+  const commaFile = path.join(spaceDir, 'report,final.txt');
+  fs.writeFileSync(spaceFile, 'space ok\n', 'utf8');
+  fs.writeFileSync(plainFile, 'plain ok\n', 'utf8');
+  fs.writeFileSync(commaFile, 'comma ok\n', 'utf8');
+
+  const spawns = [];
+  const winServer = new OmniServer({
+    rootDir: tmpDir,
+    execHooks: {
+      platform: 'win32',
+      spawnReveal: (cmd, args, opts) => {
+        spawns.push({ cmd, args, opts });
+        return { on() {}, unref() {} };
+      },
+    },
+  });
+
+  // 1) Live spawnReveal edge cases through handleRpcAction (spaces, no-spaces, comma fallback, directory)
+  const rSpace = await winServer.handleRpcAction('revealInFolder', { path: spaceFile });
+  const rPlain = await winServer.handleRpcAction('revealInFolder', { path: plainFile });
+  const rComma = await winServer.handleRpcAction('revealInFolder', { path: commaFile });
+  const rDir = await winServer.handleRpcAction('revealInFolder', { path: spaceDir });
+  assert.equal(rSpace.ok, true);
+  assert.equal(rPlain.ok, true);
+  assert.equal(rComma.ok, true);
+  assert.equal(rDir.ok, true);
+  assert.equal(spawns.length, 4);
+
+  const realSpaceWin = fs.realpathSync.native(spaceFile).replace(/\//g, '\\');
+  const realPlainWin = fs.realpathSync.native(plainFile).replace(/\//g, '\\');
+  const realCommaWin = fs.realpathSync.native(commaFile).replace(/\//g, '\\');
+  const realDirWin = fs.realpathSync.native(spaceDir).replace(/\//g, '\\');
+
+  // Edge 1: file with spaces -> /select,"<winPath>" + windowsVerbatimArguments:true + shell:false
+  assert.equal(spawns[0].cmd, 'explorer.exe');
+  assert.deepEqual(spawns[0].args, [`/select,"${realSpaceWin}"`]);
+  assert.equal(spawns[0].opts.windowsVerbatimArguments, true);
+  assert.equal(spawns[0].opts.shell, false);
+  assert.equal(spawns[0].opts.detached, true);
+  assert.equal(spawns[0].opts.stdio, 'ignore');
+  assert.equal(spawns[0].opts.windowsHide, false);
+
+  // Edge 2: file without spaces -> /select,"<winPath>" + windowsVerbatimArguments:true + shell:false
+  assert.equal(spawns[1].cmd, 'explorer.exe');
+  assert.deepEqual(spawns[1].args, [`/select,"${realPlainWin}"`]);
+  assert.equal(spawns[1].opts.windowsVerbatimArguments, true);
+  assert.equal(spawns[1].opts.shell, false);
+
+  // Edge 3: file with comma -> parent directory fallback, NO windowsVerbatimArguments
+  assert.equal(spawns[2].cmd, 'explorer.exe');
+  assert.deepEqual(spawns[2].args, [path.win32.dirname(realCommaWin)]);
+  assert.equal(spawns[2].opts.windowsVerbatimArguments, undefined);
+  assert.equal(spawns[2].opts.shell, false);
+
+  // Edge 4: directory with spaces -> [dirWinPath], NO windowsVerbatimArguments
+  assert.equal(spawns[3].cmd, 'explorer.exe');
+  assert.deepEqual(spawns[3].args, [realDirWin]);
+  assert.equal(spawns[3].opts.windowsVerbatimArguments, undefined);
+  assert.equal(spawns[3].opts.shell, false);
+
+  // Edge 5 & 6: embedded quote & trailing backslash (non-NTFS-creatable on win32) -> safe parent dir fallback
+  const quoteInv = buildWindowsExplorerRevealInvocation('C:\\My Workspace\\bad"quote.txt', false);
+  assert.deepEqual(quoteInv.args, ['C:\\My Workspace']);
+  assert.equal(quoteInv.opts.windowsVerbatimArguments, undefined);
+  assert.equal(quoteInv.opts.shell, false);
+
+  const slashInv = buildWindowsExplorerRevealInvocation('C:\\My Workspace\\nested\\', false);
+  assert.deepEqual(slashInv.args, ['C:\\My Workspace']);
+  assert.equal(slashInv.opts.windowsVerbatimArguments, undefined);
+  assert.equal(slashInv.opts.shell, false);
+
+  const ctrlInv = buildWindowsExplorerRevealInvocation('C:\\My Workspace\\bad\nfile.txt', false);
+  assert.deepEqual(ctrlInv.args, ['C:\\My Workspace']);
+  assert.equal(ctrlInv.opts.windowsVerbatimArguments, undefined);
+  assert.equal(ctrlInv.opts.shell, false);
+
+  // InstallerForm.cs contract: never pass unquoted targetDir directly to Process.Start("explorer.exe", targetDir)
+  const installerFormSrc = fs.readFileSync(
+    new URL('../installer/setup/InstallerForm.cs', import.meta.url),
+    'utf8'
+  );
+  assert.equal(
+    /Process\.Start\s*\(\s*"explorer\.exe"\s*,\s*targetDir\s*\)/.test(installerFormSrc),
+    false,
+    'InstallerForm.cs must not pass unquoted targetDir directly to explorer.exe'
+  );
+  assert.match(installerFormSrc, /FormatExplorerDirArg\s*\(\s*targetDir\s*\)/);
+
+  // Real Windows CreateProcessW / GetCommandLineW() empirical verification
+  if (process.platform === 'win32') {
+    const spaceInv = buildWindowsExplorerRevealInvocation(realSpaceWin, false);
+    const script = 'console.log(JSON.stringify(process.argv.slice(1)))';
+    const nodeVer = spawnSync(process.execPath, ['-e', `"${script}"`, '--', ...spaceInv.args], {
+      argv0: 'node',
+      windowsVerbatimArguments: true,
+      shell: false,
+      encoding: 'utf8',
+    });
+    assert.equal(nodeVer.status, 0, nodeVer.stderr);
+    assert.deepEqual(
+      JSON.parse(nodeVer.stdout.trim()),
+      [`/select,${realSpaceWin}`],
+      'With windowsVerbatimArguments:true, CommandLineToArgvW must unquote /select,"<path>" into one clean token'
+    );
+
+    const nodeNonVer = spawnSync(process.execPath, ['-e', script, '--', ...spaceInv.args], {
+      windowsVerbatimArguments: false,
+      shell: false,
+      encoding: 'utf8',
+    });
+    assert.equal(nodeNonVer.status, 0, nodeNonVer.stderr);
+    assert.deepEqual(
+      JSON.parse(nodeNonVer.stdout.trim()),
+      [`/select,"${realSpaceWin}"`],
+      'Without windowsVerbatimArguments:true, libuv escapes inner quotes which breaks explorer.exe'
+    );
+
+    // Literal raw GetCommandLineW() probe via .NET Framework csc.exe (Environment.CommandLine)
+    const winDir = process.env.WINDIR || 'C:\\Windows';
+    const cscPath = path.join(winDir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+    if (fs.existsSync(cscPath)) {
+      const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-619-cmdline-'));
+      try {
+        const probeCs = path.join(probeDir, 'CmdProbe.cs');
+        const probeExe = path.join(probeDir, 'cmdprobe.exe');
+        fs.writeFileSync(
+          probeCs,
+          'using System;\nclass CmdProbe { static void Main() { Console.WriteLine(Environment.CommandLine); } }\n',
+          'utf8'
+        );
+        execFileSync(cscPath, ['/nologo', '/warnaserror', `/out:${probeExe}`, probeCs], { stdio: 'pipe' });
+
+        const rawSelect = spawnSync(probeExe, spaceInv.args, {
+          windowsVerbatimArguments: spaceInv.opts.windowsVerbatimArguments,
+          shell: false,
+          encoding: 'utf8',
+        });
+        assert.equal(rawSelect.status, 0, rawSelect.stderr);
+        const cmdLineSelect = rawSelect.stdout.trim();
+        assert.equal(
+          cmdLineSelect.endsWith(` /select,"${realSpaceWin}"`),
+          true,
+          `GetCommandLineW() must end with unquoted /select,"<path>", got: ${cmdLineSelect}`
+        );
+        assert.equal(
+          cmdLineSelect.includes('"/select,'),
+          false,
+          `GetCommandLineW() must NOT wrap /select, in outer quotes, got: ${cmdLineSelect}`
+        );
+
+        const dirInv = buildWindowsExplorerRevealInvocation(realDirWin, true);
+        const rawDir = spawnSync(probeExe, dirInv.args, {
+          windowsVerbatimArguments: dirInv.opts.windowsVerbatimArguments,
+          shell: false,
+          encoding: 'utf8',
+        });
+        assert.equal(rawDir.status, 0, rawDir.stderr);
+        const cmdLineDir = rawDir.stdout.trim();
+        assert.equal(
+          cmdLineDir.endsWith(` "${realDirWin}"`),
+          true,
+          `Directory path with spaces must be quoted by libuv in GetCommandLineW(), got: ${cmdLineDir}`
+        );
+      } finally {
+        fs.rmSync(probeDir, { recursive: true, force: true });
+      }
+    }
   }
 });

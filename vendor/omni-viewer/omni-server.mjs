@@ -115,6 +115,27 @@ const VIEWER_CSP = [
 
 export const SANDBOX_HTML_CSP = "sandbox allow-scripts; connect-src 'none'; form-action 'none'; navigate-to 'none'";
 
+export function buildWindowsExplorerRevealInvocation(winPath, isDir) {
+  const normalized = String(winPath || '').replace(/\//g, '\\');
+  const baseOpts = { detached: true, stdio: 'ignore', windowsHide: false, shell: false };
+  if (isDir) {
+    return { args: [normalized], opts: baseOpts };
+  }
+  const canSelectVerbatim =
+    Boolean(normalized) &&
+    !/[\x00-\x1f\x7f]/.test(normalized) &&
+    !normalized.includes(',') &&
+    !normalized.includes('"') &&
+    !normalized.endsWith('\\');
+  if (canSelectVerbatim) {
+    return {
+      args: [`/select,"${normalized}"`],
+      opts: { ...baseOpts, windowsVerbatimArguments: true },
+    };
+  }
+  return { args: [path.win32.dirname(normalized)], opts: baseOpts };
+}
+
 export class OmniServer {
   constructor(options = {}) {
     this.host = '127.0.0.1';
@@ -976,12 +997,10 @@ export class OmniServer {
         return { ok: true, absPath, isDir, skippedInTest: true };
       }
       if (plat === 'win32') {
-        const winPath = realTarget.replace(/\//g, '\\');
-        // explorer.exe /select, splits on ASCII commas; fall back to opening the parent directory.
-        const args = isDir
-          ? [winPath]
-          : (winPath.includes(',') ? [path.win32.dirname(winPath)] : [`/select,${winPath}`]);
-        const child = spawnFn('explorer.exe', args, { detached: true, stdio: 'ignore', windowsHide: false, shell: false });
+        // On Windows, libuv wraps unquoted /select,<path with spaces> in outer quotes, breaking explorer.exe.
+        // Pass /select,"<path>" verbatim when free of commas, quotes, and trailing backslashes; otherwise open parent dir.
+        const { args, opts } = buildWindowsExplorerRevealInvocation(realTarget, isDir);
+        const child = spawnFn('explorer.exe', args, opts);
         child?.on?.('error', () => {});
         child?.unref?.();
       } else if (plat === 'darwin') {

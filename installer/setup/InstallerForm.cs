@@ -165,7 +165,16 @@ namespace AgyClaudeStyle.Installer
                     string targetDir = (!string.IsNullOrEmpty(_activePluginDir) && Directory.Exists(_activePluginDir))
                         ? _activePluginDir
                         : _activeInstallDir;
-                    if (!string.IsNullOrEmpty(targetDir) && Directory.Exists(targetDir)) Process.Start("explorer.exe", targetDir);
+                    if (!string.IsNullOrEmpty(targetDir) && Directory.Exists(targetDir))
+                    {
+                        string explorerArg = FormatExplorerDirArg(targetDir);
+                        if (!string.IsNullOrEmpty(explorerArg))
+                        {
+                            ProcessStartInfo psi = new ProcessStartInfo("explorer.exe", explorerArg);
+                            psi.UseShellExecute = false;
+                            Process.Start(psi);
+                        }
+                    }
                 }
                 catch { }
             };
@@ -635,6 +644,19 @@ namespace AgyClaudeStyle.Installer
                 _closeBtn.Enabled = true;
                 UpdateInstallButtonStyle();
             }
+        }
+
+        internal static string FormatExplorerDirArg(string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return string.Empty;
+            string full = Path.GetFullPath(dir);
+            string trimmed = full.TrimEnd('\\', '/');
+            if (trimmed.Length == 2 && trimmed[1] == ':')
+            {
+                return trimmed + "\\";
+            }
+            if (trimmed.IndexOf('"') >= 0) return string.Empty;
+            return "\"" + trimmed + "\"";
         }
 
         private void SetButtonsEnabled(bool enabled)

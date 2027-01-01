@@ -1731,9 +1731,12 @@ test('security-sidecar: revealInFolder remote/rawUri/workspaceHint/win32 comma a
     const realSpaceWin = (await fs.promises.realpath(spaceFile)).replace(/\//g, '\\');
     const realCommaWin = (await fs.promises.realpath(commaFile)).replace(/\//g, '\\');
     const realDirWin = (await fs.promises.realpath(subDir)).replace(/\//g, '\\');
-    assert.deepEqual(spawns[0].args, [`/select,${realSpaceWin}`]);
+    assert.deepEqual(spawns[0].args, [`/select,"${realSpaceWin}"`]);
+    assert.equal(spawns[0].opts.windowsVerbatimArguments, true);
     assert.deepEqual(spawns[1].args, [path.win32.dirname(realCommaWin)]);
+    assert.equal(spawns[1].opts.windowsVerbatimArguments, undefined);
     assert.deepEqual(spawns[2].args, [realDirWin]);
+    assert.equal(spawns[2].opts.windowsVerbatimArguments, undefined);
     for (const s of spawns) {
       assert.equal(s.cmd, 'explorer.exe');
       assert.equal(s.opts.shell, false);
