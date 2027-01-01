@@ -445,6 +445,7 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
       if (!preserveRuntimeState) { try { delete window.__agPrismSidebarI18n; } catch {} }
       try {
         document.getElementById('ag-prism-sidebar-studio-css')?.remove();
+        document.getElementById('ag-prism-chat-row-filter-css')?.remove();
         document.querySelectorAll('[data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal').forEach((n) => n.remove());
         if (!preserveRuntimeState && document.documentElement) {
           ['data-ag-prism-mode', 'data-ag-prism-chat-kind', 'data-ag-prism-chat-telemetry', 'data-ag-cs-space', 'data-ag-cs-space-palette', 'data-ag-cs-space-accent'].forEach((a) => document.documentElement.removeAttribute(a));

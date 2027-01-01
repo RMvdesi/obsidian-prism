@@ -294,13 +294,15 @@
       if (!destroyed && node) UI.flashLocateTarget(locateBox, node, after);
     };
 
-    function locateActiveConversation() {
+    function locateActiveConversation(retried) {
       if (destroyed || !enabled || !doc) return { ok: false, reason: 'disabled' };
+      const isRetry = retried === true;
       clearLocate();
       const listEl = qs(doc, SIDEBAR_SEL);
       if (ga(docEl(), 'data-ag-cs-sidebar-collapsed') === '1' || !listEl || !listEl.getBoundingClientRect?.().width) {
+        if (isRetry) { showToast(L().locateEmpty); return { ok: false, reason: 'sidebar-collapsed' }; }
         const tog = qs(doc, '[data-testid="sidebar-toggle"]');
-        if (tog) { safe(() => tog.click?.()); locateOpenTm = after(() => { locateOpenTm = 0; !destroyed && locateActiveConversation(); }, 180); return { ok: true, openingSidebar: true }; }
+        if (tog) { safe(() => tog.click?.()); locateOpenTm = after(() => { locateOpenTm = 0; !destroyed && locateActiveConversation(true); }, 180); return { ok: true, openingSidebar: true }; }
       }
       const cid = host.getActiveCascadeId(), pid = host.getActiveProjectId();
       if (!listEl || (!cid && !pid)) { showToast(L().locateEmpty); return { ok: false, reason: 'empty' }; }
@@ -315,7 +317,9 @@
         if (!isProjExpanded(proj.id)) { state.expandedProjects[proj.id] = true; dirty = settle = true; }
         if (cid && (projConvs.get(proj.id) || []).findIndex((c) => c.cascadeId === cid) >= UI.MAX_VISIBLE_CONVS) { showAllPids.add(proj.id); settle = true; }
         if (ga(qs(listEl, ROOT_SEL), 'data-ag-projects-collapsed') === '1' || qs(listEl, '[data-testid="section-header"][data-title="Projects"][data-collapsed="true"]')) {
-          host.locateNativeTarget(listEl, '', proj.id, null); settle = true;
+          const expRes = host.locateNativeTarget(listEl, '', '', null, { sectionId: 'main-section-header' });
+          locateCancel = expRes?.cancel || null;
+          settle = true;
         }
         dirty && saveState();
         lastSig = ''; renderPartitions();
@@ -327,6 +331,7 @@
           return { ok: true, target: 'partition', projectId: proj.id, cascadeId: cid };
         }
       }
+      if (locateCancel) { safe(locateCancel); locateCancel = null; }
       const res = host.locateNativeTarget(listEl, cid, proj?.id || pid || '', (el) => !destroyed && el && flashLocate(el));
       locateCancel = res?.cancel || null;
       if (!res?.found) { showToast(L().locateEmpty); return { ok: false, reason: 'not-found' }; }

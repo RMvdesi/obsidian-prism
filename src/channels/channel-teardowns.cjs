@@ -43,6 +43,7 @@ const SIDEBAR_REMOVE_EXPRESSION = `(() => {
   try { window.__agPrismSidebar?.destroy?.({ preserveRuntimeState: false }); } catch {}
   try { window.__agPrismSidebarBridge?.dispose?.(); } catch {}
   try { document.getElementById?.('ag-prism-sidebar-studio-css')?.remove?.(); } catch {}
+  try { document.getElementById?.('ag-prism-chat-row-filter-css')?.remove?.(); } catch {}
   try { document.querySelectorAll?.('[data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal')?.forEach?.((n) => n.remove()); } catch {}
   try {
     if (document.documentElement) {

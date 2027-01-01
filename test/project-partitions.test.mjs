@@ -2838,3 +2838,182 @@ test('Ch17 locateActiveConversation: mounts top-bar button beside sidebar-search
     globalThis.document = origD;
   }
 });
+
+test('Ch17 locateActiveConversation hardening: P1-1 collapsed-sidebar max-1-retry guard, P1-2 section-only Projects expand + cancel cleanup, P2-3 3-way header match, and teardown hygiene', async () => {
+  const projects = [
+    { id: 'proj-part', name: 'PartitionProj' },
+    { id: 'raw-proj-id', name: 'RawIdProj' },
+    { id: 'grp-proj-id', name: 'GroupIdProj' },
+  ];
+  const summaries = {
+    'cid-p-1': { summary: 'Part Conv 1', trajectoryMetadata: { projectId: 'proj-part' }, lastModifiedTime: 1001 },
+  };
+  const dom = createPartitionsMiniDom({ projects, summaries });
+  const origW = globalThis.window, origD = globalThis.document;
+  globalThis.window = dom.win; globalThis.document = dom.doc;
+  let ctrl = null;
+  let ctrl2 = null;
+  try {
+    const origCreate = dom.doc.createElement;
+    const scrolled = [];
+    dom.doc.createElement = (tag) => {
+      const n = origCreate(tag);
+      n.scrollIntoView = (opt) => scrolled.push({ el: n, opt });
+      return n;
+    };
+
+    ctrl = partitionsFactory.mountProjectPartitions({ root: dom.win, doc: dom.doc, config: { projectPartitions: 'on', language: 'en' } });
+    const partId = ctrl.createPartition('Work').partition.id;
+    ctrl.assignProjectToPartition('proj-part', partId);
+
+    const activeRow = dom.doc.createElement('div');
+    activeRow.setAttribute('data-testid', 'conversation-row-sidebar');
+    activeRow.setAttribute('data-selected', 'true');
+    activeRow.setAttribute('data-cascade-id', 'cid-p-1');
+    dom.sidebar.appendChild(activeRow);
+
+    // [P1-1a] Collapsed sidebar where toggle fails to expand must click at most ONCE (no 180ms infinite loop)
+    let toggleClicks = 0;
+    let shouldUncollapseOnClick = false;
+    const togBtn = dom.doc.createElement('button');
+    togBtn.setAttribute('data-testid', 'sidebar-toggle');
+    togBtn.click = () => {
+      toggleClicks += 1;
+      if (shouldUncollapseOnClick) dom.doc.documentElement.removeAttribute('data-ag-cs-sidebar-collapsed');
+    };
+    dom.doc.body.appendChild(togBtn);
+    dom.doc.documentElement.setAttribute('data-ag-cs-sidebar-collapsed', '1');
+
+    const firstOpen = ctrl.locateActiveConversation({ type: 'click' }); // non-boolean truthy arg must NOT act as retry
+    assert.deepEqual(firstOpen, { ok: true, openingSidebar: true });
+    assert.equal(toggleClicks, 1);
+    await new Promise((r) => setTimeout(r, 420));
+    assert.equal(toggleClicks, 1, 'P1-1: collapsed sidebar must not re-click sidebar-toggle in an infinite 180ms loop');
+    assert.equal(dom.doc.querySelector('.ag-prism-part-toast-msg')?.textContent, 'No active chat');
+
+    // [P1-1b] When sidebar-toggle DOES expand the sidebar, the single retry locates the conversation cleanly
+    shouldUncollapseOnClick = true;
+    const secondOpen = ctrl.locateActiveConversation();
+    assert.deepEqual(secondOpen, { ok: true, openingSidebar: true });
+    assert.equal(toggleClicks, 2);
+    await new Promise((r) => setTimeout(r, 240));
+    const locatedRow = dom.sidebar.querySelector('.ag-prism-part-conv-row[data-cascade-id="cid-p-1"]');
+    assert.equal(locatedRow?.classList.contains('ag-pp-locate-flash'), true, 'P1-1: single retry must locate once sidebar opens');
+
+    // [P1-2a] Expanding collapsed native Projects for a partitioned project must NOT pass proj.id or race scrollToIndex
+    const partRoot = dom.sidebar.querySelector('.ag-prism-partitions-root');
+    partRoot.setAttribute('data-ag-projects-collapsed', '1');
+    let secToggled = null;
+    let projToggled = null;
+    const natScrolls = [];
+    const fiberItems = [
+      { type: 'section-header', sectionId: 'main-section-header', id: 'main-section-header', isCollapsed: true },
+      { type: 'header', id: 'header-proj-part', isCollapsed: true },
+    ];
+    dom.sidebar.__reactFiber$test = {
+      memoizedProps: {
+        items: fiberItems,
+        onToggleSectionHeader: (id) => { secToggled = id; fiberItems[0].isCollapsed = false; },
+        onToggleCollapseSection: (id) => { projToggled = id; },
+      },
+      memoizedState: {
+        memoizedState: {
+          current: {
+            setOptions() {},
+            getMeasurements() { return []; },
+            maybeNotify() {},
+            options: { scrollMargin: 0 },
+            scrollToIndex: (idx, opt) => natScrolls.push({ idx, opt }),
+          },
+        },
+        next: null,
+      },
+      return: null,
+    };
+    const partLocRes = ctrl.locateActiveConversation();
+    assert.equal(partLocRes.ok, true);
+    assert.equal(partLocRes.target, 'partition');
+    assert.equal(secToggled, 'main-section-header', 'P1-2: must expand native Projects section-header');
+    assert.equal(projToggled, null, 'P1-2: must NOT toggle native header of partitioned project');
+    assert.equal(natScrolls.length, 0, 'P1-2: must NOT invoke virtualizer.scrollToIndex to race with partition scrollIntoView');
+
+    // [P1-2b] Client must store cancel returned by host.locateNativeTarget during Projects expand and invoke it on destroy()
+    let spyCancelCalls = 0;
+    const spyLocateCalls = [];
+    const origCreateBridge = partitionsHost.createHostBridge;
+    ctrl.destroy();
+    ctrl = null;
+    partitionsHost.createHostBridge = (...args) => {
+      const realBridge = origCreateBridge(...args);
+      return {
+        ...realBridge,
+        locateNativeTarget(listEl, cidArg, pidArg, onFoundArg, optsArg) {
+          spyLocateCalls.push({ cidArg, pidArg, onFoundArg, optsArg });
+          return { found: true, cancel: () => { spyCancelCalls += 1; } };
+        },
+      };
+    };
+    try {
+      ctrl2 = partitionsFactory.mountProjectPartitions({ root: dom.win, doc: dom.doc, config: { projectPartitions: 'on', language: 'en' } });
+    } finally {
+      partitionsHost.createHostBridge = origCreateBridge;
+    }
+    const partId2 = ctrl2.createPartition('Work2').partition.id;
+    ctrl2.assignProjectToPartition('proj-part', partId2);
+    dom.sidebar.querySelector('.ag-prism-partitions-root').setAttribute('data-ag-projects-collapsed', '1');
+    const spyRes = ctrl2.locateActiveConversation();
+    assert.equal(spyRes.ok, true);
+    assert.equal(spyLocateCalls.length, 1);
+    assert.equal(spyLocateCalls[0].cidArg, '', 'P1-2: section-only expand must pass empty cascadeId');
+    assert.equal(spyLocateCalls[0].pidArg, '', 'P1-2: section-only expand must pass empty projectId');
+    assert.equal(spyLocateCalls[0].optsArg?.sectionId, 'main-section-header');
+    ctrl2.destroy();
+    ctrl2 = null;
+    assert.equal(spyCancelCalls, 1, 'P1-2: destroy() must invoke stored locateCancel callback');
+
+    // [P2-3] partitions-host locateNativeTarget matches header by id==='header-'+projectId, id===projectId, AND groupId===projectId
+    activeRow.remove();
+    const p23Scrolls = [];
+    const p23Items = [
+      { type: 'section-header', sectionId: 'main-section-header', id: 'main-section-header', isCollapsed: false },
+      { type: 'header', id: 'raw-proj-id', isCollapsed: false },
+      { type: 'header', id: 'custom-hdr-2', groupId: 'grp-proj-id', isCollapsed: false },
+    ];
+    dom.sidebar.__reactFiber$test = {
+      memoizedProps: { items: p23Items, onToggleCollapseSection: () => {} },
+      memoizedState: {
+        memoizedState: {
+          current: {
+            setOptions() {},
+            getMeasurements() { return []; },
+            maybeNotify() {},
+            options: { scrollMargin: 0 },
+            scrollToIndex: (idx, opt) => p23Scrolls.push({ idx, opt }),
+          },
+        },
+        next: null,
+      },
+      return: null,
+    };
+    const hostInst = partitionsHost.createHostBridge({ win: dom.win, doc: dom.doc });
+    const rRaw = hostInst.locateNativeTarget(dom.sidebar, '', 'raw-proj-id', null);
+    rRaw.cancel();
+    const rGrp = hostInst.locateNativeTarget(dom.sidebar, '', 'grp-proj-id', null);
+    rGrp.cancel();
+    assert.equal(rRaw.found, true, 'P2-3: must match header where it.id === projectId');
+    assert.equal(rGrp.found, true, 'P2-3: must match header where it.groupId === projectId');
+    assert.deepEqual(p23Scrolls.map((x) => x.idx), [1, 2], 'P2-3: must scrollToIndex for both raw id and groupId header matches');
+
+    // Teardown hygiene: sidebar filter CSS (#618) & locate button (#616) registered across teardown expressions
+    const teardowns = require(path.join(ROOT, 'src', 'channels', 'channel-teardowns.cjs'));
+    const fullTeardown = require(path.join(ROOT, 'src', 'channels', 'teardown.cjs'));
+    assert.ok(teardowns.SIDEBAR_REMOVE_EXPRESSION.includes('ag-prism-chat-row-filter-css'), 'SIDEBAR_REMOVE_EXPRESSION must remove ag-prism-chat-row-filter-css');
+    assert.ok(fullTeardown.REMOVE_EXPRESSION.includes('ag-prism-chat-row-filter-css'), 'global REMOVE_EXPRESSION must remove ag-prism-chat-row-filter-css');
+    assert.ok(fullTeardown.REMOVE_EXPRESSION.includes('ag-prism-part-locate-btn'), 'global REMOVE_EXPRESSION must remove .ag-prism-part-locate-btn');
+  } finally {
+    ctrl?.destroy?.();
+    ctrl2?.destroy?.();
+    globalThis.window = origW;
+    globalThis.document = origD;
+  }
+});

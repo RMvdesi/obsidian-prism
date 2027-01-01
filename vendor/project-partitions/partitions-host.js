@@ -392,21 +392,31 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
       return m ? trimStr(safe(() => decodeURIComponent(m[1].replace(/\+/g, ' '))) || m[1]) : '';
     }
 
-    function locateNativeTarget(listEl, cascadeId, projectId, onFound) {
+    function locateNativeTarget(listEl, cascadeId, projectId, onFound, opts) {
       let dead = false, t1 = 0, tries = 0, lastIdx = -1;
       const seen = new Set(), cancel = () => { dead = true; t1 = clrTm(t1); };
       const clk = (sel) => { const b = qs(listEl, sel); return !!(b && (safe(() => b.click?.()), 1)); };
-      if (!listEl || (!cascadeId && !projectId)) return { found: false, cancel };
+      const sectionOnly = str(opts?.sectionId).trim();
+      if (!listEl || (!cascadeId && !projectId && !sectionOnly)) return { found: false, cancel };
+      const expandSecDom = () => clk('[data-testid="section-header"][data-title="Projects"][data-collapsed="true"] h2 button') || clk('[data-testid="section-header"][data-collapsed="true"] h2 button');
       const step = () => {
         const lp = !dead && findSidebarItems(listEl), items = lp?.items;
-        if (!isArr(items)) return false;
+        if (!isArr(items)) {
+          if (sectionOnly && expandSecDom()) { cancel(); return true; }
+          return false;
+        }
         let exp = false;
-        const sId = projectId ? 'main-section-header' : 'standalone';
-        const sHdr = items.find((it) => it?.type === 'section-header' && (it.sectionId === sId || it.id === sId)) || (!projectId && items.find((it) => it?.type === 'section-header' && it.isCollapsed));
+        const sId = sectionOnly || (projectId ? 'main-section-header' : 'standalone');
+        const sHdr = items.find((it) => it?.type === 'section-header' && (it.sectionId === sId || it.id === sId)) || (!projectId && !sectionOnly && items.find((it) => it?.type === 'section-header' && it.isCollapsed));
         const sk = sHdr && (sHdr.collapseId || sHdr.sectionId || sHdr.id);
         if (sHdr?.isCollapsed && sk && !seen.has('s' + sk)) {
           seen.add('s' + sk);
-          exp = isFn(lp.onToggleSectionHeader) ? (safe(() => lp.onToggleSectionHeader(sk)), true) : (projectId && clk('[data-testid="section-header"][data-collapsed="true"] h2 button'));
+          exp = isFn(lp.onToggleSectionHeader) ? (safe(() => lp.onToggleSectionHeader(sk)), true) : ((projectId || sectionOnly) && expandSecDom());
+        }
+        if (sectionOnly) {
+          if (!sHdr) exp = expandSecDom() || exp;
+          if (exp || (sHdr && !sHdr.isCollapsed)) { cancel(); return true; }
+          return false;
         }
         for (let d = 0, cid = projectId; cid && d < 6; d++) {
           const hdr = items.find((it) => it?.type === 'header' && (it.id === 'header-' + cid || it.id === cid || it.groupId === cid));
@@ -422,7 +432,7 @@ function resolveWaitingState(s,nr,cid='',idx=null,ce=null,df=-1){let k='',er=!1;
         if (idx < 0 && cascadeId && projectId && !seen.has('p' + projectId) && items.some((it) => it?.type === 'show-more' && it.groupId === projectId)) {
           seen.add('p' + projectId); safe(() => lp.onTogglePagination?.(projectId)); exp = true;
         }
-        if (idx < 0 && projectId) idx = items.findIndex((it) => it?.type === 'header' && it.id === 'header-' + projectId);
+        if (idx < 0 && projectId) idx = items.findIndex((it) => it?.type === 'header' && (it.id === 'header-' + projectId || it.id === projectId || it.groupId === projectId));
         if (idx >= 0 && idx !== lastIdx) { lastIdx = idx; safe(() => findSidebarVirtualizer(listEl)?.scrollToIndex?.(idx, { align: 'center', behavior: 'smooth' })); }
         const domEl = (cascadeId && qs(listEl, `[data-testid="conversation-row-sidebar"][data-cascade-id="${cssEsc(cascadeId)}"]`))
           || ((!cascadeId || tries >= 8) && projectId && qs(listEl, `[data-sidebar-section-drop-id="${cssEsc(projectId)}"] [data-testid="project-header"]`));
