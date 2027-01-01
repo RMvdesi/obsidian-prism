@@ -204,7 +204,7 @@ async function readResponseBufferWithLimit(res, maxBytes) {
   throw new Error('unsupported_response_body');
 }
 
-function readPackageVersion(fallback = '1.1.7-beta.5') {
+function readPackageVersion(fallback = '1.1.7-beta.6') {
   try {
     const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
     if (pkg && typeof pkg.version === 'string' && pkg.version.trim()) return pkg.version.trim();

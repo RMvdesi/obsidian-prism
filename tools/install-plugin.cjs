@@ -23,7 +23,7 @@ const uninstallFlow = require("../src/platform/install-plugin/uninstall-flow.cjs
 const DIRS_TO_SYNC = ["assets", "src", "vendor", "sidecars"];
 
 function getFallbackPluginVersion() {
-  return PLUGIN_VERSION || "1.1.7-beta.5";
+  return PLUGIN_VERSION || "1.1.7-beta.6";
 }
 fsAndPaths.setDefaultPluginVersionFallback(getFallbackPluginVersion);
 

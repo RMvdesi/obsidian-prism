@@ -5,6 +5,100 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [1.1.7-beta.6] - 2027-01-01
+
+> **Pre-release Beta Train**: **Obsidian Prism `v1.1.7-beta.6`** builds on `v1.1.7-beta.5` with a **comprehensive steady-state architecture, settings-validity, and external-theme compatibility milestone**—declarative 100-key settings metadata & capability resolution (`settings-meta.cjs` / `theme-capabilities.cjs`) with honest external-theme yield UI, unified 4-end boolean coercion, fail-closed offline/concurrent rollback, `convReorder` Dock control, and Reset Undo state preservation; **epoch-invalidated third-party plugin guard caching & same-tick `dom-bus` hardening**; **standardized external theme transition events (`ag-theme:vt-pause` / `ag-theme:vt-resume` + `data-ag-theme-vt-freeze`, 100% backward compatible with `ag-br:*`) and per-theme config isolation (`theme-interop.mjs`)**; **unified L1 path security guard (`src/security/path-guard.mjs`) blocking Windows 8.3 short-name and strict UNC bypasses**; **single-writer `effortMemoryMap` coordination (`Ultra` tier validated end-to-end) and unified telemetry scope/remote isolation SSOT**; **readable multi-line `pulse-vial-bridge.js` & Ch13 23-argument quota contract protection**; and **code-enforced steady-state governance (`ADR-015`, `npm run health`, `npm run release:check`, symmetric CI/release `esbuild` pipelines, 100x lifecycle stress & cross-theme matrix)**—alongside **3 merged community Pull Requests (`PR #615` online archive cache/i18n/Win32 busy fallback, `PR #617` / `#581` deep-scroll partition stability & scroll-anchoring fix, and `PR #616` / `#590` top-bar Locate Active Chat & Project button with red-team hardening)** and **5 targeted bug fixes (`#619` Windows Explorer `/select` spaces quoting, `#587` Remote Control empty `peek()` & composite `peerId:cid` key scan, `#614` Windows `User Pinned` StartMenu/ImplicitAppShortcuts parity, `#618` zero-flash Sidebar Studio Code-mode filter, and `#283` Wallpaper `.surface-composer-card` glass decoupling above native snow overlay)**. For zero-risk daily production use, stay on **Stable `v1.1.6` (`Latest`)**; switch to **Beta** in **Prism Dock → System → About & Updates** to help soak-test ahead of the upcoming Stable release.
+>
+> **预发布 Beta 班车**：**Obsidian Prism `v1.1.7-beta.6`** 在 `v1.1.7-beta.5` 基础上完成**稳态架构治理、100 键设置真实有效性、第三方共存与跨主题协议里程碑升级**——落地声明式设置元信息与外置主题能力矩阵（`settings-meta.cjs` / `theme-capabilities.cjs`）、外置主题诚实让位提示、四端布尔统一、`convReorder` 设置页开关、离线/并发回滚与 Reset Undo 本地状态保护；重构 **第三方插件守卫 epoch 缓存失效与 `dom-bus` 同帧防泄漏机制**；新增 **标准外置主题过渡冻结协议（`ag-theme:vt-pause` / `ag-theme:vt-resume` + `data-ag-theme-vt-freeze`，100% 向下兼容 `ag-br:*`）与按主题隔离配置（`theme-interop.mjs`）**；统一 **L1 路径安全守卫（`src/security/path-guard.mjs`，新增封堵 Windows 8.3 短名与严格 UNC 绕过）**；收口 **`effortMemoryMap` 单写者协调器（全端校验 `Ultra` 档位）与遥测作用域隔离单一真源**；完成 **`pulse-vial-bridge.js` 可读化去混淆与 Ch13 23 参配额契约保护**，并建立 **`ADR-015` 稳态治理宪章、`npm run health`、`npm run release:check` 与跨主题兼容矩阵**；同时合入 **3 条社区 Pull Requests（`PR #615` 在线归档脑缓存/12 语横幅/Win32 忙碌放行、`PR #617` / `#581` 项目分区深滚动防跳动与防置顶、`PR #616` / `#590` 顶栏一键定位当前对话与项目按钮及红队加固）**，并一锅端修复 **5 项社区反馈缺陷（`#619` Windows 含空格路径在资源管理器中显示跳「文档」、`#587` Remote Control 空壳 `peek()` 与复合键漏扫、`#614` Windows `User Pinned` 快捷方式目录双端拉平、`#618` Sidebar Studio Code 模式虚拟滚动零闪现过滤、`#283` 壁纸毛玻璃层叠解耦不再被原生积雪线遮挡）**。日常追求绝对稳定请继续使用 **正式版 `v1.1.6`（`Latest`）**；欢迎在 **Prism Dock → 系统 → 通用与关于** 切换 Beta 通道提前验测。
+>
+> *3D Periodic Table Console attribution: optional `periodic-keyboard-3d` DLC assets build upon [RMvdesi/prism-periodic-console](https://github.com/RMvdesi/prism-periodic-console) under GPL-3.0.*
+
+### Upgrade & Installation Notes / 升级与安装温馨提示
+
+- **Pre-release Channel (`6` Official Installers, Zero Managed Portable `.zip`)**: Upgrading to `v1.1.7-beta.6` preserves all user data (`config.json`, `custom.css`, `wallpapers/`, `project-partitions.json`, `composer-drafts`, mascot bond/codex progress, installed `v1.1.0` DLC packs, `themePrefs`, `effortMemoryMap`, and telemetry ledgers) losslessly. Signed external theme packs (including `theme-borealis v0.2.5`) continue to work with zero re-signing required. Windows `obsidian-prism-watcher.exe` is built at PE `1.1.7.6` (`asInvoker`).
+  - **预发布通道（`6` 个官方安装包、不含受管便携 `.zip`）**：覆盖升级 100% 无损保留全部用户配置、样式、壁纸、分区、草稿、桌宠进度、已装 `v1.1.0` DLC 扩展包、`themePrefs`、`effortMemoryMap` 与遥测账本；历史已签名外置主题包（含 `theme-borealis v0.2.5`）无需重签即可 100% 兼容运行；Windows `obsidian-prism-watcher.exe` 对应 PE `1.1.7.6`（`asInvoker`）。
+- **Zero-`.exe` CLI Alternative**: Deploy directly from source with zero binaries via `npm run install:plugin` (Node.js >= 22 required).
+  - **免 `.exe` CLI 安装方式**：严格杀软环境下可直接跳过 `.exe`，执行 `npm run install:plugin` 纯净源码部署（零二进制、需 Node.js >= 22）。
+
+---
+
+### English Summary
+
+#### Community Pull Requests (`PR #615`, `PR #617`, `PR #616`)
+- **Online Archive Cache, 12-Locale Banner Copy & Win32 Busy Fallback ([PR #615](https://github.com/RMvdesi/obsidian-prism/pull/615))**:
+  - Fixed `rebuildFreshStorageHealth()` in `src/daemon/online-archive-fallback.mjs` to invoke the real `clearBrainScanCache()` export (and pass explicit `brainDir`), immediately refreshing `brainCount` / `brainMb` after online archive or restore instead of serving stale 120s cache entries.
+  - Restored 12-locale `dict.onlineArchivedMsg` / `dict.onlineSkippedMsg` fallback in `sidecars/daemon/storage-guard-ui.mjs`, wired `allowBusyOnlineFallback` from `storage-guard-coordinator.mjs` so Win32 sidecar jobs without a resident watcher no longer get blocked client-side during busy online archiving (while `/compact` remains strictly guarded), and hardened `attachWatcherFastFailMonitor` for pre-exited and signal-terminated child processes.
+- **Project Partitions Deep-Scroll & Scroll-Anchoring Stability ([PR #617](https://github.com/RMvdesi/obsidian-prism/pull/617) / `#581`)**:
+  - Added ancestor scroll detection (`isListScrolled`) and `isVirtualHostLost` in `vendor/project-partitions/partitions-dnd.js` so Antigravity switching `main-section-header` to `position: sticky` during deep scroll no longer triggers a 60fps `virtual-after-projects <-> before-canvas` ping-pong jump.
+  - Retained the active `data-ag-pp-virtual-host="1"` canvas when both headers scroll out of the virtual window, avoided redundant `appendChild` animation replays, and added `overflow-anchor: none` to prevent CSS Scroll Anchoring from snapping `scrollTop` back to `0` during fast upward scrolling.
+- **Top-Bar Locate Active Conversation & Project Button ([PR #616](https://github.com/RMvdesi/obsidian-prism/pull/616) / `#590`, Hardened)**:
+  - Added a crosshair locate button (`.ag-prism-part-locate-btn`) beside `[data-testid="sidebar-search-button"]` with explicit `app-region: no-drag`, 12-locale labels (`locateCurrent` / `locateEmpty`), reduced-motion compliance, and full teardown across `destroy()`, `builders-addons.cjs`, `channel-teardowns.cjs`, and `teardown.cjs`.
+  - Automatically expands collapsed sidebars, nested partitions, project branches, `>8` conversation pagination, and native virtualized sections/headers, scrolling the active chat or `?project=` target to center with a pure-CSS pulse highlight.
+  - Hardened before merge with a strict boolean max-1-retry guard on persistently collapsed/0-width sidebars (eliminating infinite 180ms `sidebar-toggle` click loops), section-only native `Projects` expansion (`{ sectionId: 'main-section-header' }`) with async multi-commit retry continuation and tracked `locateCancel` cleanup (preventing virtualizer `scrollToIndex` races, premature retry stops, and timer leaks), and unified 3-way header ID matching (`header-<id>`, `<id>`, `groupId`).
+
+#### Targeted Bug Fixes (`#619`, `#587`, `#614`, `#618`, `#283`)
+- **Windows Explorer `/select` Path Quoting with Spaces (`#619`)**:
+  - Added `buildWindowsExplorerRevealInvocation` in `vendor/omni-viewer/omni-server.mjs` using `` `/select,"${path}"` `` with `windowsVerbatimArguments: true` (`shell: false`) so files under space-containing paths select cleanly instead of opening Documents, with safe parent-directory fallback for commas, quotes, trailing backslashes, or control characters; aligned C# `InstallerForm.cs` (`FormatExplorerDirArg`) to quote `targetDir` cleanly.
+- **Remote Control Telemetry Empty-Shell & Composite-Key Fix (`#587` Layer 1)**:
+  - Hardened `vendor/pulse-dashboard/sidecars/panel/cloud-slice-fallback.mjs` with `hasSlicePayload()` so an empty shell returned by `mgr.peek(cid)` no longer short-circuits `mgr.getAgentStates()` scanning, removed the 128-entry scan cap, added delimiter-safe composite `peerId:cid` key matching (`matchesSliceKey`), isolated per-provider errors, and tagged matched remote entries with `_remoteHint: true`.
+- **Windows `User Pinned` Shortcut Directory Parity (`#614`)**:
+  - Extended `src/platform/win-lnk.cjs` (`composeDefaultWindowsShortcutDirs`) to include `User Pinned\StartMenu` and `User Pinned\ImplicitAppShortcuts` alongside `TaskBar`, reaching 100% parity with C# `installer/common/ShortcutOptIn.cs`.
+- **Zero-Flash Sidebar Studio Code-Mode Filter (`#618`)**:
+  - Added an allowlist-validated (`/^[a-zA-Z0-9_-]{1,128}$/`) declarative `<style id="ag-prism-chat-row-filter-css">` (zero `:has(`) plus an incremental `childList` observer on `host.nativeListEl` in `vendor/sidebar-studio/modules/11-home-renderer.js` so Chat-mode rows never flash during fast virtual scrolling while preserving `.ag-prism-chat-row-hidden` title-translation skips and zero-residue teardown across Chat mode, `disengageStudioSidebar()`, `destroy()`, and `channel-teardowns.cjs`.
+- **Wallpaper Composer Glass Stacking-Context Decoupling (`#283`)**:
+  - Moved `.surface-composer-card` wallpaper `backdrop-filter` onto `.surface-composer-card::after` (`z-index: -1; pointer-events: none`) in `vendor/wallpaper/optics-css.js` (keeping `.surface-composer-card` at `z-index: auto; backdrop-filter: none` and leaving `style.css` `::before` prism rims untouched), keeping `#context-card` and pixel mascots cleanly above `[data-testid="holiday-snow-overlay"]` while suppressing `::after` across Mica, Eco, reduced-motion, Hold-to-Peek, and Sidebar Studio Chat mode.
+
+#### Steady-State Architecture, Settings Validity & Ecosystem Governance
+- **Declarative 100-Key Settings & Capability System**:
+  - Introduced `src/config/settings-meta.cjs` and `src/config/theme-capabilities.cjs` as single truth sources across Node schema, Prism Dock, channel toggles, reset flows, and Swift/C# SSOT codegen; added a dedicated `convReorder` Dock toggle, honest external-theme yield UI, fail-closed offline/concurrent RPC rollback, Reset Undo local-state preservation, nested export redaction, end-to-end `Ultra` effort tier validation, and an automated 100-key settings validity matrix (`generate-settings-matrix.mjs`).
+- **Third-Party Plugin Guard & External Theme Protocol Decoupling**:
+  - Upgraded `src/runtime/third-party-guard.js` with epoch-based cache invalidation and isolated Prism self-stamps (closing `dom-bus` reconnect/same-tick drain edge cases); standardized external theme transition freeze events (`ag-theme:vt-pause` / `ag-theme:vt-resume` + `data-ag-theme-vt-freeze`, keeping `ag-br:*` 100% compatible) and per-theme config isolation (`<themeId>-config.json` in `src/daemon/theme-interop.mjs`); added `Antigravity 2.43` contract checks to `scripts/probe-host-compat.mjs` and Russian locale support to `host-settings-bridge`.
+- **Security, Telemetry & Readability-First Hardening**:
+  - Consolidated path validation into `src/security/path-guard.mjs` (blocking Windows 8.3 short-name extensions and wrapped/`file://` strict UNC bypasses), unified `window.__agPrismEffortMemory` single-writer coordination (with shared 32-slot `localStorage`/config eviction and dirty-key replay parity across reloads) and telemetry scope/remote isolation SSOT, de-obfuscated `vendor/pulse-dashboard/pulse-vial-bridge.js` while preserving the full 23-argument Ch13 `renderQuotaSection` contract and cleaning dead compile regexes, retired legacy `beta4` shims, and landed `ADR-015` with `npm run health`, `npm run release:check`, symmetric CI/release `esbuild` dual-track builds, zero-devdeps runtime verification, 100x lifecycle stress tests, and a 3-target cross-theme compatibility matrix.
+
+---
+
+### 中文更新摘要
+
+#### 社区 PR 合入（[PR #615](https://github.com/RMvdesi/obsidian-prism/pull/615)、[PR #617](https://github.com/RMvdesi/obsidian-prism/pull/617)、[PR #616](https://github.com/RMvdesi/obsidian-prism/pull/616)）
+- **在线归档脑缓存刷新、12 语横幅本地化与 Win32 忙碌放行（[PR #615](https://github.com/RMvdesi/obsidian-prism/pull/615)）**：
+  - 修复 `src/daemon/online-archive-fallback.mjs` 误调不存在的 `invalidateBrainScanCache` 导致在线归档/恢复后 `brainCount` / `brainMb` 滞后 2 分钟的缺陷，改为调用真实导出 `clearBrainScanCache()` 并透传 `brainDir`。
+  - 补齐 `sidecars/daemon/storage-guard-ui.mjs` 12 语种 `dict.onlineArchivedMsg` / `dict.onlineSkippedMsg` 兜底；在无常驻 Watcher 的 Win32 sidecar 模式下放行 `allowBusyOnlineFallback` 避免忙碌在线归档被前端误拦（`/compact` 仍严格守卫）；并加固 `attachWatcherFastFailMonitor` 覆盖预退出与信号终止子进程。
+- **项目分区深滚动防跳动与防快速上滑置顶（[PR #617](https://github.com/RMvdesi/obsidian-prism/pull/617) / `#581`）**：
+  - 在 `vendor/project-partitions/partitions-dnd.js` 新增祖先滚动检测 `isListScrolled` 与 `isVirtualHostLost`，消除 Antigravity 深滚动将 `main-section-header` 切换为 `position: sticky` 时引发的 60fps `virtual-after-projects <-> before-canvas` 乒乓跳动。
+  - 双标题滚出虚拟窗口后保留活跃 `data-ag-pp-virtual-host="1"` 画布、避免重复 `appendChild` 重播入场动画，并增加 `overflow-anchor: none` 根治从底部快上滑时被浏览器 Scroll Anchoring 瞬拉回顶部的现象。
+- **顶栏一键定位当前对话与项目按钮（[PR #616](https://github.com/RMvdesi/obsidian-prism/pull/616) / `#590`，已红队加固）**：
+  - 在 `[data-testid="sidebar-search-button"]` 旁挂载原生质感十字定位按钮（`.ag-prism-part-locate-btn`，显式 `app-region: no-drag`、12 语种文案、尊重减动效与完整卸载清理），支持自动展开折叠侧栏、嵌套分区、折叠项目与超过 8 条的分页对话，居中滚动并脉冲高亮当前对话或 `?project=` 目标。
+  - 合入前完成 3 项红队加固：折叠/0 宽侧栏严格限制最多自动点击 `sidebar-toggle` 1 次（根除 180ms 无限开关死循环）；展开原生 `Projects` 改走仅展开节头模式（`{ sectionId: 'main-section-header' }`）并支持异步多阶段 React 提交持续重试与 `locateCancel` 回收（杜绝与分区行 `scrollIntoView` 抢滚、提前停试和定时器泄漏）；项目头索引匹配统一对齐三条件（`header-<id>` / `<id>` / `groupId`）。
+
+#### 5 项社区实核 Bug 一锅端修复（`#619`、`#587`、`#614`、`#618`、`#283`）
+- **修复 Windows 含空格路径右键「在文件夹中显示」跳「文档」（`#619`）**：
+  - 在 `vendor/omni-viewer/omni-server.mjs` 新增 `buildWindowsExplorerRevealInvocation`，保持 `shell: false` 并对安全路径采用 `` `/select,"${path}"` `` + `windowsVerbatimArguments: true`（含逗号/引号/尾反斜杠/控制符安全回退父目录），同步为 C# 安装器 `InstallerForm.cs`（`FormatExplorerDirArg`）补齐目录引号。
+- **修复 Remote Control 跨机对话空壳 `peek()` 短路与复合键漏扫（`#587` 层 1）**：
+  - 在 `vendor/pulse-dashboard/sidecars/panel/cloud-slice-fallback.mjs` 新增 `hasSlicePayload()` 防止 `mgr.peek(cid)` 空壳对象阻断 `mgr.getAgentStates()` 回退扫描，解除 128 项硬截断，支持分隔符边界安全的 `peerId:cid` 复合键匹配与单条 provider 异常隔离，并为命中的远端条目自动标记 `_remoteHint: true`。
+- **补齐 Windows `User Pinned` 快捷方式扫描目录双端一致（`#614`）**：
+  - 在 `src/platform/win-lnk.cjs` 补齐 `User Pinned\StartMenu` 与 `User Pinned\ImplicitAppShortcuts`，与 C# `installer/common/ShortcutOptIn.cs` 100% 对齐。
+- **根治 Sidebar Studio Code 模式快滚虚拟列表闪现 Chat 会话（`#618`）**：
+  - 在 `vendor/sidebar-studio/modules/11-home-renderer.js` 落地双层零闪现方案：声明式白名单 `<style id="ag-prism-chat-row-filter-css">`（严格正则过滤防 CSS 注入、0 `:has(`，首帧 0 闪现）+ 仅监 `childList` 的轻量增量观察器同步 `.ag-prism-chat-row-hidden`（护住思维链标题翻译跳过且不触发全表重扫），并在切回 Chat、`disengageStudioSidebar()`、`destroy()` 与通道卸载链中全量清零。
+- **解耦壁纸 `.surface-composer-card` 毛玻璃层叠上下文，消除原生积雪线遮挡（`#283`）**：
+  - 在 `vendor/wallpaper/optics-css.js` 将壁纸毛玻璃平滑迁至 `.surface-composer-card::after`（`z-index: -1; pointer-events: none`），本体保持 `z-index: auto; backdrop-filter: none` 且不碰 `style.css` `::before` 棱镜光边，确保 `#context-card` 与像素宠物稳压 `[data-testid="holiday-snow-overlay"]` 之上；Mica、节能/减动效、Hold-to-Peek 与 Sidebar Studio Chat 模式同步抑制 `::after`。
+
+#### 稳态架构升级、100 键设置有效性大治与长期工程治理
+- **声明式 100 键设置与能力矩阵**：
+  - 落地 `src/config/settings-meta.cjs` 与 `src/config/theme-capabilities.cjs` 唯一真源，贯通 Schema、Prism Dock、通道启停、重置与原生安装器 SSOT；新增 `convReorder` Dock 开关、外置主题诚实让位提示、离线/并发写失败闭环回滚、Reset Undo 本地状态保护、导出嵌套脱敏、全端 `Ultra` 推理档位校验，并建立 100 键设置有效性自动矩阵校验（`generate-settings-matrix.mjs`）。
+- **第三方插件守卫与通用外置主题协议解耦**：
+  - 升级 `src/runtime/third-party-guard.js` epoch 缓存失效与 Prism 自标隔离并封堵 `dom-bus` 重连/同帧边角；标准化外置主题深浅过渡冻结事件（`ag-theme:vt-pause` / `ag-theme:vt-resume` + `data-ag-theme-vt-freeze`，100% 兼容旧 `ag-br:*`）与按主题名隔离配置（`src/daemon/theme-interop.mjs` `<themeId>-config.json`）；升级 `scripts/probe-host-compat.mjs` `Antigravity 2.43` 契约检测并为 `host-settings-bridge` 补齐俄语支持。
+- **安全防线、遥测真源与可读性优先工程宪章**：
+  - 统一 L1 路径防线 `src/security/path-guard.mjs`（封堵 Windows 8.3 短名与严格 UNC 绕过）；收口 `window.__agPrismEffortMemory` 单写者协调器（统一 32 槽跨刷新淘汰与脏键重放一致性）与遥测作用域隔离单一真源；将 `vendor/pulse-dashboard/pulse-vial-bridge.js` 去混淆还原为可读源码并同步保护 Ch13 23 参 `renderQuotaSection` 契约与清理失效编译正则；退役遗留 `beta4` 垫片；正式落地 `ADR-015` 长期稳态治理宪章、`npm run health`、`npm run release:check`、CI/发布对称 `esbuild` 双轨构建、零 `devDependencies` 运行验证、100 次生命周期压测及三目标跨主题兼容矩阵。
+
+---
+
+### Acknowledgements / 社区致谢
+
+- Heartfelt thanks to our `v1.1.7-beta.6` Pull Request & Issue contributors: **[@zhanghf170-dotcom](https://github.com/zhanghf170-dotcom)** (`PR #615`), **[@CanMing](https://github.com/CanMing)** (`PR #617`, `#581`), **[@zjp007](https://github.com/zjp007)** (`PR #616`, `#590`), **[@ZectAlter](https://github.com/ZectAlter)** (`#619`), **[@1344265305](https://github.com/1344265305)** (`#618`), **[@Aragamiz](https://github.com/Aragamiz)** (`#614`), **[@wcbspp](https://github.com/wcbspp)** (`#587`), and **[@TsingRiver](https://github.com/TsingRiver)** (`#283`) (credited in [`docs/CONTRIBUTORS.md`](./docs/CONTRIBUTORS.md)).
+
+---
+
 ## [1.1.7-beta.5] - 2026-12-31
 
 > **Pre-release Beta Train**: **Obsidian Prism `v1.1.7-beta.5`** builds on `v1.1.7-beta.4` with **unified Light/Dark theme switching directly synchronized with Antigravity `2.43.1`'s native theme state machine** (eliminating split half-dark/half-light states across both Classic and external themes, automatically healing legacy sticky `themeOverride` locks, and consolidating all 12+ modules onto a single `html[data-ag-cs-theme="light"]` truth source), **4 merged community Pull Requests (`PR #602` macOS/Node 22 compat-probe JSON flush, `PR #609` / `#608` Windows `~/.gemini` root NTFS Junction telemetry & archive support, `PR #610` / `#604` default AI `User-Agent` & HTTP 403 HTML WAF classification, and `PR #611` / `#603` dynamic English tool-summary & `step-plan-item` translation under native non-English i18n)**, **English-host `hostLocalization: "on"` calibration (`#601`)**, **Home Studio quota unavailability diagnostics + monochrome retry action (`#612`)**, **default `~/.gemini/antigravity/scratch/<project>` directory allowlisting across Omni Viewer & Codex Media with 12-locale security-block toast clarity and 4-guard Windows NTFS Alternate Data Stream (ADS) hardening (`#613`)**, and **supply-chain / security / CI resilience upgrades** (eliminating CodeQL `#97`, hardening uninstall ancestor-chain checks, stabilizing 4 flaky shared-runner tests, and updating CI GitHub Actions). For zero-risk daily production use, stay on **Stable `v1.1.6` (`Latest`)**; switch to **Beta** in **Prism Dock → System → About & Updates** to help soak-test ahead of the upcoming Stable release.

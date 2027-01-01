@@ -9,7 +9,7 @@
 import Foundation
 
 enum GeneratedSsot {
-    static let pluginVersion: String = "1.1.7-beta.5"
+    static let pluginVersion: String = "1.1.7-beta.6"
     static let pluginNumericVersion: String = "1.1.7"
     static let freshInstallConfigVersion: Int64 = 2
     static let defaultThemeId: String = "classic"

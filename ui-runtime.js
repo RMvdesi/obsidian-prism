@@ -3,7 +3,7 @@
     module.exports = require('./src/utils/ui-runtime-assembler.cjs').compileUiRuntimeFactory();
   else root.__agCsUiMain = factory;
 })(typeof globalThis !== 'undefined' ? globalThis : window, function (initialConfig) {
-  const VERSION = '1.1.7-beta.5';
+  const VERSION = '1.1.7-beta.6';
   const CODE_HASH = initialConfig?.codeHash || '';
   const existingRuntime = window.__agPrism || window.__agClaudeStyle;
   if (

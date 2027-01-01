@@ -10,7 +10,7 @@ namespace AgyClaudeStyle.Installer
 {
     internal static class GeneratedSsot
     {
-        public const string PluginVersion = "1.1.7-beta.5";
+        public const string PluginVersion = "1.1.7-beta.6";
         public const string PluginNumericVersion = "1.1.7";
         public const int FreshInstallConfigVersion = 2;
         public const string DefaultThemeId = "classic";
