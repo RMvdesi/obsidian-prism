@@ -93,6 +93,9 @@
     if (getTag(cur) === 'BUTTON' && walkAncestors(cur, 4, (anc) => (hasCls(anc, 'selection-quote-popup') || hasCls(anc, 'agy-selection-pill') ? true : undefined))) return true;
   });
   const isSlashMenuTarget = (target) => !!walkAncestors(target, 12, (cur) => { const tid = getTid(cur), id = getId(cur), role = getAttr(cur, 'role'); if (tid === 'slash-command-menu' || tid.includes('slash') || tid.includes('typeahead') || (role === 'option' && (id.startsWith('typeahead-item-') || getAttr(parentOf(cur), 'role') === 'listbox'))) return true; });
+  const syncSendMod = (doc, f) => { const de = doc?.documentElement, v = f ? 'true' : 'false'; if (de && isFn(de.setAttribute) && getAttr(de, 'data-ag-cs-send-with-mod-enter') !== v) try { de.setAttribute('data-ag-cs-send-with-mod-enter', v); } catch {} return f; };
+  const readFiberMod = (f) => { const mp = f.memoizedProps?.sendWithModEnter, pp = f.pendingProps?.sendWithModEnter; if (typeof mp === 'boolean') return mp; if (typeof pp === 'boolean') return pp; for (let c = f.dependencies?.firstContext; c; c = c.next) { const v = c.memoizedValue, cf = v && typeof v === 'object' ? (typeof v.sendWithModEnter === 'boolean' ? v.sendWithModEnter : v.settings?.sendWithModEnter) : null; if (typeof cf === 'boolean') return cf; } };
+  function readSendWithModEnter(doc, el) { const st = normalizeEl(el), k = st && typeof st === 'object' && Object.keys(st).find((x) => x.startsWith('__reactFiber$') || x.startsWith('__reactInternalInstance$')); for (let f = k ? st[k] : null, d = 0; f && d < 60; f = f.return, d++) { const fl = readFiberMod(f); if (typeof fl === 'boolean') return syncSendMod(doc, fl); } return getAttr(doc?.documentElement, 'data-ag-cs-send-with-mod-enter') === 'true'; }
   const hasSlashMenuOpen = (doc, activeEl) => {
     if (activeEl && (getAttr(activeEl, 'aria-activedescendant') || getAttr(activeEl, 'aria-expanded') === 'true')) return true;
     try { const menuNode = doc?.querySelector?.('[data-testid="slash-command-menu"],[id^="typeahead-item-"][role="option"]'); return !!(menuNode && menuNode.hidden !== true); } catch { return false; }
@@ -190,7 +193,7 @@
       if (typeof ev === 'object') { if (seenKeyEvents.has(ev)) return; seenKeyEvents.add(ev); }
       const now = getNow(), ae = normalizeEl(doc.activeElement), inComp = isComposerInputElement(ae);
       if (ev.key === 'Tab' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { tabNavPending = true; tabNavUntil = now + 200; return; }
-      if (inComp || ev.isComposing || inComposition) { if (inComp && ev.key === 'Enter' && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.isComposing && !inComposition && ev.keyCode !== 229 && !hasSlashMenuOpen(doc, ae)) revokeAuth(true, now); return; }
+      if (inComp || ev.isComposing || inComposition) { if (inComp && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && !inComposition && ev.keyCode !== 229 && !hasSlashMenuOpen(doc, ae) && (readSendWithModEnter(doc, ae) ? (ev.ctrlKey || ev.metaKey || ev.altKey) : (!ev.ctrlKey && !ev.metaKey && !ev.altKey))) revokeAuth(true, now); return; }
       if (isExplicitFocusShortcut(ev)) return grantAuth(null, shortcutWindowMs, now);
       if (!ev.ctrlKey && !ev.metaKey && !ev.altKey) revokeAuth(false, now);
     };
@@ -242,5 +245,5 @@
   function allowReturnFocus(docOverride, el, windowMs) { const doc = docOverride || el?.ownerDocument || (typeof document !== 'undefined' ? document : null); const guard = doc ? ACTIVE_BY_DOC.get(doc) : null; return !!(guard && isFn(guard.allowReturnFocus) && guard.allowReturnFocus(el, windowMs)); }
   function dispose(docOverride, winOverride) { const doc = docOverride || winOverride?.document || (typeof document !== 'undefined' ? document : null); const guard = doc ? ACTIVE_BY_DOC.get(doc) : null; if (guard) guard.destroy(); }
 
-  return { findComposerContainer, isComposerInputElement, isComposerSendButton, isExplicitFocusShortcut, allowReturnFocus, mountStrictInputFocus, dispose };
+  return { findComposerContainer, isComposerInputElement, isComposerSendButton, isExplicitFocusShortcut, readSendWithModEnter, allowReturnFocus, mountStrictInputFocus, dispose };
 });

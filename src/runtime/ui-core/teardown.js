@@ -39,6 +39,7 @@ const teardownCore = () => {
     g?.clearThirdPartyMutex?.(D);
   });
   for (const a of [OFF_A, 'data-ag-cs-native-footer-right', 'data-ag-ext-plugin', A_CO, A_CTK]) raAll(a);
+  ra(de(), 'data-ag-cs-send-with-mod-enter');
   scCtl.disconnectStreamObserver?.();
   cPoll();
   cancelHostEnhancerSync();

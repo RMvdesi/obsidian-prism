@@ -873,3 +873,107 @@ test('12. Issue #550: repeated Alt+Tab / minimize across >1000ms preserves main,
   }
   assert.equal(env.getListenerBalance(), 0, 'destroy() must remove visibilitychange and window focus listeners cleanly');
 });
+
+test('13. #620 sendWithModEnter: honors <html data-ag-cs-send-with-mod-enter> and React Fiber across strict-input-focus & input-events', () => {
+  // A) strict-input-focus via <html data-ag-cs-send-with-mod-enter="true">
+  const envAttr = createFocusEnv();
+  envAttr.doc.documentElement.setAttribute('data-ag-cs-send-with-mod-enter', 'true');
+  const guardAttr = strictFocus.mountStrictInputFocus({ win: envAttr.win, doc: envAttr.doc, now: envAttr.getNow });
+  try {
+    envAttr.triggerPointerDown(envAttr.mainEditor);
+    envAttr.mainEditor.focus();
+    envAttr.triggerKeyDown({ key: 'Enter', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
+    assert.equal(guardAttr.getStats().postSendBlocking, false, 'Bare Enter newline must not trigger postSendBlocking when sendWithModEnter=true');
+
+    envAttr.triggerKeyDown({ key: 'Enter', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false });
+    assert.equal(guardAttr.getStats().postSendBlocking, false, 'Shift+Enter newline must not trigger postSendBlocking');
+
+    envAttr.triggerKeyDown({ key: 'Enter', shiftKey: false, ctrlKey: true, metaKey: false, altKey: false });
+    assert.equal(guardAttr.getStats().postSendBlocking, true, 'Ctrl+Enter must revoke auth & trigger postSendBlocking when sendWithModEnter=true');
+
+    envAttr.advance(2000);
+    envAttr.triggerPointerDown(envAttr.mainEditor);
+    envAttr.mainEditor.focus();
+    envAttr.triggerKeyDown({ key: 'Enter', shiftKey: false, ctrlKey: false, metaKey: true, altKey: false });
+    assert.equal(guardAttr.getStats().postSendBlocking, true, 'Meta+Enter must revoke auth & trigger postSendBlocking when sendWithModEnter=true');
+  } finally {
+    guardAttr.destroy();
+  }
+
+  // B) strict-input-focus via React Fiber prop mirroring & live flip back to false
+  const envFiber = createFocusEnv();
+  envFiber.mainEditor.__reactFiber$test = { memoizedProps: { sendWithModEnter: true }, return: null };
+  const guardFiber = strictFocus.mountStrictInputFocus({ win: envFiber.win, doc: envFiber.doc, now: envFiber.getNow });
+  try {
+    envFiber.triggerPointerDown(envFiber.mainEditor);
+    envFiber.mainEditor.focus();
+    envFiber.triggerKeyDown({ key: 'Enter', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
+    assert.equal(envFiber.doc.documentElement.getAttribute('data-ag-cs-send-with-mod-enter'), 'true', 'Fiber sendWithModEnter=true must mirror to <html>');
+    assert.equal(guardFiber.getStats().postSendBlocking, false, 'Bare Enter must stay authorized under Fiber sendWithModEnter=true');
+
+    envFiber.triggerKeyDown({ key: 'Enter', shiftKey: false, ctrlKey: true, metaKey: false, altKey: false });
+    assert.equal(guardFiber.getStats().postSendBlocking, true, 'Ctrl+Enter must trigger postSendBlocking under Fiber sendWithModEnter=true');
+
+    envFiber.advance(2000);
+    envFiber.mainEditor.__reactFiber$test.memoizedProps.sendWithModEnter = false;
+    envFiber.triggerPointerDown(envFiber.mainEditor);
+    envFiber.mainEditor.focus();
+    envFiber.triggerKeyDown({ key: 'Enter', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
+    assert.equal(envFiber.doc.documentElement.getAttribute('data-ag-cs-send-with-mod-enter'), 'false', 'Fiber flip to false must update <html> attr');
+    assert.equal(guardFiber.getStats().postSendBlocking, true, 'Bare Enter must trigger postSendBlocking once sendWithModEnter flips to false');
+  } finally {
+    guardFiber.destroy();
+  }
+
+  // C) Ch1 input-events.js onWinKeyDown honors sendWithModEnter & mirrors attr, cleans up on destroy
+  const envCh1 = createFocusEnv();
+  envCh1.mainEditor.__reactFiber$test = { memoizedProps: { sendWithModEnter: true }, return: null };
+  envCh1.mainEditor.textContent = 'hello world';
+  const ch1Expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, strictInputFocus: 'on' });
+  const sendEvents = [];
+  const sb = {
+    window: null,
+    globalThis: null,
+    self: null,
+    document: envCh1.doc,
+    HTMLElement: envCh1.MockHTMLElement,
+    Event: envCh1.win.Event,
+    InputEvent: envCh1.win.InputEvent,
+    location: { href: 'vscode-file://antigravity/index.html', pathname: '/' },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    navigator: { language: 'en', languages: ['en'] },
+    performance: { now: () => envCh1.getNow() },
+    addEventListener: envCh1.win.addEventListener,
+    removeEventListener: envCh1.win.removeEventListener,
+    dispatchEvent: envCh1.win.dispatchEvent,
+    MutationObserver: class { observe() {} disconnect() {} },
+    ResizeObserver: class { observe() {} disconnect() {} },
+    setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
+    requestAnimationFrame: () => 0, cancelAnimationFrame: () => {},
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    __agPrismSnowEnhancer: { markInteraction() {}, triggerShed: () => sendEvents.push('send') },
+    Map, Set, WeakMap, WeakSet, Array, Object, String, Number, Boolean, Math, Date, JSON, RegExp, Error, Promise, Intl,
+    Uint8Array, Uint16Array, Uint32Array, Int32Array, Float32Array, TextEncoder, TextDecoder, URL, atob, btoa,
+  };
+  sb.window = sb.globalThis = sb.self = sb;
+  envCh1.doc.defaultView = sb;
+  envCh1.mainEditor.closest = (sel) => (typeof sel === 'string' && sel.includes('contenteditable') ? envCh1.mainEditor : null);
+  try {
+    const res = vm.runInNewContext(ch1Expr, sb);
+    assert.equal(res.status, 'ok', `Ch1 inject failed: ${JSON.stringify(res)}`);
+    envCh1.triggerPointerDown(envCh1.mainEditor);
+    envCh1.mainEditor.focus();
+    envCh1.triggerKeyDown({ key: 'Enter', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, target: envCh1.mainEditor });
+    assert.equal(envCh1.doc.documentElement.getAttribute('data-ag-cs-send-with-mod-enter'), 'true');
+    assert.equal(sendEvents.length, 0, 'input-events bare Enter must not fire send when sendWithModEnter=true');
+
+    envCh1.triggerKeyDown({ key: 'Enter', shiftKey: false, ctrlKey: true, metaKey: false, altKey: false, target: envCh1.mainEditor });
+    assert.equal(sendEvents.length, 1, 'input-events Ctrl+Enter must fire send when sendWithModEnter=true');
+
+    sb.__agPrism.destroy();
+    assert.equal(envCh1.doc.documentElement.getAttribute('data-ag-cs-send-with-mod-enter'), null, 'teardown must remove data-ag-cs-send-with-mod-enter');
+  } finally {
+    sb.__agPrism?.destroy?.();
+  }
+});
