@@ -15,7 +15,16 @@ export function createWeSceneBakeHandler(deps) {
     isSceneDlcInstalled, dlcErr, notSceneErr, resolveSteamSceneItem,
     buildProjectMeta, detectWeExeSafe, prepareSceneProps, inspectScenePropsAndCache, resolveSceneSize,
     buildLiveSceneDescriptor, setLiveSlotState, stopLiveBridgeClean, savePatch, pendingApplyByJobId,
+    getReconcileActiveLiveScene = null, reconcileActiveLiveScene = null, log = null,
   } = deps;
+
+  async function recoverLiveSceneIfNeeded(reason, slotKey, hostTheme, notifyBroadcast, isStale) {
+    const recFn = reconcileActiveLiveScene || getReconcileActiveLiveScene?.();
+    if (!isStale() && getConfig()?.slots?.[slotKey]?.mediaType === 'live-scene' && typeof recFn === 'function') {
+      await Promise.resolve(recFn(reason, { activeTheme: hostTheme || slotKey })).catch(() => {});
+      await notifyBroadcast(getConfigSync(slotKey));
+    }
+  }
 
   const staleSessionErr = (slotKey, steamId = '', extra = {}) => (
     !isSceneDlcInstalled()
@@ -110,7 +119,20 @@ export function createWeSceneBakeHandler(deps) {
 
         if (wgcRunner && typeof wgcRunner.requestBakeViaWgc === 'function') {
           let activeWgc = wgcRunner.getActiveBridge?.() || null;
-          if (!activeWgc || activeWgc.workshopId !== item.id || activeWgc.state !== 'ACTIVE_STREAMING' || incoming) {
+          const canReuseActiveWgc = Boolean(
+            activeWgc &&
+            activeWgc.workshopId === item.id &&
+            (activeWgc.state === 'ACTIVE_STREAMING' || activeWgc.state === 'PAUSED_THROTTLED')
+          );
+          if (canReuseActiveWgc) {
+            if (incoming && Object.keys(diffApplyProps).length > 0 && typeof weBridge.applyPropertiesDebounced === 'function') {
+              await weBridge.applyPropertiesDebounced(item.id, diffApplyProps, {
+                delayMs: 0, persist: false, windowTitle: activeWgc.windowTitle || input.windowTitle,
+              });
+              const settleMs = Number.isFinite(Number(input.propSettleMs)) ? Math.max(0, Number(input.propSettleMs)) : 250;
+              if (settleMs > 0) await new Promise((r) => setTimeout(r, settleMs));
+            }
+          } else {
             const envInfo = await weBridge.detectEnvironment(false);
             if (isStale()) {
               if (wgcRunner.getActiveBridge?.()) await stopLiveBridgeClean({ closeWeWindow: true, standby: false, reason: 'stale-bake-session' });
@@ -119,9 +141,10 @@ export function createWeSceneBakeHandler(deps) {
             const wgcReady = envInfo?.supported !== false && Boolean(envInfo?.wgcAvailable || wgcRunner.isWgcBridgeReady?.());
             if (wgcReady && envInfo?.weExe && envInfo?.ffmpegExe) {
               const sz = resolveSceneSize(input);
+              const targetFps = input.fps || 30;
               const started = await wgcRunner.startLiveBridge({
                 workshopId: item.id, projectJsonPath: item.info.projectJsonPath, weExe: envInfo.weExe, ffmpegExe: envInfo.ffmpegExe,
-                preferredEncoder: envInfo.preferredEncoder || 'libx264', width: sz.width, height: sz.height, fps: input.fps || 60,
+                preferredEncoder: envInfo.preferredEncoder || 'libx264', width: sz.width, height: sz.height, fps: targetFps,
                 x: input.x ?? -32000, y: input.y ?? -32000,
                 savedProps: diffApplyProps, ...(Object.keys(diffApplyProps).length > 0 ? { wePayload: diffApplyProps } : {}), windowTitle: input.windowTitle,
               });
@@ -129,17 +152,45 @@ export function createWeSceneBakeHandler(deps) {
                 if (started?.ok || wgcRunner.getActiveBridge?.()) await stopLiveBridgeClean({ closeWeWindow: true, standby: false, reason: 'stale-bake-session' });
                 return staleSessionErr(slotKey, item.id);
               }
-              if (started?.ok) activeWgc = wgcRunner.getActiveBridge?.() || { workshopId: item.id, switchSeq: started.switchSeq };
+              if (started?.ok) {
+                activeWgc = wgcRunner.getActiveBridge?.() || { workshopId: item.id, switchSeq: started.switchSeq, fps: targetFps };
+                if (getConfig()?.slots?.[slotKey]?.mediaType === 'live-scene') {
+                  setLiveSlotState?.(slotKey, buildLiveSceneDescriptor(started, item.id));
+                  await notifyBroadcast(getConfigSync(slotKey));
+                }
+              }
             }
           }
           if (activeWgc && activeWgc.workshopId === item.id) {
             try { fs.mkdirSync(renderedCacheDir, { recursive: true, mode: 0o700 }); assertNotSymlinkSync(renderedCacheDir, 'render cache dir'); } catch {}
             const wgcOutPath = path.join(renderedCacheDir, `${item.id}_${propsHash}.mp4`);
             const preBakeSeq = activeWgc.switchSeq;
-            const wgcBake = await wgcRunner.requestBakeViaWgc({
-              outputPath: wgcOutPath, durationSec: input.durationSec || 15,
-              onProgress: typeof input.onProgress === 'function' ? input.onProgress : undefined,
-            });
+            const bakeViewerId = `bake_${capturedEpoch}_${Date.now()}`;
+            let wgcBake = null;
+            try {
+              if (typeof wgcRunner.setPaused === 'function') {
+                await Promise.resolve(wgcRunner.setPaused(false, {
+                  viewerId: bakeViewerId, workshopId: item.id, switchSeq: activeWgc.switchSeq,
+                })).catch(() => {});
+              }
+              if (typeof wgcRunner.setThrottle === 'function') {
+                await Promise.resolve(wgcRunner.setThrottle({
+                  fps: activeWgc.fps || input.fps || 30, throttled: false,
+                  viewerId: bakeViewerId, workshopId: item.id, switchSeq: activeWgc.switchSeq,
+                })).catch(() => {});
+              }
+              wgcBake = await wgcRunner.requestBakeViaWgc({
+                outputPath: wgcOutPath, durationSec: input.durationSec || 15,
+                onProgress: typeof input.onProgress === 'function' ? input.onProgress : undefined,
+              });
+            } finally {
+              if (typeof wgcRunner.setPaused === 'function') {
+                await Promise.resolve(wgcRunner.setPaused(false, { viewerId: bakeViewerId, release: true })).catch(() => {});
+              }
+              if (typeof wgcRunner.setThrottle === 'function') {
+                await Promise.resolve(wgcRunner.setThrottle({ throttled: false, viewerId: bakeViewerId, release: true })).catch(() => {});
+              }
+            }
             const postWgc = wgcRunner.getActiveBridge?.();
             const sameBakeSession = !isStale() && postWgc?.workshopId === item.id && postWgc?.switchSeq === preBakeSeq;
             if (isStale() || !sameBakeSession) {
@@ -176,6 +227,8 @@ export function createWeSceneBakeHandler(deps) {
                   propsHash, bytes: wgcBake.bytes || 0, config: latestCfg,
                 };
               }
+            } else {
+              log?.('[we-scene-bake] WGC bake failed:', wgcBake?.error || wgcBake?.code || 'unknown');
             }
             if (wgcRunner.getActiveBridge?.()) await stopLiveBridgeClean({ closeWeWindow: true, standby: false });
             if (isStale()) return staleSessionErr(slotKey, item.id);
@@ -193,6 +246,7 @@ export function createWeSceneBakeHandler(deps) {
           return staleSessionErr(slotKey, item.id);
         }
         if (!renderRes || !renderRes.ok) {
+          await recoverLiveSceneIfNeeded('bake-failed-recovery', slotKey, hostTheme, notifyBroadcast, isStale);
           return { ...(renderRes || { ok: false, error: 'scene-render-failed' }), steamId: item.id, slot: slotKey, config: getConfigSync(slotKey) };
         }
         if (renderRes.cached && renderRes.status === 'completed' && renderRes.outputPath) {
@@ -215,7 +269,11 @@ export function createWeSceneBakeHandler(deps) {
         }
         if (renderRes.jobId) {
           const applyPromise = weBridge.waitForRender(renderRes.jobId).then(async (done) => {
-            if (isStale() || !done || done.status !== 'completed' || !done.outputPath) return null;
+            if (isStale()) return null;
+            if (!done || done.status !== 'completed' || !done.outputPath) {
+              await recoverLiveSceneIfNeeded('bake-async-failed-recovery', slotKey, hostTheme, notifyBroadcast, isStale);
+              return null;
+            }
             const applied = await applyBakedSceneToSlot({
               workshopId: item.id, bakedPath: done.outputPath, slot: slotKey,
               activeTheme: hostTheme || slotKey, autoEnable: input.autoEnable !== false,
@@ -228,7 +286,10 @@ export function createWeSceneBakeHandler(deps) {
             }
             if (applied?.ok && applied.config) await notifyBroadcast(applied.config);
             return applied;
-          }).catch(() => null).finally(() => {
+          }).catch(async () => {
+            await recoverLiveSceneIfNeeded('bake-async-failed-recovery', slotKey, hostTheme, notifyBroadcast, isStale);
+            return null;
+          }).finally(() => {
             if (pendingApplyByJobId.get(renderRes.jobId) === applyPromise) pendingApplyByJobId.delete(renderRes.jobId);
           });
           pendingApplyByJobId.set(renderRes.jobId, applyPromise);

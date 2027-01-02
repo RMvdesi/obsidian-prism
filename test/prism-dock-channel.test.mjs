@@ -1658,3 +1658,35 @@ test('13. Wave 2 Dock Themes standalone tab: TABS/1-7 keybinds, keyToTab routing
   assert.ok(slotEvents.some((e) => e[0] === 'unmount'), 'Switching away from themes tab must call unmount(slotEl)');
   dock.destroy();
 });
+
+test('#623 dock-bridges formatClientHumanError does not misclassify FFmpeg bitrate/framerate errors as rate_limited', () => {
+  const { doc } = createSettingsMiniDom();
+  const sandbox = { document: doc, setTimeout, clearTimeout, URL, Map, Set, Uint8Array, TextDecoder, atob };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  const ctx = vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(VENDOR_DOCK_DIR, 'dock-i18n-latin.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(path.join(VENDOR_DOCK_DIR, 'dock-bridges.js'), 'utf8'), ctx);
+  const fmt = sandbox.__agPrismDockBridges.formatClientHumanError;
+
+  for (const msg of [
+    'frame=0 fps=0.0 q=0.0 Lsize=0KiB time=N/A bitrate=N/A',
+    'Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.',
+    'unsupported framerate setting',
+    'exit_code_14290',
+  ]) {
+    const out = fmt({ error: msg }, 'en', doc, sandbox);
+    assert.notEqual(out.code, 'rate_limited', `Must not classify "${msg}" as rate_limited`);
+  }
+
+  for (const msg of [
+    'rate_limited',
+    'rate-limit exceeded',
+    'Too many requests',
+    'HTTP 429 from upstream',
+    'quota_exceeded',
+  ]) {
+    const out = fmt({ error: msg }, 'en', doc, sandbox);
+    assert.equal(out.code, 'rate_limited', `Must classify "${msg}" as rate_limited`);
+  }
+});

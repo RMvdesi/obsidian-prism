@@ -2256,3 +2256,145 @@ test('dlc_loopback_blocked guides Watt Toolkit / Steam++ hosts fix and offline Z
   const genericAi = withDockHumanError({ ok: false, code: 'ssrf_blocked', error: 'Blocked target host (SSRF protection)' }, 'en', 'llm-test');
   assert.equal(genericAi.humanError.code, 'ssrf_blocked');
 });
+
+test('#623 createWeSceneBakeHandler reuses PAUSED_THROTTLED WGC bridge, wakes/releases viewerId, logs error, and recovers live-scene on failure', async () => {
+  const { createWeSceneBakeHandler } = await import('../src/daemon/wallpaper-we-scene-bake.mjs');
+  const tmp = makeTmp('prism-we-bake-623-');
+  try {
+    const cacheDir = path.join(tmp, 'cache');
+    fs.mkdirSync(cacheDir, { recursive: true });
+    const mp4Magic = Buffer.from([
+      0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70,
+      0x69, 0x73, 0x6f, 0x6d, 0x00, 0x00, 0x00, 0x00,
+      0x69, 0x73, 0x6f, 0x6d, 0x6d, 0x70, 0x34, 0x32,
+    ]);
+    const fakeMp4 = path.join(cacheDir, '778899_abcdef012345.mp4');
+    fs.writeFileSync(fakeMp4, mp4Magic);
+
+    const calls = { startLive: 0, applyProps: [], setPaused: [], setThrottle: [], logs: [], reconciled: [], broadcasts: 0 };
+    const cfgState = { enabled: true, slots: { dark: { mediaType: 'live-scene', source: { kind: 'steam', steamId: '778899' } } } };
+    const fakeBridge = {
+      workshopId: '778899',
+      state: 'PAUSED_THROTTLED',
+      switchSeq: 7,
+      fps: 30,
+      windowTitle: 'WE Scene',
+    };
+    const handler = createWeSceneBakeHandler({
+      renderedCacheDir: cacheDir,
+      validateOpts: {},
+      wgcRunner: {
+        getActiveBridge: () => fakeBridge,
+        startLiveBridge: async () => { calls.startLive += 1; return { ok: true, switchSeq: 8 }; },
+        setPaused: async (paused, opts) => { calls.setPaused.push({ paused, ...opts }); },
+        setThrottle: async (opts) => { calls.setThrottle.push(opts); },
+        requestBakeViaWgc: async ({ outputPath }) => {
+          fs.writeFileSync(outputPath, mp4Magic);
+          return { ok: true, outputPath, bytes: mp4Magic.length };
+        },
+      },
+      weBridge: {
+        detectEnvironment: async () => ({ supported: true, wgcAvailable: true, weExe: 'C:\\WE\\wallpaper64.exe', ffmpegExe: 'C:\\ff\\ffmpeg.exe' }),
+        applyPropertiesDebounced: async (id, props, opts) => { calls.applyProps.push({ id, props, opts }); },
+        startSceneRender: async () => ({ ok: false, error: 'fallback_failed' }),
+        waitForRender: async () => null,
+      },
+      normalizeSlotName: () => 'dark',
+      getConfig: () => cfgState,
+      getConfigSync: () => cfgState,
+      isDisposed: () => false,
+      getSceneSessionEpoch: () => 1,
+      invalidatePendingSceneOps: () => 1,
+      isSceneDlcInstalled: () => true,
+      dlcErr: () => ({ ok: false, code: 'dlc_missing' }),
+      notSceneErr: () => ({ ok: false, code: 'not_scene' }),
+      resolveSteamSceneItem: () => ({ ok: true, id: '778899', info: { type: 'scene', projectJsonPath: path.join(tmp, 'project.json') }, itemRealDir: tmp }),
+      buildProjectMeta: () => ({}),
+      detectWeExeSafe: async () => 'C:\\WE\\wallpaper64.exe',
+      prepareSceneProps: () => ({ wePayload: { speed: 2 }, diffApplyProps: { speed: 2 }, propsHash: 'abcdef012345' }),
+      inspectScenePropsAndCache: () => ({}),
+      resolveSceneSize: () => ({ width: 1280, height: 720 }),
+      buildLiveSceneDescriptor: () => ({}),
+      setLiveSlotState: () => {},
+      stopLiveBridgeClean: async () => {},
+      savePatch: async () => ({ ok: true, config: cfgState }),
+      pendingApplyByJobId: new Map(),
+      getReconcileActiveLiveScene: () => async (reason) => { calls.reconciled.push(reason); },
+      log: (...args) => { calls.logs.push(args.join(' ')); },
+    });
+
+    // (a) Reuses PAUSED_THROTTLED bridge, pushes diff props, wakes & releases viewerId, completes bake
+    const okRes = await handler.handleBakeAction('we-scene-render', {
+      workshopId: '778899', force: true, values: { speed: 2 }, propSettleMs: 0,
+    }, {
+      cfg: cfgState, hostTheme: 'dark', resolveTargetSlot: () => 'dark', isActiveSlot: () => true,
+      notifyBroadcast: async () => { calls.broadcasts += 1; },
+    });
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.via, 'wgc');
+    assert.equal(calls.startLive, 0, 'Must reuse PAUSED_THROTTLED bridge instead of killing & cold-starting');
+    assert.equal(calls.applyProps.length, 1);
+    assert.equal(calls.applyProps[0].opts.delayMs, 0);
+    assert.equal(calls.applyProps[0].opts.persist, false);
+    assert.equal(calls.setPaused.length, 2);
+    assert.equal(calls.setPaused[0].paused, false);
+    assert.equal(calls.setPaused[1].release, true);
+    assert.equal(calls.setPaused[0].viewerId, calls.setPaused[1].viewerId);
+    assert.equal(calls.setThrottle.length, 2);
+    assert.equal(calls.setThrottle[0].throttled, false);
+    assert.equal(calls.setThrottle[1].release, true);
+
+    // (b) Failure logs wgcBake.error and recovers live-scene via reconcileActiveLiveScene + notifyBroadcast
+    const failHandler = createWeSceneBakeHandler({
+      renderedCacheDir: cacheDir,
+      validateOpts: {},
+      wgcRunner: {
+        getActiveBridge: () => fakeBridge,
+        setPaused: async () => {},
+        setThrottle: async () => {},
+        requestBakeViaWgc: async () => ({ ok: false, error: 'wgc_capturer_not_ready' }),
+      },
+      weBridge: {
+        detectEnvironment: async () => ({ supported: true, wgcAvailable: true, weExe: 'C:\\WE\\wallpaper64.exe', ffmpegExe: 'C:\\ff\\ffmpeg.exe' }),
+        applyPropertiesDebounced: async () => {},
+        startSceneRender: async () => ({ ok: false, error: 'ffmpeg_failed' }),
+        waitForRender: async () => null,
+      },
+      normalizeSlotName: () => 'dark',
+      getConfig: () => cfgState,
+      getConfigSync: () => cfgState,
+      isDisposed: () => false,
+      getSceneSessionEpoch: () => 2,
+      invalidatePendingSceneOps: () => 2,
+      isSceneDlcInstalled: () => true,
+      dlcErr: () => ({ ok: false, code: 'dlc_missing' }),
+      notSceneErr: () => ({ ok: false, code: 'not_scene' }),
+      resolveSteamSceneItem: () => ({ ok: true, id: '778899', info: { type: 'scene', projectJsonPath: path.join(tmp, 'project.json') }, itemRealDir: tmp }),
+      buildProjectMeta: () => ({}),
+      detectWeExeSafe: async () => 'C:\\WE\\wallpaper64.exe',
+      prepareSceneProps: () => ({ wePayload: {}, diffApplyProps: {}, propsHash: 'abcdef012345' }),
+      inspectScenePropsAndCache: () => ({}),
+      resolveSceneSize: () => ({ width: 1280, height: 720 }),
+      buildLiveSceneDescriptor: () => ({}),
+      setLiveSlotState: () => {},
+      stopLiveBridgeClean: async () => {},
+      savePatch: async () => ({ ok: true, config: cfgState }),
+      pendingApplyByJobId: new Map(),
+      getReconcileActiveLiveScene: () => async (reason) => { calls.reconciled.push(reason); },
+      log: (...args) => { calls.logs.push(args.join(' ')); },
+    });
+    const broadcastsBefore = calls.broadcasts;
+    const failRes = await failHandler.handleBakeAction('we-scene-render', {
+      workshopId: '778899', force: true, propSettleMs: 0,
+    }, {
+      cfg: cfgState, hostTheme: 'dark', resolveTargetSlot: () => 'dark', isActiveSlot: () => true,
+      notifyBroadcast: async () => { calls.broadcasts += 1; },
+    });
+    assert.equal(failRes.ok, false);
+    assert.ok(calls.logs.some((l) => l.includes('wgc_capturer_not_ready')), 'Must log wgcBake.error');
+    assert.deepEqual(calls.reconciled, ['bake-failed-recovery']);
+    assert.ok(calls.broadcasts > broadcastsBefore, 'Must broadcast config after live-scene recovery');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
