@@ -255,6 +255,7 @@ export function createWeSceneRpcHelper(deps) {
     isSceneDlcInstalled, dlcErr, notSceneErr,
     resolveSteamSceneItem, buildProjectMeta, detectWeExeSafe, prepareSceneProps, inspectScenePropsAndCache,
     resolveSceneSize, buildLiveSceneDescriptor, setLiveSlotState, stopLiveBridgeClean, savePatch, pendingApplyByJobId,
+    getReconcileActiveLiveScene: () => reconcileActiveLiveScene, log: deps.log || null,
   });
 
   async function handleAction(act, input = {}, safeHooks = {}, opts = {}) {

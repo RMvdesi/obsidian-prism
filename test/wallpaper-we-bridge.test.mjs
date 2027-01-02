@@ -172,6 +172,10 @@ test('detectWeEnvironment 优先级：HKCU 优先于缺失 exe 的过期 HKLM + 
       cb(null, ' V....D libx264              libx264 H.264\n V....D h264_nvenc           NVIDIA NVENC H.264\n', '');
       return;
     }
+    if (file === ffmpegExe && args.includes('h264_nvenc') && args.includes('null')) {
+      cb(null, '', '');
+      return;
+    }
     if (file === ffmpegExe && args.includes('-devices')) {
       cb(null, ' D  gdigrab         GDI API Windows frame grabber\n', '');
       return;
@@ -803,4 +807,38 @@ test('cleanupForUninstall 递增 propEpoch 并等待在途 applyPropertiesDeboun
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
+});
+
+test('#623 probeFfmpegCapabilities falls back to libx264 when h264_nvenc fails 1-frame hardware probe on non-NVIDIA GPU', async () => {
+  const ffmpegExe = 'C:\\ffmpeg\\bin\\ffmpeg.exe';
+  const execFileImpl = (file, args, _opts, cb) => {
+    if (file === ffmpegExe && args.includes('-encoders')) {
+      cb(null, ' V....D libx264              libx264 H.264\n V....D h264_nvenc           NVIDIA NVENC H.264\n', '');
+      return;
+    }
+    if (file === ffmpegExe && args.includes('h264_nvenc') && args.includes('null')) {
+      cb(new Error('[enc:h264_nvenc] Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.'), '', '');
+      return;
+    }
+    if (file === ffmpegExe && args.includes('-devices')) {
+      cb(null, ' D  gdigrab         GDI API Windows frame grabber\n', '');
+      return;
+    }
+    if (file === ffmpegExe && args.includes('-filters')) {
+      cb(null, '', '');
+      return;
+    }
+    cb(new Error(`unexpected command: ${file}`), '', '');
+  };
+  const res = await detectWeEnvironment({
+    platform: 'win32',
+    ffmpegExe,
+    execFileImpl,
+    existsSync: (p) => String(p).toLowerCase() === ffmpegExe.toLowerCase(),
+    readFileSync: () => { throw new Error('ENOENT'); },
+  });
+  assert.equal(res.encoders.h264_nvenc, false);
+  assert.equal(res.encoders.nvenc, false);
+  assert.equal(res.encoders.libx264, true);
+  assert.equal(res.preferredEncoder, 'libx264');
 });

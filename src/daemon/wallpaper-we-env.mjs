@@ -171,6 +171,17 @@ export async function probeFfmpegCapabilities(ffmpegExe, execFileImpl = execFile
     probe('-encoders'), probe('-devices'), probe('-filters'),
   ]);
   encoders.h264_nvenc = /\bh264_nvenc\b/.test(encoderText);
+  if (encoders.h264_nvenc) {
+    try {
+      await runExecWeFile(execFileImpl, ffmpegExe, [
+        '-hide_banner', '-loglevel', 'error',
+        '-f', 'lavfi', '-i', 'color=c=black:s=160x90:r=1:d=0.1',
+        '-frames:v', '1', '-c:v', 'h264_nvenc', '-f', 'null', '-',
+      ], { timeout: 4000 });
+    } catch {
+      encoders.h264_nvenc = false;
+    }
+  }
   encoders.nvenc = encoders.h264_nvenc;
   encoders.libx264 = /\blibx264\b/.test(encoderText);
   captureModes.gdigrab = /\bgdigrab\b/.test(deviceText);
