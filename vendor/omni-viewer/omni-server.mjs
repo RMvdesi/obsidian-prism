@@ -25,6 +25,7 @@ import {
   etagMatchesHeader,
   detectPreviewKind,
   lookupMimeType,
+  normalizeWslMountPathForWin32,
   parseRawPathInput,
   constantTimeTokenMatch,
   resolveSafeFileRealPath,
@@ -33,7 +34,7 @@ import {
   buildFallbackViewerHtml,
 } from './omni-path-security.mjs';
 
-export { isBlockedUncPath, isSensitiveFilePath, detectPreviewKind, lookupMimeType, parseRawPathInput };
+export { isBlockedUncPath, isSensitiveFilePath, detectPreviewKind, lookupMimeType, normalizeWslMountPathForWin32, parseRawPathInput };
 
 function readPackageVersion(fallback = '1.1.7-beta.6') {
   try {
@@ -115,7 +116,28 @@ const VIEWER_CSP = [
 
 export const SANDBOX_HTML_CSP = "sandbox allow-scripts; connect-src 'none'; form-action 'none'; navigate-to 'none'";
 
-export function buildWindowsExplorerRevealInvocation(winPath, isDir) {
+export function isWslEnvironment(env = process.env) {
+  const distro = env?.WSL_DISTRO_NAME;
+  const interop = env?.WSL_INTEROP;
+  return Boolean((typeof distro === 'string' && distro.trim()) || (typeof interop === 'string' && interop.trim()));
+}
+
+export function wslPosixPathToWindows(posixPath, distroName = '') {
+  const raw = String(posixPath || '');
+  if (!raw.startsWith('/') || /[\x00-\x1f\x7f]/.test(raw)) return '';
+  if (raw.split('/').some((seg) => seg === '..')) return '';
+  const mountMatch = /^\/mnt\/([A-Za-z])(?:\/(.*))?$/.exec(raw);
+  if (mountMatch) {
+    return `${mountMatch[1].toUpperCase()}:\\${(mountMatch[2] || '').replace(/\//g, '\\')}`;
+  }
+  const cleanDistro = String(distroName || '').trim();
+  if (/^[A-Za-z0-9._-]+$/.test(cleanDistro)) {
+    return `\\\\wsl.localhost\\${cleanDistro}${raw.replace(/\//g, '\\')}`;
+  }
+  return '';
+}
+
+export function buildWindowsExplorerRevealInvocation(winPath, isDir, { wsl = false } = {}) {
   const normalized = String(winPath || '').replace(/\//g, '\\');
   const baseOpts = { detached: true, stdio: 'ignore', windowsHide: false, shell: false };
   if (isDir) {
@@ -128,6 +150,12 @@ export function buildWindowsExplorerRevealInvocation(winPath, isDir) {
     !normalized.includes('"') &&
     !normalized.endsWith('\\');
   if (canSelectVerbatim) {
+    if (wsl) {
+      return {
+        args: /\s/.test(normalized) ? ['/select,', normalized] : [`/select,${normalized}`],
+        opts: baseOpts,
+      };
+    }
     return {
       args: [`/select,"${normalized}"`],
       opts: { ...baseOpts, windowsVerbatimArguments: true },
@@ -1010,9 +1038,27 @@ export class OmniServer {
         child?.unref?.();
       } else {
         const targetDir = isDir ? realTarget : path.dirname(realTarget);
-        const child = spawnFn('xdg-open', [targetDir], { detached: true, stdio: 'ignore', shell: false });
-        child?.on?.('error', () => {});
-        child?.unref?.();
+        const envObj = this.execHooks?.env && typeof this.execHooks.env === 'object' ? this.execHooks.env : process.env;
+        const winTarget = plat === 'linux' && isWslEnvironment(envObj)
+          ? wslPosixPathToWindows(realTarget, envObj.WSL_DISTRO_NAME)
+          : '';
+        if (winTarget && !isBlockedUncPath(winTarget)) {
+          const { args, opts } = buildWindowsExplorerRevealInvocation(winTarget, isDir, { wsl: true });
+          const child = spawnFn('explorer.exe', args, opts);
+          let fellBack = false;
+          child?.on?.('error', () => {
+            if (fellBack) return;
+            fellBack = true;
+            const fb = spawnFn('xdg-open', [targetDir], { detached: true, stdio: 'ignore', shell: false });
+            fb?.on?.('error', () => {});
+            fb?.unref?.();
+          });
+          child?.unref?.();
+        } else {
+          const child = spawnFn('xdg-open', [targetDir], { detached: true, stdio: 'ignore', shell: false });
+          child?.on?.('error', () => {});
+          child?.unref?.();
+        }
       }
       return { ok: true, absPath, isDir };
     }

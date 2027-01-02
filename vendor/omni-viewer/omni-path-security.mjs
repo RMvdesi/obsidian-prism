@@ -301,6 +301,16 @@ export const OMNI_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
 export const OMNI_OPEN_NOFOLLOW_RDONLY =
   fs.constants.O_RDONLY | (typeof fs.constants.O_NOFOLLOW === 'number' ? fs.constants.O_NOFOLLOW : 0);
 
+// Normalize single-drive WSL mount paths (/mnt/d/foo -> D:\foo) on Win32 only.
+export function normalizeWslMountPathForWin32(rawPath, platform = process.platform) {
+  if (platform !== 'win32' || typeof rawPath !== 'string') return rawPath;
+  const match = /^\/mnt\/([A-Za-z])(?:\/(.*))?$/.exec(rawPath);
+  if (!match) return rawPath;
+  const drive = match[1].toUpperCase();
+  const rest = (match[2] || '').replace(/\//g, '\\');
+  return `${drive}:\\${rest}`;
+}
+
 // 解析本地路径、file:// URI 以及 #L10-L20 / :10:5 / (10,5) 行号定位
 export function parseRawPathInput(rawInput, workspaceHint = '') {
   let raw = String(rawInput || '').trim();
@@ -363,6 +373,8 @@ export function parseRawPathInput(rawInput, workspaceHint = '') {
       return { cleanPath: '', blockedUnc: false, lineStart, lineEnd, col: null };
     }
   }
+
+  raw = normalizeWslMountPathForWin32(raw);
 
   if (!raw || OMNI_CONTROL_CHAR_RE.test(raw) || hasDotDotSegment(raw)) {
     return { cleanPath: '', blockedUnc: false, lineStart, lineEnd, col: null };
