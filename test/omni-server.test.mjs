@@ -14,6 +14,9 @@ import {
   isBlockedUncPath,
   detectPreviewKind,
   buildWindowsExplorerRevealInvocation,
+  isWslEnvironment,
+  wslPosixPathToWindows,
+  normalizeWslMountPathForWin32,
 } from '../vendor/omni-viewer/omni-server.mjs';
 
 function httpGetRaw(urlStr, headers = {}) {
@@ -1457,4 +1460,92 @@ test('#619 Windows explorer.exe revealInFolder quotes /select paths verbatim, gu
       }
     }
   }
+});
+
+test('#621 WSL2 revealInFolder supports explorer.exe /select, fallback to xdg-open, and /mnt/<drive> normalization', async (t) => {
+  // 1) Pure helper checks
+  assert.equal(isWslEnvironment({}), false);
+  assert.equal(isWslEnvironment({ WSL_DISTRO_NAME: 'Ubuntu' }), true);
+  assert.equal(isWslEnvironment({ WSL_INTEROP: '/run/WSL/123_interop' }), true);
+
+  assert.equal(wslPosixPathToWindows('/mnt/d/My Dir/a.txt', 'Ubuntu'), 'D:\\My Dir\\a.txt');
+  assert.equal(wslPosixPathToWindows('/mnt/c', 'Ubuntu'), 'C:\\');
+  assert.equal(wslPosixPathToWindows('/home/u/app.ts', 'Ubuntu-22.04'), '\\\\wsl.localhost\\Ubuntu-22.04\\home\\u\\app.ts');
+  assert.equal(wslPosixPathToWindows('/home/u/../etc/passwd', 'Ubuntu'), '');
+  assert.equal(wslPosixPathToWindows('/home/u/app.ts', 'bad\\distro'), '');
+  assert.equal(wslPosixPathToWindows('relative/path', 'Ubuntu'), '');
+
+  assert.equal(normalizeWslMountPathForWin32('/mnt/d/work/file.txt', 'win32'), 'D:\\work\\file.txt');
+  assert.equal(normalizeWslMountPathForWin32('/mnt/shared/file.txt', 'win32'), '/mnt/shared/file.txt');
+  assert.equal(normalizeWslMountPathForWin32('/mnt/d/work/file.txt', 'linux'), '/mnt/d/work/file.txt');
+
+  assert.deepEqual(
+    buildWindowsExplorerRevealInvocation('D:\\My Dir\\a.txt', false, { wsl: true }).args,
+    ['/select,', 'D:\\My Dir\\a.txt']
+  );
+  assert.deepEqual(
+    buildWindowsExplorerRevealInvocation('D:\\Work\\plain.txt', false, { wsl: true }).args,
+    ['/select,D:\\Work\\plain.txt']
+  );
+  assert.deepEqual(
+    buildWindowsExplorerRevealInvocation('D:\\My Dir', true, { wsl: true }).args,
+    ['D:\\My Dir']
+  );
+  assert.deepEqual(
+    buildWindowsExplorerRevealInvocation('D:\\My Dir\\a,b.txt', false, { wsl: true }).args,
+    ['D:\\My Dir']
+  );
+
+  // 2) Live revealInFolder RPC in mocked WSL2 linux mode: spawns explorer.exe first, falls back once to xdg-open on error
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-omni-621-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  const sampleFile = path.join(tmpDir, 'demo file.txt');
+  fs.writeFileSync(sampleFile, 'wsl test\n', 'utf8');
+
+  const spawns = [];
+  const server = new OmniServer({
+    execHooks: {
+      platform: 'linux',
+      env: { WSL_DISTRO_NAME: 'Ubuntu' },
+      spawnReveal: (cmd, args, opts) => {
+        const listeners = {};
+        const child = {
+          on: (ev, fn) => { listeners[ev] = fn; },
+          unref: () => {},
+          emitError: (err) => listeners.error?.(err),
+        };
+        spawns.push({ cmd, args, opts, child });
+        return child;
+      },
+    },
+  });
+  const res = await server.handleRpcAction('revealInFolder', { path: sampleFile });
+  assert.equal(res.ok, true);
+  if (process.platform === 'linux') {
+    assert.equal(spawns.length, 1);
+    assert.equal(spawns[0].cmd, 'explorer.exe');
+    // Emitting error twice falls back to xdg-open at most once
+    spawns[0].child.emitError(new Error('ENOENT'));
+    spawns[0].child.emitError(new Error('ENOENT'));
+    assert.equal(spawns.length, 2);
+    assert.equal(spawns[1].cmd, 'xdg-open');
+  } else {
+    assert.equal(spawns.length, 1);
+  }
+
+  // Verify non-WSL linux stays on xdg-open
+  const spawnsLinux = [];
+  const linuxServer = new OmniServer({
+    execHooks: {
+      platform: 'linux',
+      env: {},
+      spawnReveal: (cmd, args) => {
+        spawnsLinux.push({ cmd, args });
+        return { on() {}, unref() {} };
+      },
+    },
+  });
+  const linuxRes = await linuxServer.handleRpcAction('revealInFolder', { path: sampleFile });
+  assert.equal(linuxRes.ok, true);
+  assert.equal(spawnsLinux[0].cmd, 'xdg-open');
 });

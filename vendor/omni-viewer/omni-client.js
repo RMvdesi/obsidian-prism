@@ -826,18 +826,35 @@
     const REMOTE_REVEAL_SCHEME_RE = /^(?:vscode-remote|ssh-remote|dev-container|codespaces|remote-file|sftp|scp):\/\//i;
     const WIN_CLOUD_POSIX_RE = /^(?:file:\/\/(?:localhost)?)?\/(?:home|workspace|workspaces|root|opt|var|usr|etc|app|tmp)(?:\/|$)/i;
 
+    function isWinRevealHost() {
+      return /win/i.test(String(W?.navigator?.platform || '')) || /^[A-Za-z]:[\\/]/.test(String(discoverWorkspaceRoot() || ''));
+    }
+
+    function normalizeWslMountForWinHost(rawVal) {
+      const s = String(rawVal || '').trim();
+      if (!s || !isWinRevealHost()) return s;
+      const uriMatch = /^file:\/\/(?:localhost)?\/mnt\/([A-Za-z])(?:\/(.*))?$/i.exec(s);
+      if (uriMatch) {
+        return `file:///${uriMatch[1].toUpperCase()}:/${uriMatch[2] || ''}`;
+      }
+      const pathMatch = /^\/mnt\/([A-Za-z])(?:\/(.*))?$/.exec(s);
+      if (pathMatch) {
+        return `${pathMatch[1].toUpperCase()}:/${pathMatch[2] || ''}`;
+      }
+      return s;
+    }
+
     function isLikelyRemoteRevealTarget(pathStr, uriStr) {
       if (isRemote()) return true;
       const p = String(pathStr || '').trim(), u = String(uriStr || '').trim();
       if (REMOTE_REVEAL_SCHEME_RE.test(p) || REMOTE_REVEAL_SCHEME_RE.test(u)) return true;
-      const isWinHost = /win/i.test(String(W?.navigator?.platform || '')) || /^[A-Za-z]:[\\/]/.test(String(discoverWorkspaceRoot() || ''));
-      if (isWinHost && (WIN_CLOUD_POSIX_RE.test(p) || WIN_CLOUD_POSIX_RE.test(u))) return true;
+      if (isWinRevealHost() && (WIN_CLOUD_POSIX_RE.test(p) || WIN_CLOUD_POSIX_RE.test(u))) return true;
       return false;
     }
 
     function isSafeLocalRevealFallback(pathStr, uriStr) {
       if (isLikelyRemoteRevealTarget(pathStr, uriStr)) return false;
-      const p = String(pathStr || '').trim(), u = String(uriStr || '').trim();
+      const p = normalizeWslMountForWinHost(pathStr), u = normalizeWslMountForWinHost(uriStr);
       if (/^(?:\\\\|\/\/)/.test(p) || /^file:\/\/(?!\/|localhost\/)/i.test(u)) return false;
       const cand = u && /^file:\/\//i.test(u) ? u : toFileUri(p);
       if (!cand || /^file:\/\/(?!\/|localhost\/)/i.test(cand)) return false;
@@ -886,7 +903,9 @@
       if (res?.ok) return true;
       if (res?.offline === true && typeof W?.electronNative?.revealInFilePicker === 'function' && isSafeLocalRevealFallback(normPath, cleanRawUri)) {
         try {
-          await W.electronNative.revealInFilePicker(cleanRawUri && /^file:\/\//i.test(cleanRawUri) ? cleanRawUri : toFileUri(normPath) || normPath);
+          const fallbackUri = normalizeWslMountForWinHost(cleanRawUri);
+          const fallbackPath = normalizeWslMountForWinHost(normPath);
+          await W.electronNative.revealInFilePicker(fallbackUri && /^file:\/\//i.test(fallbackUri) ? fallbackUri : toFileUri(fallbackPath) || fallbackPath);
           return true;
         } catch (_) {}
       }

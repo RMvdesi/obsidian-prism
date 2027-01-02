@@ -3016,6 +3016,15 @@ test('revealInFolder retires host revealInFilePicker bomb, distinguishes REMOTE_
     assert.equal(await clientOff.revealInFolder('D:\\Work\\demo\\README.md#L5'), true);
     assert.equal(envOff.revealedFiles.length, 1, 'offline fallback allows confirmed local disk file');
     assert.equal(envOff.revealedFiles[0], 'file:///D:/Work/demo/README.md');
+
+    // #621: WSL /mnt/<drive> paths normalize cleanly on Win32 offline fallback
+    assert.equal(await clientOff.revealInFolder('file:///mnt/d/Work/demo/README.md'), true);
+    assert.equal(envOff.revealedFiles[1], 'file:///D:/Work/demo/README.md');
+    assert.equal(await clientOff.revealInFolder('/mnt/e/proj/app.js'), true);
+    assert.equal(envOff.revealedFiles[2], 'file:///E:/proj/app.js');
+    // Multi-letter /mnt/shared is left unnormalized (still safe check, not rewritten to drive S:)
+    assert.equal(await clientOff.revealInFolder('/mnt/shared/evil.txt'), true);
+    assert.notEqual(envOff.revealedFiles[3], 'file:///S:/hared/evil.txt');
   } finally {
     clientOff.destroy();
   }
