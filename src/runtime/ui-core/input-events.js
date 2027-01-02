@@ -182,18 +182,16 @@ const onWinKeyDown = (ev) =>
     wakeWinBlur();
     const et = ev.target;
     const noMod = !ev.ctrlKey && !ev.metaKey && !ev.altKey;
-    if (
-      ev.key === 'Enter' &&
-      !ev.shiftKey &&
-      noMod &&
-      !ev.isComposing &&
-      ev.keyCode !== 229 &&
-      cl(et, `${S_IB} ${S_CE}`)
-    ) {
-      const sm = qsD(_ts('slash-command-menu'));
-      if (sm && (sm.getClientRects?.().length ?? 1) > 0) return;
-      trackActivePaneFromTarget(et, false);
-      return fireSend(et);
+    const isEnter = ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229;
+    if (isEnter && cl(et, `${S_IB} ${S_CE}`)) {
+      const modEnter = readSendWithModEnter(et);
+      const isSendKey = modEnter ? !!(ev.ctrlKey || ev.metaKey || ev.altKey) : noMod;
+      if (isSendKey) {
+        const sm = qsD(_ts('slash-command-menu'));
+        if (sm && (sm.getClientRects?.().length ?? 1) > 0) return;
+        trackActivePaneFromTarget(et, false);
+        return fireSend(et);
+      }
     }
     if (ev.key === '[' && noMod && !isEditableTarget(et) && !cl(et, `${S_DLG},.monaco-editor`)) {
       const html = de();

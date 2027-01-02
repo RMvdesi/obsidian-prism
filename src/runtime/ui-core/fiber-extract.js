@@ -70,6 +70,39 @@ const resolveCascadeId = (inputBox) => {
   );
 };
 const isSumRun = (s) => !!(s?.notFullyIdle || s?.hasActivity || s?.status === 2 || s?.hasRunningSubagents);
+const readSendWithModEnter = (el) => {
+  const seen = [];
+  if (el) seen.push(el);
+  const ed = qsD(S_CE);
+  if (ed && ed !== el) seen.push(ed);
+  for (const node of seen) {
+    for (let f = findFiber(node), d = 0; f && d < 60; f = f.return, d++) {
+      const mp = f.memoizedProps;
+      if (typeof mp?.sendWithModEnter === 'boolean') {
+        setAttrIfChanged(de(), 'data-ag-cs-send-with-mod-enter', mp.sendWithModEnter ? 'true' : 'false');
+        return mp.sendWithModEnter;
+      }
+      const pp = f.pendingProps;
+      if (typeof pp?.sendWithModEnter === 'boolean') {
+        setAttrIfChanged(de(), 'data-ag-cs-send-with-mod-enter', pp.sendWithModEnter ? 'true' : 'false');
+        return pp.sendWithModEnter;
+      }
+      for (let ctx = f.dependencies?.firstContext; ctx; ctx = ctx.next) {
+        const v = ctx.memoizedValue;
+        if (!isO(v)) continue;
+        const flag = typeof v.sendWithModEnter === 'boolean' ? v.sendWithModEnter : v.settings?.sendWithModEnter;
+        if (typeof flag === 'boolean') {
+          setAttrIfChanged(de(), 'data-ag-cs-send-with-mod-enter', flag ? 'true' : 'false');
+          return flag;
+        }
+      }
+    }
+  }
+  const attr = ga(de(), 'data-ag-cs-send-with-mod-enter');
+  if (attr === 'true') return true;
+  if (attr === 'false') return false;
+  return false;
+};
 const sumOf = (st, id) => {
   const e = id && (st?.trajectorySummaries?.summaries?.[id] ?? st?.cascadeTrajectorySummaries?.[id]);
   return e?.summary || e || {};
@@ -94,6 +127,6 @@ const getLightweightActiveInfo = (card) => {
 
 /* @ui-core:exports */
 void [cachedSvc, cachedStore, storeUnsub, storeDebounce, findFiber, ensureHooks, stOf, cidOfCs];
-void [getDisplayName, resolveCascadeId, isSumRun, sumOf, getLightweightActiveInfo];
+void [getDisplayName, resolveCascadeId, isSumRun, sumOf, getLightweightActiveInfo, readSendWithModEnter];
 void [(_v) => (cachedSvc = _v), (_v) => (cachedStore = _v), (_v) => (storeUnsub = _v)];
 void [(_v) => (storeDebounce = _v)];
